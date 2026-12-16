@@ -1,0 +1,100 @@
+# 01. Đặc tả Yêu cầu Hệ thống & Phân quyền (SRS & Use Cases)
+
+Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu cầu phi chức năng cho nền tảng mạng xã hội tích hợp AI kiểm duyệt tiếng Việt **ShieldVI** (**Next.js 15 + Java Spring Boot 3.4.5 + Python FastAPI AI + PostgreSQL 16**).
+
+---
+
+## 1. Mục tiêu và nguyên tắc thiết kế cốt lõi
+
+1. **Mạng xã hội hoàn chỉnh phục vụ bài toán kiểm duyệt thực tế:**
+   - Cung cấp trải nghiệm mạng xã hội quen thuộc: đăng bài (văn bản và hình ảnh), thả tim, bình luận đa cấp, chia sẻ bài viết, kết bạn/chặn và nhắn tin riêng tư 1–1.
+2. **AI kiểm duyệt 3 trọng tâm (Text, Image OCR & Context — Advisory-Only):**
+   - **Văn bản (Text):** Quét caption bài viết, caption bài chia sẻ, bình luận và tin nhắn bị báo cáo để dò từ cấm, chửi thề, xúc phạm.
+   - **Hình ảnh (OCR):** Trích xuất chữ tiếng Việt trên ảnh, meme, ảnh chụp màn hình (`PaddleOCR` / `VietOCR`) rồi đưa qua cùng bộ nhận diện văn bản độc hại và hợp nhất với caption.
+   - **Ngữ cảnh hội thoại (Context & Repeated Harassment):** Phân tích bài gốc, bình luận cha, chuỗi bình luận gần nhất để xác định đối tượng (`target`), giảm báo động giả (trích dẫn/can ngăn/xin lỗi) và phát hiện hành vi công kích lặp lại.
+   - AI chỉ trả tín hiệu tham khảo (`decision_authority = "advisory"`), **không truy cập PostgreSQL** và **không tự động xóa bài hay khóa tài khoản**.
+3. **Kiểm duyệt viên con người người Việt 24/7 xử lý ca ngữ cảnh phức tạp:**
+   - Hỗ trợ kiểm duyệt viên người Việt giải quyết nhanh các ca AI dễ nhầm: **mỉa mai (sarcasm), tiếng lóng/teencode, chơi chữ, ảnh meme chứa chữ ẩn ý, cuộc hội thoại kéo dài hoặc chuỗi bình luận công kích có hệ thống**.
+4. **Không chặn trải nghiệm người dùng (Async Moderation):**
+   - Đăng bài, bình luận, chia sẻ bài viết phản hồi ngay; quá trình AI chạy bất đồng bộ qua hàng đợi có timeout, retry, idempotency và chống ghi đè kết quả cũ.
+
+---
+
+## 2. Vai trò người dùng & Ma trận phân quyền (RBAC)
+
+| Nhóm chức năng | Guest | User | Moderator | Admin |
+| :--- | :---: | :---: | :---: | :---: |
+| Xem Feed & bình luận công khai (`PUBLISHED`, `PUBLISHED_FLAGGED`) | ✓ | ✓ | ✓ | ✓ |
+| Đăng ký / Đăng nhập / Quản lý hồ sơ & phiên cá nhân | ✓ (đăng ký/nhập) | ✓ | ✓ | ✓ |
+| Đăng bài (văn bản + ảnh), sửa/xóa mềm nội dung của mình | ✗ | ✓ | ✓ | ✓ |
+| Bình luận đa cấp (`parent_id`), thả tim bài viết/bình luận, chia sẻ bài viết | ✗ | ✓ | ✓ | ✓ |
+| Gửi/chấp nhận lời mời kết bạn, hủy kết bạn, chặn người dùng (`Block`) | ✗ | ✓ | ✓ | ✓ |
+| Nhắn tin riêng tư 1–1 (`Direct Message`) với người không bị chặn | ✗ | ✓ | ✓ | ✓ |
+| Xem trạng thái kiểm duyệt nội dung **của chính mình** (`PENDING`, `HELD`, `HIDDEN`) | ✗ | ✓ | ✓ | ✓ |
+| Báo cáo (`Report`) bài viết, bình luận hoặc tin nhắn vi phạm | ✗ | ✓ | ✓ | ✓ |
+| Gửi kháng nghị (`Appeal`) đối với nội dung của mình bị ẩn/tạm giữ | ✗ | ✓ | ✓ | ✓ |
+| Xem hàng chờ kiểm duyệt 24/7, xem toàn cảnh chuỗi hội thoại, ảnh/OCR & bằng chứng AI | ✗ | ✗ | ✓ | ✓ |
+| Nhận duyệt (`Claim`), gắn nhãn người duyệt & `edge_case_tags`, quyết định Ẩn/Khôi phục, giải quyết Kháng nghị | ✗ | ✗ | ✓ | ✓ |
+| Xem lịch sử kiểm toán (`Audit Logs`) | ✗ | ✗ | ✓ (phạm vi duyệt) | ✓ |
+| Quản lý tài khoản, phân quyền (`MODERATOR`), khóa/mở tài khoản, cấu hình `policy_version` | ✗ | ✗ | ✗ | ✓ |
+
+> **Quy tắc kiểm soát hiển thị tại API (Bắt buộc):**
+> - Mọi nội dung ở trạng thái `PENDING_MODERATION`, `HELD_FOR_REVIEW`, `HIDDEN`, `DELETED_BY_AUTHOR` **không bao giờ được trả về** cho Guest hoặc User khác (kể cả qua API chia sẻ hay tải ảnh).
+> - Tin nhắn riêng tư (`direct_messages`) chỉ 2 người tham gia hội thoại xem được; Moderator chỉ được phép xem đoạn tin nhắn **kèm ngữ cảnh tối thiểu (10 tin gần nhất) khi có người tham gia chủ động gửi `Report`** (bảo vệ quyền riêng tư).
+
+---
+
+## 3. Yêu cầu chức năng chi tiết
+
+### 3.1. Phân hệ Mạng xã hội Người dùng (Social Web & Social API)
+- **UC-01 — Xác thực & Hồ sơ cá nhân:** Đăng ký, đăng nhập (JWT), đăng xuất, xem/cập nhật hồ sơ cơ bản (`displayName`, `bio`, `avatarUrl`); mật khẩu băm bằng BCrypt.
+- **UC-02 — Bài viết & Hình ảnh (`IMAGE`):** Tạo bài viết văn bản (hỗ trợ `Idempotency-Key`), đính kèm ảnh (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB); kiểm tra magic bytes MIME thực tế, dung lượng tối đa, SHA-256 checksum; sửa bài (tăng `content_revision`), xóa mềm (`DELETED_BY_AUTHOR`).
+- **UC-03 — Bình luận đa cấp & Tương tác (Like, Share):**
+  - Bình luận gốc hoặc trả lời lồng nhau (`parent_id`, `depth <= 32`), giữ đúng trình tự thời gian của cuộc hội thoại kéo dài.
+  - Thả tim / bỏ tim (`Like`) bài viết và bình luận (hiển thị tổng số tim và trạng thái đã tim).
+  - Chia sẻ (`Share`) bài viết công khai kèm caption cá nhân (caption chia sẻ cũng đi qua hàng đợi kiểm duyệt AI như một bài viết mới gắn `shared_post_id`).
+- **UC-04 — Kết bạn, Chặn & Nhắn tin riêng tư (Friendship & Direct Messaging):**
+  - Gửi lời mời kết bạn, chấp nhận, từ chối, hủy kết bạn, xem danh sách bạn bè & lời mời đang chờ.
+  - **Chặn người dùng (`BLOCKED`):** Khi A chặn B, hai bên không thể nhắn tin, không thể gửi lời mời kết bạn, và B không thể bình luận/trả lời vào bài của A (biện pháp bảo vệ chủ động chống quấy rối).
+  - Nhắn tin 1–1 realtime (SSE): tạo/mở cuộc hội thoại giữa 2 người dùng, gửi/nhận tin nhắn văn bản, đánh dấu đã đọc, và cho phép **Báo cáo tin nhắn quấy rối** (khi đó cửa sổ 10 tin nhắn gần nhất được đưa vào hàng chờ Moderator kèm phân tích AI).
+- **UC-05 — Theo dõi kiểm duyệt cá nhân, Báo cáo & Kháng nghị:**
+  - Xem bảng trạng thái kiểm duyệt nội dung của chính mình (`/me/moderation`).
+  - Gửi `Report` cho bài viết, bình luận hoặc tin nhắn (chống báo cáo trùng trên cùng `content_revision`).
+  - Gửi `Appeal` kèm lý do đối với nội dung của mình bị `HIDDEN` hoặc `HELD_FOR_REVIEW`.
+
+### 3.2. Phân hệ AI Kiểm duyệt Text, Image OCR & Context (Worker + Python AI Service)
+- **UC-06 — Lập lịch & Gom ngữ cảnh hội thoại kéo dài:** Mỗi lần tạo/sửa bài viết (kể cả bài share có caption), bình luận hoặc tin nhắn bị báo cáo, Backend tạo 1 `ModerationJob` gắn `(entity_type, entity_id, content_revision, expected_decision_version)`. Worker gom ngữ cảnh gồm bài đăng gốc, bình luận cha và cửa sổ tối đa `N` (mặc định 15 bình luận hoặc 10 tin nhắn) gần nhất.
+- **UC-07 — AI Nhận diện Văn bản, Tiếng lóng & Bắt nạt lặp lại:**
+  - Chấm điểm `toxicity_score` (ViSoBERT / PhoBERT / Baseline TF-IDF+SVM), quét từ điển từ cấm/chửi thề/teencode có phiên bản (`lexicon_version`).
+  - Xác định `target_user_id` (hoặc `UNKNOWN`), đánh giá tín hiệu ngữ cảnh giảm nhẹ (trích dẫn/can ngăn/xin lỗi) và phát hiện `repeated_harassment` trên chuỗi bình luận kéo dài kèm `evidence_comment_ids`.
+- **UC-08 — Trích xuất Chữ trên Ảnh/Meme/Ảnh chụp màn hình (Image OCR):**
+  - Trích xuất `ocr_text` + tọa độ `ocr_boxes_json` từ ảnh đính kèm bài viết bằng `PaddleOCR` / `VietOCR`.
+  - Đưa `ocr_text` qua cùng bộ nhận diện văn bản độc hại, ghi rõ điểm theo từng nguồn (`caption_or_text`, `ocr`) và đánh cờ `NEEDS_REVIEW` nếu hai nguồn mâu thuẫn hoặc độ tin cậy OCR thấp.
+- **UC-09 — Policy Engine & Cập nhật Realtime:** Backend áp dụng `policy_version = "v1.0"`, cập nhật `risk_tier`, `visibility_status`, `review_status`, lưu `ai_analyses` + `attack_events` + `audit_logs`, và phát sự kiện SSE.
+
+### 3.3. Phân hệ Kiểm duyệt viên người Việt 24/7 & Quản trị (Moderator / Admin)
+- **UC-10 — Hàng chờ ưu tiên 24/7 & Claim chống đụng độ:**
+  - Lọc hàng chờ theo `risk_tier` (`HIGH`, `REVIEW`, `UNKNOWN`), `review_status` (`APPEALED`, `QUEUED`, `UNDER_REVIEW`), loại nội dung (`POST`, `COMMENT`, `DIRECT_MESSAGE`), và sắp xếp theo mức độ khẩn cấp + thời gian chờ (SLA).
+  - Nhận khóa mềm `review_claims` (`lease_until = 10 phút`) để nhiều kiểm duyệt viên trực ca cùng lúc không xử lý đè nhau.
+- **UC-11 — Xem toàn cảnh chuỗi hội thoại, OCR & Ra quyết định chuyên sâu:**
+  - Xem đầy đủ: nội dung gốc, **toàn bộ chuỗi hội thoại kéo dài / cây bình luận**, ảnh kèm lớp phủ khung chữ OCR (`ocr_text`, `ocr_boxes_json`), điểm AI, danh sách `attack_events` lặp lại và các `reports`.
+  - Chọn quyết định (`APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`), chọn nhãn chuẩn người duyệt (`human_label`), gắn thẻ ca khó (`edge_case_tags`: `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `false_positive_ai`) và **bắt buộc nhập lý do**.
+- **UC-12 — Giải quyết Kháng nghị (`Appeals`):** Xem lại quyết định cũ, lý do tác giả và bằng chứng mới, chấp nhận (`UPHELD` → khôi phục `PUBLISHED`) hoặc bác bỏ (`REJECTED`) kèm `resolution_reason`.
+- **UC-13 — Quản trị Hệ thống (`Admin`):** Quản lý người dùng, cấp/thu hồi vai trò `MODERATOR`, khóa/mở tài khoản vi phạm lặp lại có xác nhận + lý do, giám sát sức khỏe hàng đợi (`queue/stats`, SLA chờ duyệt, tỷ lệ lỗi AI) và quản lý cấu hình `policy_version`.
+
+---
+
+## 4. Yêu cầu phi chức năng (NFR)
+
+| Hạng mục | Yêu cầu cụ thể |
+| :--- | :--- |
+| **Hiệu năng & Bất đồng bộ** | API tạo bài/bình luận/share/tin nhắn không chờ AI suy luận; Worker xử lý độc lập có connect timeout `3s`, read timeout `15s–60s`, retry backoff tối đa 3 lần. |
+| **Toàn vẹn & Chống tranh chấp** | Ghi nội dung + tạo `ModerationJob` + ghi `AuditLog` trong 1 `@Transactional`. Chống ghi đè bằng `content_revision` và `decision_version`; khóa job bằng `FOR UPDATE SKIP LOCKED`; khóa duyệt bằng `review_claims`. |
+| **An toàn & Quyền riêng tư** | Kiểm tra RBAC bắt buộc ở Spring Boot; kênh nội bộ dùng `Authorization: Bearer <AI_SERVICE_TOKEN>` (constant-time); tin nhắn riêng tư chỉ mở cho Moderator khi có `Report`; upload ảnh kiểm tra magic bytes + giới hạn `5MB`. |
+| **Truy vết & Dữ liệu cải tiến AI** | `ai_analyses`, `moderation_decisions`, `audit_logs` là append-only; tách `ai_label` khỏi `human_label` + lưu `edge_case_tags` để làm tập dữ liệu đánh giá sai số AI trên tiếng lóng/mỉa mai/ảnh meme OCR. |
+| **Trải nghiệm & Responsive** | Giao diện Next.js + Tailwind CSS hoạt động mượt trên cả Desktop (`>= 1280px`) và Mobile (`375px`), không cắt cụt bình luận dài hoặc vỡ cây hội thoại lồng nhau. |
+
+---
+
+## 5. Ngoài phạm vi / Hướng phát triển tương lai
+- Kiểm duyệt tệp **Audio, Video, Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** nằm ngoài phạm vi triển khai hiện tại và là hướng mở rộng cho các phiên bản sau của hệ thống.

@@ -1,0 +1,141 @@
+# 02. Mô tả Luồng Nghiệp vụ, Vòng đời Nội dung & Quyết định Kỹ thuật
+
+Tài liệu này mô tả chi tiết các luồng xử lý cốt lõi, State Machine, tham số cụ thể của **Policy Engine (`v1.0`)** và các quyết định kỹ thuật đã chốt (Auth, SSE, Media Storage, DM Privacy) để triển khai đồng nhất giữa **Backend, AI Service và Frontend**.
+
+---
+
+## 1. Các Quyết định Kỹ thuật đã chốt (Architecture Decisions)
+
+| Hạng mục | Quyết định đã chốt | Lý do & Cách triển khai |
+| :--- | :--- | :--- |
+| **Xác thực (Auth)** | **JWT Access Token** (HS256, thời hạn `24h` ở dev) trả về qua JSON khi đăng nhập, gửi qua header `Authorization: Bearer <token>`. | Đơn giản, stateless, dễ kiểm thử bằng Postman/Swagger/curl và khớp tốt giữa Next.js (`:3000`) ↔ Spring Boot (`:8080`). |
+| **Xác thực SSE (`/events/stream`)** | **Short-lived SSE Ticket:** Client gọi `POST /api/v1/events/ticket` (dùng JWT Bearer) để nhận `ticket` dùng 1 lần (hết hạn sau `60 giây`), sau đó mở `EventSource("/api/v1/events/stream?ticket=...")`. | Trình duyệt `EventSource` chuẩn không hỗ trợ gửi header `Authorization`, đồng thời tránh đưa JWT dài hạn lên URL query log. |
+| **Lưu trữ Ảnh cục bộ** | Lưu ảnh tại `${SHIELDVI_STORAGE_DIR:../storage/uploads}` với tên file `<uuid>.<ext>`, phục vụ qua `GET /api/v1/media/{mediaId}` (kiểm tra RBAC của bài viết cha). Chỉ hỗ trợ `IMAGE` (`image/jpeg`, `image/png`, `image/webp` ≤ `5MB`). | Không lộ đường dẫn vật lý, không dùng tên file gốc từ client, dễ thay bằng S3/MinIO sau này. |
+| **Quyền riêng tư Tin nhắn (DM)** | Tin nhắn 1–1 được gửi và hiển thị ngay cho 2 bên (không treo `PENDING`). **Chỉ khi 1 bên gửi `Report` tin nhắn**, Backend mới tạo `ModerationJob` (kèm cửa sổ 10 tin nhắn gần nhất làm ngữ cảnh) đưa qua AI và hàng chờ Moderator. | Vừa tôn trọng quyền riêng tư tin nhắn cá nhân, vừa cho phép xử lý dứt điểm hành vi quấy rối/chửi bới kéo dài qua DM. |
+| **Chế độ chạy AI ở môi trường dev** | Cấu hình qua `AI_ENGINE_MODE` (`rule_baseline` / `tfidf_svm` / `visobert`). Mặc định khi dev/CI trên máy CPU chưa tải weights nặng có thể dùng `rule_baseline` hoặc `tfidf_svm`; khi chạy thực nghiệm/demo đầy đủ bật `visobert`. | Tránh làm treo máy khi chạy test tự động Chặng 2–3, vẫn giữ nguyên 100% schema JSON đầu ra. |
+
+---
+
+## 2. Luồng 1 — Đăng bài / Chia sẻ / Bình luận & Kiểm duyệt AI bất đồng bộ
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Người dùng (Next.js)
+    participant API as Social API (Spring Boot)
+    participant DB as PostgreSQL
+    participant Worker as Moderation Worker (Spring)
+    participant AI as AI Service (Python FastAPI)
+    participant Mod as Moderator 24/7 Dashboard
+
+    User->>API: POST /api/v1/posts (hoặc /comments) + Idempotency-Key
+    API->>DB: BEGIN TX: Insert Post/Comment (PENDING_MODERATION)<br/>+ Insert ModerationJob (QUEUED)<br/>+ Insert AuditLog (CREATE)
+    DB-->>API: COMMIT OK
+    API-->>User: 201 Created (ID + visibility_status=PENDING_MODERATION)
+
+    loop Poll hàng đợi định kỳ
+        Worker->>DB: SELECT ... FROM moderation_jobs WHERE status IN (QUEUED, RETRY_WAIT)<br/>FOR UPDATE SKIP LOCKED
+        Worker->>DB: Update job -> PROCESSING (claim_token, lease_until)
+        Worker->>DB: Gom ngữ cảnh (Post gốc, Comment cha, <=15 comment gần nhất, ảnh post_media)
+        Worker->>AI: POST /api/v1/moderate/text (hoặc /multimodal) + Bearer Token
+        AI-->>Worker: 200 OK (advisory: toxicity_score, ai_label, target, repeated_evidence, ocr)
+        Worker->>DB: Kiểm tra khớp content_revision & expected_decision_version
+        Worker->>DB: Áp dụng Policy Engine v1.0 -> Update visibility/review/risk_tier<br/>+ Insert ai_analyses + attack_events<br/>+ Update job -> SUCCEEDED + Insert AuditLog (AI_APPLIED)
+        Worker-->>User: Đẩy SSE event moderation.updated
+        Worker-->>Mod: Đẩy SSE event queue.item_updated (nếu REVIEW / HIGH / UNKNOWN)
+    end
+```
+
+### Quy tắc xử lý bất thường trong Luồng 1
+1. **Chống tạo trùng (`Idempotency-Key`):** Cùng `(author_id, create_key)` và cùng `request_hash` → trả `200 OK` + header `Idempotency-Replayed: true`; cùng key nhưng khác `request_hash` → trả `409 Conflict`.
+2. **Stale Revision Protection:** Tác giả sửa bài trong lúc AI đang chạy (`content_revision` tăng) → job revision cũ đánh dấu `SUCCEEDED` với `outcome = 'STALE_IGNORED'`, **tuyệt đối không ghi đè**.
+3. **Human Decision Protection:** Moderator đã chốt quyết định trước khi AI trả về (`decision_version` tăng) → Worker bỏ qua kết quả AI (`STALE_IGNORED`).
+4. **Lỗi AI / Timeout:** Không làm mất nội dung; job chuyển `RETRY_WAIT` với backoff `5s → 15s → 30s` (tối đa 3 lần). Hết retry → `FAILED_PERMANENTLY`, cập nhật `risk_tier = UNKNOWN`, `review_status = QUEUED` để Moderator 24/7 xử lý thủ công.
+
+---
+
+## 3. Luồng 2 — Bài đăng có Hình ảnh (Image OCR & Hợp nhất với Caption)
+
+1. Người dùng tải ảnh lên `POST /api/v1/media/upload` (chỉ chấp nhận `IMAGE`: `image/jpeg`, `image/png`, `image/webp` ≤ `5MB`).
+2. Spring Boot kiểm tra magic bytes MIME thực tế, dung lượng, tính `sha256_checksum`, lưu cục bộ theo UUID và tạo bản ghi `post_media`.
+3. Khi tạo bài viết gắn `mediaIds`, Worker gọi `POST /api/v1/moderate/multimodal` (connect timeout `3s`, read timeout `15s–60s`):
+   - **Nhánh Caption (`caption_or_text`):** Phân tích văn bản caption bài viết bằng bộ nhận diện văn bản tiếng Việt.
+   - **Nhánh Chữ trên Ảnh (`ocr`):** Chạy `PaddleOCR` / `VietOCR` trên ảnh/meme/ảnh chụp màn hình → thu `ocr_text` + `ocr_boxes_json` → đưa `ocr_text` qua cùng bộ nhận diện văn bản độc hại tiếng Việt.
+   - **Hợp nhất mức bài đăng:** Tổng hợp điểm và bằng chứng từ 2 nguồn (`caption_or_text`, `ocr`). Nếu 2 nhánh mâu thuẫn (ví dụ caption sạch nhưng ảnh meme chứa chữ công kích, hoặc ngược lại) hoặc độ tin cậy OCR thấp → đặt `suggested_action = NEEDS_REVIEW` cho kiểm duyệt viên người Việt thẩm định.
+
+---
+
+## 4. Luồng 3 — Tương tác Mạng xã hội (Like, Share, Kết bạn, Chặn & Nhắn tin)
+
+### 4.1. Thả tim (Like) & Chia sẻ (Share)
+- **Thả tim (`POST`/`DELETE /api/v1/posts/{id}/like` và `/comments/{id}/like`):** Chỉ thao tác được trên nội dung mà người dùng có quyền xem (`PUBLISHED`, `PUBLISHED_FLAGGED`); thao tác idempotent (bấm like lại không lỗi).
+- **Chia sẻ (`POST /api/v1/posts` có `sharedPostId`):**
+  - Chỉ cho phép chia sẻ bài gốc ở trạng thái `PUBLISHED` hoặc `PUBLISHED_FLAGGED` (và không cho share vòng tròn).
+  - Nếu bài chia sẻ **có caption** → đi qua luồng kiểm duyệt AI bất đồng bộ (`PENDING_MODERATION` → Worker → Policy). Nếu bài gốc về sau bị ẩn (`HIDDEN`), phần khung nhúng bài gốc trên bài chia sẻ hiển thị thông báo *"Nội dung gốc hiện không khả dụng"* (không rò rỉ nội dung bị ẩn).
+
+### 4.2. Kết bạn & Chặn người dùng (Friendship & Block)
+- Trạng thái quan hệ trong `friendships`: `PENDING` → `ACCEPTED` (hoặc hủy/từ chối xóa bản ghi), và trạng thái bảo vệ `BLOCKED`.
+- Khi `A` chặn `B` (`BLOCKED` với `requester_id = A`):
+  - Tự động chấm dứt quan hệ bạn bè nếu đang là `ACCEPTED`/`PENDING`.
+  - Hai bên không gửi được tin nhắn mới, không gửi được lời mời kết bạn, và `B` không thể bình luận vào bài viết của `A`.
+
+### 4.3. Nhắn tin riêng tư (Direct Messaging 1–1) & Báo cáo quấy rối
+- Hai người dùng không chặn nhau mở/tạo hội thoại `POST /api/v1/conversations` và gửi tin nhắn `POST /api/v1/conversations/{id}/messages`.
+- Tin nhắn lưu vào `direct_messages` và đẩy realtime qua SSE (`dm.message_received`) tới người nhận.
+- Khi người nhận bấm **Báo cáo tin nhắn** (`POST /api/v1/reports` với `entityType = 'DIRECT_MESSAGE'`), Backend gắn cờ tin nhắn vào hàng chờ kiểm duyệt và tạo `ModerationJob` gom cửa sổ 10 tin nhắn gần nhất để AI phân tích từ cấm/xúc phạm/lặp lại rồi chuyển Moderator 24/7 xử lý.
+
+---
+
+## 5. Vòng đời Trạng thái Nội dung & Tham số Policy Engine (`v1.0`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_MODERATION : User tạo mới / Sửa nội dung
+    PENDING_MODERATION --> PUBLISHED : Policy LOW risk / Moderator APPROVE
+    PENDING_MODERATION --> PUBLISHED_FLAGGED : Policy REVIEW (cảnh báo nhẹ)
+    PENDING_MODERATION --> HELD_FOR_REVIEW : Policy HIGH risk / Cần duyệt trước
+    PUBLISHED --> HELD_FOR_REVIEW : Nhiều Report (>=3) / Moderator tạm giữ
+    PUBLISHED_FLAGGED --> PUBLISHED : Moderator xác nhận sạch
+    PUBLISHED_FLAGGED --> HIDDEN : Moderator quyết định ẩn
+    HELD_FOR_REVIEW --> PUBLISHED : Moderator APPROVE
+    HELD_FOR_REVIEW --> HIDDEN : Moderator HIDE (vi phạm)
+    HIDDEN --> PUBLISHED : Appeal được chấp nhận (RESTORE)
+    PUBLISHED --> DELETED_BY_AUTHOR : Tác giả xóa mềm
+    HELD_FOR_REVIEW --> DELETED_BY_AUTHOR : Tác giả xóa mềm
+    HIDDEN --> DELETED_BY_AUTHOR : Tác giả xóa mềm
+```
+
+### Bảng tham số mặc định của Policy Engine (`policy_version = "v1.0"`)
+
+| Mức rủi ro (`risk_tier`) | Điều kiện kích hoạt cụ thể (từ Advisory AI Output) | `visibility_status` | `review_status` | Ghi chú vận hành |
+| :--- | :--- | :--- | :--- | :--- |
+| **`LOW`** | `toxicity_score < 0.35` **và** `ai_label = CLEAN` **và** không có `lexicon_hit` mức nặng **và** `suspected_repeated_harassment = false` | `PUBLISHED` | `NOT_REQUIRED` | Hiển thị ngay lên Feed / Thread |
+| **`REVIEW`** | `0.35 <= toxicity_score < 0.70` **hoặc** có tín hiệu mỉa mai/ngữ cảnh mâu thuẫn (`context_conflict`) **hoặc** có `lexicon_hit` nhưng `target = UNKNOWN` **hoặc** caption/OCR mâu thuẫn hay độ tin cậy OCR thấp | `PUBLISHED_FLAGGED` *(hoặc `HELD_FOR_REVIEW` nếu bật chế độ nghiêm ngặt)* | `QUEUED` | Đưa vào hàng chờ kiểm duyệt viên người Việt kiểm tra ngữ cảnh |
+| **`HIGH`** | `toxicity_score >= 0.70` **hoặc** `suspected_repeated_harassment = true` **hoặc** phát hiện chửi thề/xúc phạm hướng đối tượng rõ ràng (`target_confidence = high`) | `HELD_FOR_REVIEW` | `QUEUED` | Tạm giữ chờ Moderator xác nhận — **không tự động xóa vĩnh viễn** |
+| **`UNKNOWN`** | AI lỗi / hết 3 lần retry (`FAILED_PERMANENTLY`) | `HELD_FOR_REVIEW` | `QUEUED` | Không bỏ lọt nội dung chưa quét |
+
+> **Chống lọt nội dung từ cộng đồng:** Khi một bài viết/bình luận `PUBLISHED` nhận từ **`>= 3` báo cáo hợp lệ khác người dùng** trên cùng `content_revision`, Policy tự động nâng lên `HELD_FOR_REVIEW` + `review_status = QUEUED` và ghi `audit_logs`.
+
+---
+
+## 6. Luồng 4 — Vận hành Kiểm duyệt viên người Việt 24/7 (Human-in-the-Loop)
+
+1. **Hàng chờ Ưu tiên (`GET /api/v1/moderation/queue`):** Sắp xếp ưu tiên mặc định: `APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, trong cùng mức sắp theo thời gian chờ lâu nhất (`created_at ASC`) để đảm bảo SLA trực ca 24/7.
+2. **Claim chống duyệt trùng (`POST /api/v1/moderation/{entityType}/{id}/claim`):** Tạo khóa mềm `review_claims` (`lease_until = now + 10 phút`), đổi `review_status = UNDER_REVIEW`. Nếu kiểm duyệt viên khác đang giữ lease còn hạn → trả `409 Conflict`.
+3. **Thẩm định ngữ cảnh chuyên sâu:** Kiểm duyệt viên xem trọn bộ:
+   - Nội dung gốc + **toàn bộ chuỗi bình luận kéo dài / ngữ cảnh hội thoại**.
+   - Ảnh đính kèm với lớp phủ khung chữ OCR (`ocr_text`, `ocr_boxes_json`) và đoạn chữ OCR được tô sáng nếu có từ cấm/xúc phạm.
+   - Bảng điểm AI (`ai_analyses`), danh sách sự kiện công kích lặp lại (`attack_events`), lịch sử báo cáo (`reports`) và nhật ký kiểm toán (`audit_logs`).
+4. **Ra quyết định chuẩn hóa (`POST /api/v1/moderation/{entityType}/{id}/decision`):**
+   - Chọn hành động: `APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`.
+   - Chọn nhãn chuẩn của người duyệt (`human_label`: `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`), tách biệt hoàn toàn với `ai_label`.
+   - Gắn thẻ ca khó (`edge_case_tags`, tùy chọn nhiều thẻ trong đúng 7 thẻ chuẩn): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `false_positive_ai`.
+   - **Bắt buộc nhập lý do (`reason`) không rỗng**. Backend ghi `moderation_decisions`, tăng `decision_version`, cập nhật trạng thái, xóa `review_claims`, ghi `audit_logs` và bắn SSE.
+
+---
+
+## 7. Luồng 5 — Báo cáo (`Report`) & Kháng nghị (`Appeal`)
+
+- **Báo cáo (`POST /api/v1/reports`):** Ràng buộc `UNIQUE (entity_type, entity_id, content_revision, reporter_id)` chống spam; tự đưa nội dung vào `review_status = QUEUED`. Hỗ trợ `POST`, `COMMENT`, `DIRECT_MESSAGE`.
+- **Kháng nghị (`POST /api/v1/appeals`):** Chỉ tác giả được gửi khi nội dung đang `HIDDEN` hoặc `HELD_FOR_REVIEW`; ràng buộc `UNIQUE (entity_type, entity_id, content_revision, appealed_decision_version)`; đẩy `review_status = APPEALED` lên đầu hàng chờ.
+- **Giải quyết kháng nghị (`POST /api/v1/moderation/appeals/{appealId}/resolve`):** `UPHELD` (khôi phục `PUBLISHED`, tăng `decision_version`) hoặc `REJECTED` (giữ nguyên trạng thái ẩn), bắt buộc `resolution_reason` và ghi `audit_logs`.

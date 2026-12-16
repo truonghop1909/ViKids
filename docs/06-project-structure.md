@@ -1,0 +1,375 @@
+# 06. Cây Thư mục Dự án (Project Directory Structure)
+
+Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mục cho toàn bộ dự án **ShieldVI** (đồng bộ 100% với [AGENTS.md](../AGENTS.md)). Khi thêm module mới, cập nhật lại tài liệu này.
+
+---
+
+## 1. Cấu trúc Hiện tại (Giai đoạn 1 — Base Project)
+
+```text
+lamDoAnBanMoi/
+├── AGENTS.md                                   # Quy tắc rút gọn cho AI coding agent (đồng bộ docs/05..08)
+├── docker-compose.yml                          # PostgreSQL 16 + Adminer
+├── README.md                                   # Tổng quan dự án & hướng dẫn chạy nhanh
+├── .gitignore
+├── docs/                                       # Bộ tài liệu thiết kế & nhật ký tiến độ
+│   ├── architecture.md                         # Kiến trúc 3 tầng, AI Text/OCR/Context & Mod 24/7
+│   ├── 01-srs-and-use-cases.md                 # SRS, Use Cases (Social + AI + Mod 24/7) & RBAC
+│   ├── 02-business-flows.md                    # Luồng nghiệp vụ, State Machine, Policy v1.0 & Quyết định KT
+│   ├── 03-database-design.md                   # CSDL 18 bảng PostgreSQL 16, ERD & Flyway V1–V4
+│   ├── api-contracts.md                        # Giao kèo REST API (đủ JSON), Admin, SSE & Internal AI
+│   ├── 05-project-rules.md                     # Quy tắc kỹ thuật, bảo mật, ML & DoD
+│   ├── 06-project-structure.md                 # Cây thư mục dự án (tài liệu này)
+│   ├── 07-implementation-tasks.md              # Danh sách task triển khai theo 7 chặng
+│   └── 08-progress-log.md                      # Nhật ký tiến độ (cập nhật sau mỗi task hoàn thành)
+├── backend/                                    # Java 21 + Spring Boot 3.4.5 (:8080)
+│   ├── pom.xml
+│   ├── mvnw / mvnw.cmd
+│   ├── .env.example
+│   └── src/
+│       ├── main/
+│       │   ├── java/com/shieldvi/social/
+│       │   │   ├── ShieldViApplication.java
+│       │   │   ├── common/GlobalExceptionHandler.java
+│       │   │   ├── config/{ShieldViProperties.java, WebConfig.java}
+│       │   │   ├── domain/{PostEntity.java, UserEntity.java}
+│       │   │   ├── health/HealthController.java
+│       │   │   └── moderation/{AiModerationClient.java, ModerationDtos.java, ModerationPreviewController.java}
+│       │   └── resources/
+│       │       ├── application.yml
+│       │       ├── application-local.yml
+│       │       └── db/migration/V1__init_schema.sql
+│       └── test/java/com/shieldvi/social/ShieldViApplicationTests.java
+├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
+│   ├── requirements.txt
+│   ├── .env.example
+│   └── app/{__init__.py, config.py, main.py, schemas.py, service.py}
+└── frontend/                                   # Next.js 15 App Router + TypeScript (:3000)
+    ├── package.json
+    ├── tsconfig.json
+    ├── next.config.ts
+    ├── .env.example
+    └── src/app/{globals.css, layout.tsx, page.tsx}
+```
+
+---
+
+## 2. Cấu trúc Đích Đầy đủ (Target Full Architecture — Chặng 2 đến Chặng 7)
+
+### 2.1. Thư mục gốc (Root)
+
+```text
+lamDoAnBanMoi/
+├── AGENTS.md
+├── docker-compose.yml                          # Full-stack orchestration (DB, Backend, AI, Frontend)
+├── README.md
+├── .gitignore
+├── docs/
+│   ├── architecture.md
+│   ├── 01-srs-and-use-cases.md
+│   ├── 02-business-flows.md
+│   ├── 03-database-design.md
+│   ├── api-contracts.md
+│   ├── 05-project-rules.md
+│   ├── 06-project-structure.md
+│   ├── 07-implementation-tasks.md
+│   ├── 08-progress-log.md                      # Nhật ký tiến độ tích lũy
+│   └── 09-ml-evaluation-report.md              # (Chặng 4 & 7) Báo cáo thực nghiệm AI & Error Analysis
+├── scripts/
+│   ├── dev-up.ps1                              # Khởi chạy nhanh toàn bộ stack trên Windows
+│   └── smoke-test.ps1                          # Kiểm thử end-to-end nhanh 3 tầng
+├── storage/                                    # [GITIGNORED] Lưu tệp ảnh upload cục bộ (IMAGE <= 5MB)
+│   └── uploads/
+├── backend/
+├── ai-service/
+└── frontend/
+```
+
+---
+
+### 2.2. Tầng Core Backend (`backend/`) — Package-by-Feature
+
+```text
+backend/
+├── Dockerfile                                  # (Chặng 7)
+├── pom.xml
+├── mvnw / mvnw.cmd
+├── .env.example
+└── src/
+    ├── main/
+    │   ├── java/com/shieldvi/social/
+    │   │   ├── ShieldViApplication.java
+    │   │   ├── common/                         # Thành phần dùng chung
+    │   │   │   ├── enums/                      # Role, UserStatus, VisibilityStatus, ReviewStatus, RiskTier, EntityType, MediaType...
+    │   │   │   ├── exception/                  # ResourceNotFoundException, ForbiddenException, ConflictException...
+    │   │   │   ├── GlobalExceptionHandler.java
+    │   │   │   ├── PageResponse.java           # Chuẩn { items, page, size, totalItems, totalPages, hasNext }
+    │   │   │   └── HashUtils.java              # SHA-256 request_hash & file checksum
+    │   │   ├── config/
+    │   │   │   ├── SecurityConfig.java
+    │   │   │   ├── ShieldViProperties.java
+    │   │   │   ├── AsyncSchedulingConfig.java
+    │   │   │   ├── DevDataSeeder.java          # Seed admin, mod1, user1, user2 ở profile local/dev
+    │   │   │   └── WebConfig.java
+    │   │   ├── health/
+    │   │   │   └── HealthController.java
+    │   │   ├── auth/                           # UC-01: Register, Login, Logout, Me, JWT
+    │   │   │   ├── AuthController.java
+    │   │   │   ├── AuthService.java
+    │   │   │   ├── AuthDtos.java
+    │   │   │   ├── JwtTokenProvider.java
+    │   │   │   └── JwtAuthenticationFilter.java
+    │   │   ├── user/                           # Hồ sơ công khai & cập nhật profile
+    │   │   │   ├── UserEntity.java
+    │   │   │   ├── UserRepository.java
+    │   │   │   ├── UserController.java
+    │   │   │   ├── UserService.java
+    │   │   │   └── UserDtos.java
+    │   │   ├── post/                           # UC-02 & UC-03: Bài viết, Feed, Share, Like bài viết
+    │   │   │   ├── PostEntity.java
+    │   │   │   ├── PostLikeEntity.java
+    │   │   │   ├── PostRepository.java
+    │   │   │   ├── PostLikeRepository.java
+    │   │   │   ├── PostController.java
+    │   │   │   ├── PostService.java
+    │   │   │   └── PostDtos.java
+    │   │   ├── comment/                        # UC-03: Bình luận đa cấp (depth <= 32), Like bình luận
+    │   │   │   ├── CommentEntity.java
+    │   │   │   ├── CommentLikeEntity.java
+    │   │   │   ├── CommentRepository.java
+    │   │   │   ├── CommentLikeRepository.java
+    │   │   │   ├── CommentController.java
+    │   │   │   ├── CommentService.java
+    │   │   │   └── CommentDtos.java
+    │   │   ├── media/                          # UC-02 & UC-08: Upload & phục vụ ảnh IMAGE (<=5MB) + OCR metadata
+    │   │   │   ├── PostMediaEntity.java
+    │   │   │   ├── PostMediaRepository.java
+    │   │   │   ├── MediaController.java
+    │   │   │   ├── MediaStorageService.java
+    │   │   │   └── MediaDtos.java
+    │   │   ├── friendship/                     # UC-04: Kết bạn, lời mời & Chặn người dùng (Block)
+    │   │   │   ├── FriendshipEntity.java
+    │   │   │   ├── FriendshipRepository.java
+    │   │   │   ├── FriendshipController.java
+    │   │   │   ├── FriendshipService.java
+    │   │   │   └── FriendshipDtos.java
+    │   │   ├── chat/                           # UC-04: Nhắn tin riêng tư 1–1 & ngữ cảnh khi bị báo cáo
+    │   │   │   ├── ConversationEntity.java
+    │   │   │   ├── ConversationParticipantEntity.java
+    │   │   │   ├── DirectMessageEntity.java
+    │   │   │   ├── ConversationRepository.java
+    │   │   │   ├── DirectMessageRepository.java
+    │   │   │   ├── ChatController.java
+    │   │   │   ├── ChatService.java
+    │   │   │   └── ChatDtos.java
+    │   │   ├── moderation/                     # UC-06..UC-11: Hàng đợi, Worker, Policy Engine, Duyệt 24/7
+    │   │   │   ├── entity/
+    │   │   │   │   ├── ModerationJobEntity.java
+    │   │   │   │   ├── AiAnalysisEntity.java
+    │   │   │   │   ├── AttackEventEntity.java
+    │   │   │   │   ├── ModerationDecisionEntity.java
+    │   │   │   │   └── ReviewClaimEntity.java
+    │   │   │   ├── repository/
+    │   │   │   │   ├── ModerationJobRepository.java
+    │   │   │   │   ├── AiAnalysisRepository.java
+    │   │   │   │   ├── AttackEventRepository.java
+    │   │   │   │   ├── ModerationDecisionRepository.java
+    │   │   │   │   └── ReviewClaimRepository.java
+    │   │   │   ├── worker/
+    │   │   │   │   ├── ModerationWorker.java
+    │   │   │   │   ├── ContextBuilderService.java
+    │   │   │   │   └── AiModerationClient.java
+    │   │   │   ├── policy/
+    │   │   │   │   ├── PolicyEngine.java
+    │   │   │   │   └── PolicyConfig.java
+    │   │   │   ├── ModerationQueueController.java
+    │   │   │   ├── ModerationPreviewController.java
+    │   │   │   ├── ModerationWorkflowService.java
+    │   │   │   └── ModerationDtos.java
+    │   │   ├── report/                         # UC-05: Báo cáo POST / COMMENT / DIRECT_MESSAGE
+    │   │   │   ├── ReportEntity.java
+    │   │   │   ├── ReportRepository.java
+    │   │   │   ├── ReportController.java
+    │   │   │   ├── ReportService.java
+    │   │   │   └── ReportDtos.java
+    │   │   ├── appeal/                         # UC-05 & UC-12: Kháng nghị & giải quyết kháng nghị
+    │   │   │   ├── AppealEntity.java
+    │   │   │   ├── AppealRepository.java
+    │   │   │   ├── AppealController.java
+    │   │   │   ├── AppealService.java
+    │   │   │   └── AppealDtos.java
+    │   │   ├── audit/                          # Nhật ký kiểm toán bất biến (append-only)
+    │   │   │   ├── AuditLogEntity.java
+    │   │   │   ├── AuditLogRepository.java
+    │   │   │   └── AuditService.java
+    │   │   ├── admin/                          # UC-13: Quản trị tài khoản, phân quyền, chính sách & audit
+    │   │   │   ├── AdminController.java
+    │   │   │   ├── AdminService.java
+    │   │   │   └── AdminDtos.java
+    │   │   └── realtime/                       # Kênh SSE + One-time SSE Ticket
+    │   │       ├── SseController.java
+    │   │       ├── SseTicketService.java
+    │   │       └── SseBroadcaster.java
+    │   └── resources/
+    │       ├── application.yml
+    │       ├── application-local.yml
+    │       ├── application-docker.yml
+    │       └── db/migration/
+    │           ├── V1__init_schema.sql
+    │           ├── V2__social_moderation_core.sql
+    │           ├── V3__social_interactions_and_chat.sql
+    │           └── V4__harassment_events.sql
+    └── test/
+        ├── java/com/shieldvi/social/
+        │   ├── ShieldViApplicationTests.java
+        │   ├── auth/AuthIntegrationTest.java
+        │   ├── post/PostIdempotencyAndVisibilityTest.java
+        │   ├── social/FriendshipAndChatPrivacyTest.java
+        │   ├── moderation/
+        │   │   ├── PolicyEngineUnitTest.java
+        │   │   ├── ModerationWorkerIntegrationTest.java
+        │   │   └── ReviewClaimConflictTest.java
+        │   └── report/ReportAndAppealTest.java
+        └── resources/application-test.yml
+```
+
+---
+
+### 2.3. Tầng AI Service & Thực nghiệm ML (`ai-service/`)
+
+```text
+ai-service/
+├── Dockerfile                                  # (Chặng 7)
+├── requirements.txt                            # Runtime FastAPI + Text Inference
+├── requirements-train.txt                      # Training & Evaluation (PyTorch, Transformers, scikit-learn)
+├── requirements-multimodal.txt                 # (Chặng 6) OCR tiếng Việt (PaddleOCR / VietOCR)
+├── .env.example
+├── app/                                        # Runtime API (CHỈ phục vụ suy luận)
+│   ├── __init__.py
+│   ├── main.py                                 # FastAPI app + lifespan load model
+│   ├── config.py                               # Pydantic Settings (AI_ENGINE_MODE, model_version, threshold, token)
+│   ├── core/
+│   │   ├── security.py                         # verify_internal_token (hmac.compare_digest)
+│   │   └── logging.py
+│   ├── api/
+│   │   ├── health.py                           # GET /health
+│   │   └── moderate.py                         # POST /api/v1/moderate, /moderate/text, /moderate/multimodal
+│   ├── schemas/
+│   │   ├── common.py
+│   │   ├── text_moderation.py
+│   │   └── multimodal_moderation.py
+│   ├── pipelines/
+│   │   ├── text/
+│   │   │   ├── normalizer.py                   # Chuẩn hóa tiếng Việt, teencode, tiếng lóng, kéo dài ký tự
+│   │   │   ├── lexicon.py                      # Quét từ cấm, chửi thề, biến thể lách luật có phiên bản
+│   │   │   ├── baseline_predictor.py           # TF-IDF + LogisticRegression/SVM
+│   │   │   └── transformer_predictor.py        # ViSoBERT / PhoBERT inference
+│   │   ├── context/
+│   │   │   ├── context_analyzer.py             # Nhận diện trích dẫn, can ngăn, xin lỗi, dấu hiệu mỉa mai
+│   │   │   ├── target_resolver.py              # @mention -> reply_parent -> context -> UNKNOWN
+│   │   │   └── harassment_detector.py          # Chuỗi bình luận công kích lặp lại & evidence_comment_ids
+│   │   └── multimodal/                         # (Chặng 6) OCR chữ trên ảnh/meme & hợp nhất với caption
+│   │       ├── ocr_extractor.py                # OCR chữ tiếng Việt trên ảnh/meme/ảnh chụp màn hình (PaddleOCR / VietOCR)
+│   │       └── multimodal_fusion.py            # Hợp nhất điểm & tín hiệu từ caption_or_text + ocr
+│   └── services/
+│       └── moderation_orchestrator.py
+├── lexicons/
+│   └── vi_toxic_lexicon_v1.json
+├── training/                                   # Offline ML Training (không import vào app/)
+│   ├── preprocess_dataset.py
+│   ├── train_baseline.py
+│   ├── train_transformer.py
+│   └── tune_threshold.py
+├── evaluation/
+│   ├── evaluate_models.py
+│   ├── benchmark_latency.py
+│   └── error_analysis.py
+├── tests/
+│   ├── test_health_and_auth.py
+│   ├── test_text_moderation.py
+│   ├── test_target_and_harassment.py
+│   └── test_multimodal.py
+├── data/                                       # [GITIGNORED]
+└── artifacts/                                  # [GITIGNORED]
+```
+
+---
+
+### 2.4. Tầng Frontend (`frontend/`) — Next.js 15 App Router + Tailwind CSS
+
+```text
+frontend/
+├── Dockerfile                                  # (Chặng 7)
+├── package.json
+├── tsconfig.json
+├── next.config.ts
+├── .env.example
+└── src/
+    ├── app/
+    │   ├── globals.css                         # Tailwind CSS setup
+    │   ├── layout.tsx                          # Root layout + AuthProvider + SseProvider
+    │   ├── page.tsx                            # Social Feed (Tất cả / Bạn bè)
+    │   ├── (auth)/
+    │   │   ├── login/page.tsx
+    │   │   └── register/page.tsx
+    │   ├── posts/[postId]/page.tsx             # Chi tiết bài viết, Share, Like & Cây bình luận kéo dài
+    │   ├── profile/[username]/page.tsx         # Trang cá nhân, nút Kết bạn / Chặn / Nhắn tin
+    │   ├── friends/page.tsx                    # Quản lý bạn bè, lời mời & danh sách chặn
+    │   ├── messages/page.tsx                   # Nhắn tin riêng tư 1–1 realtime + nút Báo cáo tin nhắn
+    │   ├── me/moderation/page.tsx              # Theo dõi trạng thái kiểm duyệt & kháng nghị cá nhân
+    │   ├── moderation/                         # Khu vực Kiểm duyệt viên người Việt 24/7
+    │   │   ├── layout.tsx                      # Sidebar + thanh SLA / Queue Stats
+    │   │   ├── queue/page.tsx                  # Hàng chờ ưu tiên (lọc riskTier/reviewStatus/entityType)
+    │   │   ├── items/[entityType]/[id]/page.tsx# Chi tiết kiểm duyệt toàn cảnh (chuỗi cmt, ảnh/OCR, AI, Claim, Decision)
+    │   │   └── appeals/page.tsx                # Xử lý kháng nghị
+    │   └── admin/
+    │       ├── users/page.tsx                  # Quản trị người dùng & phân quyền Moderator
+    │       └── system/page.tsx                 # Giám sát hàng đợi, Audit Logs & cấu hình Policy
+    ├── components/
+    │   ├── layout/{Navbar.tsx, RoleGuard.tsx}
+    │   └── ui/{StatusBadge.tsx, Modal.tsx, EmptyState.tsx, Pagination.tsx}
+    ├── features/
+    │   ├── auth/{LoginForm.tsx, RegisterForm.tsx}
+    │   ├── feed/{PostComposer.tsx, PostCard.tsx, SharePostModal.tsx, FeedList.tsx}
+    │   ├── comments/{CommentTree.tsx, CommentForm.tsx}
+    │   ├── friends/{FriendActionButtons.tsx, FriendList.tsx}
+    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx}
+    │   ├── reports/ReportModal.tsx
+    │   ├── appeals/AppealModal.tsx
+    │   └── moderation/
+    │       ├── QueueTable.tsx
+    │       ├── AiEvidencePanel.tsx             # Điểm AI, nguồn caption_or_text/ocr, target, repeated evidence
+    │       ├── MediaEvidenceViewer.tsx         # (Chặng 6) Hiển thị ảnh kèm lớp phủ khung chữ OCR (ocr_boxes_json) & tô sáng đoạn chữ OCR vi phạm
+    │       ├── DecisionPanel.tsx               # Claim, Approve/Flag/Hide/Restore, humanLabel, edgeCaseTags, reason
+    │       └── AuditTimeline.tsx
+    ├── hooks/
+    │   ├── useAuth.ts
+    │   ├── useSseEvents.ts                     # Gọi /events/ticket rồi mở EventSource
+    │   └── useIdempotencyKey.ts
+    └── lib/
+        ├── api-client.ts                       # Wrapper fetch thống nhất (Bearer token, Idempotency-Key, error parsing)
+        ├── endpoints.ts                        # Các hàm gọi API có định kiểu đầy đủ
+        ├── formatters.ts                       # Format ngày giờ tiếng Việt, nhãn trạng thái
+        └── types/                              # TypeScript interfaces khớp 100% docs/api-contracts.md
+            ├── auth.ts
+            ├── content.ts
+            ├── social.ts                       # Friends, Block, Conversations, DirectMessages
+            ├── moderation.ts
+            └── events.ts
+```
+
+---
+
+## 3. Hướng dẫn nhanh Vị trí Đặt File Mới
+
+| Cần thêm gì? | Đặt tại đâu? |
+| :--- | :--- |
+| Thay đổi bảng/cột/index DB | `backend/src/main/resources/db/migration/V{n}__{mo_ta}.sql` |
+| API nghiệp vụ mới (post, chat, friendship...) | `backend/src/main/java/com/shieldvi/social/<feature>/` |
+| Luật ánh xạ điểm AI sang trạng thái | `backend/src/main/java/com/shieldvi/social/moderation/policy/` |
+| Pipeline AI runtime (text, context, image OCR) | `ai-service/app/pipelines/{text,context,multimodal}/` |
+| Script huấn luyện / đánh giá thực nghiệm | `ai-service/training/` hoặc `ai-service/evaluation/` |
+| Trang (route) mới trên Next.js | `frontend/src/app/<route>/page.tsx` |
+| Component đặc thù nghiệp vụ | `frontend/src/features/<feature>/` |
+| TypeScript interfaces theo API contract | `frontend/src/lib/types/` |
+| Ghi nhận kết quả sau mỗi task | `docs/08-progress-log.md` |

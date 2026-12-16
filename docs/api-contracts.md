@@ -1,0 +1,341 @@
+# 04. Đặc tả Giao kèo API (API Contracts)
+
+Tài liệu đặc tả **đầy đủ, thống nhất** các nhóm API của **Social API (Spring Boot `:8080`)**, kênh **Realtime SSE**, và giao kèo nội bộ tới **AI Service (Python FastAPI `:8000`)**. Mọi DTO ở Backend và TypeScript interface ở Frontend **bắt buộc khớp chính xác tên trường (field names)** trong tài liệu này.
+
+---
+
+## 1. Quy ước chung & Chuẩn JSON
+
+- **Base URL (Social API):** `http://localhost:8080/api/v1`
+- **Định dạng:** `application/json; charset=utf-8` (upload ảnh dùng `multipart/form-data`).
+- **Quy ước đặt tên trường JSON:**
+  - Social API (`:8080`): **`camelCase`**.
+  - Internal AI Service (`:8000`): **`snake_case`**.
+  - Enum & Status: **`UPPER_SNAKE_CASE`**.
+- **Thời gian:** ISO-8601 UTC (ví dụ `"2026-12-16T09:40:00Z"`).
+- **Xác thực người dùng:** `Authorization: Bearer <accessToken>` (JWT).
+- **Chống tạo trùng:** `POST /posts`, `POST /posts/{postId}/comments`, `POST /conversations/{id}/messages` chấp nhận header `Idempotency-Key: <UUIDv4>`. Trùng key + hash trả `200 OK` + header `Idempotency-Replayed: true`; trùng key khác hash trả `409 Conflict`.
+
+### 1.1. Chuẩn Phân trang (Pagination — áp dụng toàn bộ API danh sách)
+Query params: `?page=1&size=20` (**`page` bắt đầu từ `1`**, `size` mặc định `20`, tối đa `50`).
+```json
+{
+  "items": [],
+  "page": 1,
+  "size": 20,
+  "totalItems": 124,
+  "totalPages": 7,
+  "hasNext": true
+}
+```
+
+### 1.2. Chuẩn Phản hồi Lỗi (`GlobalExceptionHandler`)
+```json
+{
+  "error": "VALIDATION_ERROR",
+  "message": "Mô tả lỗi dễ hiểu bằng tiếng Việt, không lộ thông tin nhạy cảm",
+  "timestamp": "2026-12-16T10:00:00Z"
+}
+```
+Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` / `IDEMPOTENCY_CONFLICT` / `CLAIM_CONFLICT` (409), `PAYLOAD_TOO_LARGE` (413), `INTERNAL_ERROR` (500).
+
+---
+
+## 2. Nhóm Health & Dev Preview (Đã có ở Base Project)
+
+| Method | Endpoint | Quyền | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/health` | Public | Trạng thái Backend, Database và kết nối Python AI Service |
+| `POST` | `/api/v1/moderation/preview` | Public (Dev) | Gửi nội dung mẫu qua Spring Boot → AI Service kiểm chứng 3 tầng |
+
+---
+
+## 3. Nhóm Xác thực & Hồ sơ (`Auth & Profile`)
+
+| Method | Endpoint | Quyền | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/auth/register` | Public | Đăng ký tài khoản mới (`username`, `email`, `password`, `displayName`) |
+| `POST` | `/api/v1/auth/login` | Public | Đăng nhập bằng `usernameOrEmail` + `password` |
+| `POST` | `/api/v1/auth/logout` | Auth | Đăng xuất phiên hiện tại |
+| `GET` | `/api/v1/auth/me` | Auth | Lấy thông tin người dùng hiện tại |
+| `PATCH` | `/api/v1/users/me` | Auth | Cập nhật hồ sơ (`displayName`, `bio`, `avatarUrl`) |
+| `GET` | `/api/v1/users/{username}` | Public/Auth | Xem hồ sơ công khai + trạng thái quan hệ bạn bè (`friendshipStatus`) |
+
+**`POST /api/v1/auth/login` — Request & Response (`200 OK`):**
+```json
+// Request
+{
+  "usernameOrEmail": "user1",
+  "password": "Password123!"
+}
+
+// Response
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+  "tokenType": "Bearer",
+  "expiresInSeconds": 86400,
+  "user": {
+    "id": "550e8400-e29b-41d4-a716-446655440001",
+    "username": "user1",
+    "email": "user1@shieldvi.local",
+    "displayName": "Nguyễn Minh An",
+    "avatarUrl": null,
+    "role": "USER",
+    "status": "ACTIVE"
+  }
+}
+```
+
+---
+
+## 4. Nhóm Mạng xã hội: Bài viết, Ảnh, Bình luận, Like, Share
+
+| Method | Endpoint | Quyền | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/feed?page=1&size=20&tab=all\|friends` | Public / User | Feed công khai (`PUBLISHED`, `PUBLISHED_FLAGGED`), hỗ trợ lọc bài của bạn bè |
+| `POST` | `/api/v1/posts` | User | Tạo bài viết mới hoặc bài chia sẻ (`body`, `mediaIds`, `sharedPostId`), header `Idempotency-Key` |
+| `GET` | `/api/v1/posts/{postId}` | Public / Owner / Mod | Xem chi tiết bài viết (kiểm soát hiển thị RBAC) |
+| `PATCH` | `/api/v1/posts/{postId}` | Owner | Sửa bài viết (tăng `contentRevision`, đẩy job AI mới) |
+| `DELETE` | `/api/v1/posts/{postId}` | Owner | Xóa mềm (`DELETED_BY_AUTHOR`) |
+| `POST` / `DELETE` | `/api/v1/posts/{postId}/like` | User | Thả tim / Bỏ tim bài viết (idempotent) |
+| `POST` | `/api/v1/media/upload` | User | Upload ảnh (`IMAGE`: `image/jpeg`, `image/png`, `image/webp` ≤ 5MB), trả `mediaId` |
+| `GET` | `/api/v1/media/{mediaId}` | Public / Owner / Mod | Tải/xem tệp ảnh (kiểm tra quyền theo `posts.visibility_status`) |
+| `GET` | `/api/v1/posts/{postId}/comments?page=1&size=50` | Public / Owner / Mod | Danh sách bình luận & cây trả lời theo trình tự thời gian |
+| `POST` | `/api/v1/posts/{postId}/comments` | User | Tạo bình luận / trả lời (`body`, `parentId`), header `Idempotency-Key` |
+| `PATCH` | `/api/v1/comments/{commentId}` | Owner | Sửa bình luận (tăng `contentRevision`, đẩy job AI mới) |
+| `DELETE` | `/api/v1/comments/{commentId}` | Owner | Xóa mềm bình luận |
+| `POST` / `DELETE` | `/api/v1/comments/{commentId}/like` | User | Thả tim / Bỏ tim bình luận |
+| `GET` | `/api/v1/me/moderation-items?page=1&size=20` | User | Xem trạng thái kiểm duyệt tất cả bài/bình luận của chính mình |
+
+**`PostResponse` mẫu:**
+```json
+{
+  "id": "post-uuid",
+  "author": {
+    "id": "user-uuid",
+    "username": "user1",
+    "displayName": "Nguyễn Minh An",
+    "avatarUrl": null
+  },
+  "body": "Hôm nay trời đẹp quá mọi người ơi!",
+  "sharedPost": null,
+  "media": [
+    {
+      "id": "media-uuid",
+      "mediaType": "IMAGE",
+      "mimeType": "image/jpeg",
+      "url": "/api/v1/media/media-uuid"
+    }
+  ],
+  "contentRevision": 1,
+  "decisionVersion": 1,
+  "visibilityStatus": "PUBLISHED",
+  "reviewStatus": "NOT_REQUIRED",
+  "riskTier": "LOW",
+  "likeCount": 12,
+  "commentCount": 4,
+  "shareCount": 2,
+  "likedByMe": true,
+  "canEdit": true,
+  "canAppeal": false,
+  "createdAt": "2026-12-16T08:00:00Z",
+  "updatedAt": "2026-12-16T08:00:02Z"
+}
+```
+
+---
+
+## 5. Nhóm Kết bạn, Chặn & Nhắn tin Riêng tư (Friendship & Direct Messaging)
+
+| Method | Endpoint | Quyền | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/friends?status=ACCEPTED\|PENDING_INCOMING\|PENDING_OUTGOING\|BLOCKED` | User | Danh sách bạn bè, lời mời đến/đi hoặc người đã chặn |
+| `POST` | `/api/v1/friends/requests` | User | Gửi lời mời kết bạn (`{ "targetUserId": "uuid" }`) |
+| `POST` | `/api/v1/friends/requests/{friendshipId}/accept` | User | Chấp nhận lời mời kết bạn |
+| `DELETE` | `/api/v1/friends/{targetUserId}` | User | Từ chối / Hủy lời mời / Hủy kết bạn |
+| `POST` / `DELETE` | `/api/v1/users/{targetUserId}/block` | User | Chặn / Bỏ chặn người dùng (ngăn nhắn tin, kết bạn, bình luận) |
+| `GET` | `/api/v1/conversations?page=1&size=20` | User | Danh sách cuộc hội thoại 1–1 sắp theo `lastMessageAt DESC` |
+| `POST` | `/api/v1/conversations` | User | Mở hoặc lấy cuộc hội thoại 1–1 với `{ "participantId": "uuid" }` |
+| `GET` | `/api/v1/conversations/{conversationId}/messages?page=1&size=30` | Participant | Tải lịch sử tin nhắn trong hội thoại |
+| `POST` | `/api/v1/conversations/{conversationId}/messages` | Participant | Gửi tin nhắn mới (`{ "body": "..." }`, header `Idempotency-Key`) |
+| `POST` | `/api/v1/conversations/{conversationId}/read` | Participant | Đánh dấu đã đọc tin nhắn mới nhất |
+
+---
+
+## 6. Nhóm Báo cáo & Kháng nghị (`Report & Appeal`)
+
+| Method | Endpoint | Quyền | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/reports` | User | Báo cáo nội dung (`entityType`: `POST\|COMMENT\|DIRECT_MESSAGE`, `entityId`, `reason`) |
+| `POST` | `/api/v1/appeals` | Owner | Gửi kháng nghị cho nội dung `HIDDEN`/`HELD_FOR_REVIEW` (`entityType`, `entityId`, `reason`) |
+
+---
+
+## 7. Nhóm Kiểm duyệt viên 24/7 & Quản trị (`Moderation & Admin`)
+
+### 7.1. Moderator 24/7 Operations
+| Method | Endpoint | Quyền | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/moderation/queue?riskTier=&reviewStatus=&entityType=&page=1&size=20` | Mod / Admin | Hàng chờ ưu tiên (`APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, lâu nhất trước) |
+| `GET` | `/api/v1/moderation/{entityType}/{entityId}` | Mod / Admin | Chi tiết toàn cảnh: nội dung, chuỗi hội thoại, ảnh/OCR, `aiAnalyses`, `attackEvents`, `reports`, `appeals`, `auditLogs` |
+| `POST` / `DELETE` | `/api/v1/moderation/{entityType}/{entityId}/claim` | Mod / Admin | Nhận / Nhả khóa duyệt mềm (`review_claims`, `leaseUntil = +10m`, trả `409 CLAIM_CONFLICT` nếu người khác đang giữ) |
+| `POST` | `/api/v1/moderation/{entityType}/{entityId}/decision` | Mod / Admin | Chốt quyết định kiểm duyệt (bắt buộc `reason`) |
+| `GET` | `/api/v1/moderation/appeals?status=OPEN&page=1&size=20` | Mod / Admin | Danh sách kháng nghị đang chờ xử lý |
+| `POST` | `/api/v1/moderation/appeals/{appealId}/resolve` | Mod / Admin | Giải quyết kháng nghị (`outcome`: `UPHELD\|REJECTED`, `resolutionReason`) |
+| `GET` | `/api/v1/moderation/queue/stats` | Mod / Admin | Thống kê hàng đợi: số job đang chờ, tỷ lệ lỗi AI, tuổi mục chờ lâu nhất (SLA), số mục đang bị claim |
+
+**`POST /api/v1/moderation/{entityType}/{entityId}/decision` — Request:**
+```json
+{
+  "action": "HIDE",
+  "humanLabel": "HARASSMENT",
+  "edgeCaseTags": ["sarcasm", "long_thread_context"],
+  "reason": "Người dùng liên tục mỉa mai và công kích ngoại hình của tác giả qua 4 bình luận liên tiếp trong chuỗi hội thoại."
+}
+```
+- `action`: `APPROVE` | `PUBLISH_FLAGGED` | `HIDE` | `RESTORE`
+- `humanLabel`: `CLEAN` | `OFFENSIVE` | `HATE_SPEECH` | `HARASSMENT` | `SPAM`
+- `edgeCaseTags`: mảng các thẻ chuẩn (đúng 7 thẻ): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `false_positive_ai`
+
+### 7.2. Admin System Management
+| Method | Endpoint | Quyền | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/admin/users?query=&role=&status=&page=1&size=20` | Admin | Tìm kiếm và quản lý tài khoản |
+| `PATCH` | `/api/v1/admin/users/{userId}/role` | Admin | Cấp/thu hồi vai trò (`{ "role": "MODERATOR", "reason": "..." }`) |
+| `PATCH` | `/api/v1/admin/users/{userId}/status` | Admin | Khóa/mở tài khoản (`{ "status": "SUSPENDED", "reason": "..." }`) — ghi `audit_logs` |
+| `GET` | `/api/v1/admin/policies` | Admin | Xem cấu hình `policy_version` hiện hành (ngưỡng LOW/REVIEW/HIGH, chế độ strict/cautious) |
+| `PATCH` | `/api/v1/admin/policies/active` | Admin | Cập nhật tham số chính sách và tăng `policy_version` (ghi `audit_logs`) |
+| `GET` | `/api/v1/admin/audit-logs?entityType=&entityId=&actorId=&page=1&size=30` | Admin | Tra cứu nhật ký kiểm toán toàn hệ thống |
+
+---
+
+## 8. Kênh Realtime SSE (`Server-Sent Events`)
+
+1. Client gọi `POST /api/v1/events/ticket` (Bearer JWT) → nhận `{ "ticket": "one-time-uuid", "expiresInSeconds": 60 }`.
+2. Client mở `GET /api/v1/events/stream?ticket=<ticket>`.
+3. Các loại sự kiện (`event:`):
+   - `moderation.updated` *(gửi cho tác giả nội dung)*:
+     ```json
+     {
+       "entityType": "POST",
+       "entityId": "post-uuid",
+       "contentRevision": 1,
+       "visibilityStatus": "PUBLISHED",
+       "reviewStatus": "NOT_REQUIRED",
+       "riskTier": "LOW",
+       "updatedAt": "2026-12-16T09:40:01Z"
+     }
+     ```
+   - `queue.item_updated` *(gửi cho `MODERATOR` / `ADMIN`)*: thông báo có mục mới vào hàng chờ hoặc trạng thái claim/decision vừa thay đổi.
+   - `dm.message_received` *(gửi cho người nhận tin nhắn)*: đẩy tin nhắn mới vào màn hình chat.
+
+---
+
+## 9. Giao kèo nội bộ: Spring Boot ↔ Python AI Service (`:8000`)
+
+- **Xác thực bắt buộc:** `Authorization: Bearer <AI_SERVICE_TOKEN>` (tối thiểu 32 ký tự, constant-time `hmac.compare_digest`, tuyệt đối không lộ ra Frontend).
+- **Timeout khuyến nghị:** Connect `3s`, Read `15s–60s`.
+
+### 9.1. `GET /health`
+Trả `{ "status": "ready", "service": "shieldvi-ai-service", "engine_mode": "visobert", "model_version": "visobert-v1.1", "lexicon_version": "vi-lexicon-v1", "threshold": 0.41 }`.
+
+### 9.2. `POST /api/v1/moderate/text` *(và alias tương thích ngược `/api/v1/moderate`)*
+**Request:**
+```json
+{
+  "schema_version": "1.0",
+  "request_id": "550e8400-e29b-41d4-a716-446655440000",
+  "entity_type": "COMMENT",
+  "content_id": "comment-uuid",
+  "content_revision": 1,
+  "text": "Nội dung bình luận cần kiểm tra",
+  "author_id": "user-uuid",
+  "parent_id": "parent-comment-uuid",
+  "mentioned_user_ids": ["target-user-uuid"],
+  "timestamp": "2026-12-16T09:40:00Z",
+  "context": {
+    "post_id": "post-uuid",
+    "post_text": "Nội dung bài viết gốc",
+    "recent_comments": [
+      {
+        "comment_id": "prev-comment-uuid",
+        "author_id": "user-uuid",
+        "parent_id": null,
+        "text": "Bình luận trước đó trong chuỗi hội thoại",
+        "timestamp": "2026-12-16T09:35:00Z"
+      }
+    ],
+    "complete": true
+  }
+}
+```
+
+### 9.3. `POST /api/v1/moderate/multimodal` *(Chặng 6 — Caption + OCR chữ trên ảnh/meme/ảnh chụp màn hình)*
+**Request bổ sung thêm mảng `media_items` (chỉ nhận `IMAGE`):**
+```json
+{
+  "schema_version": "1.0",
+  "request_id": "req-uuid",
+  "entity_type": "POST",
+  "content_id": "post-uuid",
+  "content_revision": 1,
+  "text": "Caption bài viết",
+  "author_id": "user-uuid",
+  "media_items": [
+    {
+      "media_id": "media-uuid",
+      "media_type": "IMAGE",
+      "local_path": "/shared/uploads/image-uuid.jpg"
+    }
+  ]
+}
+```
+
+### 9.4. Response chuẩn (Advisory Output — dùng chung cho `/text` và `/multimodal`)
+```json
+{
+  "schema_version": "1.0",
+  "request_id": "550e8400-e29b-41d4-a716-446655440000",
+  "content_id": "comment-uuid",
+  "model_version": "visobert-v1.1",
+  "lexicon_version": "vi-lexicon-v1",
+  "threshold": 0.41,
+  "toxicity_score": 0.82,
+  "ai_label": "TOXIC",
+  "suggested_action": "NEEDS_REVIEW",
+  "decision_authority": "advisory",
+  "target_evidence": {
+    "target_user_id": "target-user-uuid",
+    "method": "platform_mention",
+    "confidence": "high"
+  },
+  "suspected_repeated_harassment": false,
+  "evidence_comment_ids": [],
+  "source_scores": {
+    "caption_or_text": 0.82,
+    "ocr": null
+  },
+  "extracted_media": [],
+  "signals": ["directed_insult_candidate", "slang_detected"],
+  "note": "Kết quả mang tính khuyến nghị; kiểm duyệt viên người Việt ra quyết định cuối cùng.",
+  "analyzed_at": "2026-12-16T09:40:01Z"
+}
+```
+
+---
+
+## 10. Quy ước Hiển thị Trạng thái (UI Badge Mapping) & Tài khoản Seed Dev
+
+| `visibilityStatus` | Nhãn tiếng Việt trên UI | Màu sắc chuẩn (Tailwind) |
+| :--- | :--- | :--- |
+| `PENDING_MODERATION` | Đang kiểm duyệt | Xám / Xanh dương nhạt (`bg-slate-100 text-slate-700`) |
+| `PUBLISHED` | Đã đăng | Xanh lá (`bg-emerald-100 text-emerald-800`) |
+| `PUBLISHED_FLAGGED` | Đã đăng (Có cảnh báo) | Vàng hổ phách (`bg-amber-100 text-amber-800`) |
+| `HELD_FOR_REVIEW` | Tạm giữ chờ kiểm duyệt | Cam (`bg-orange-100 text-orange-800`) |
+| `HIDDEN` | Đã ẩn do vi phạm | Đỏ (`bg-rose-100 text-rose-800`) |
+| `DELETED_BY_AUTHOR` | Đã xóa | Xám mờ (`bg-zinc-100 text-zinc-500`) |
+
+**Tài khoản Seed mẫu (chỉ tạo ở profile `local` / `dev`):**
+- Admin: `admin` / `admin@shieldvi.local` / `Admin123!` (`role = ADMIN`)
+- Moderator: `mod1` / `mod1@shieldvi.local` / `Mod12345!` (`role = MODERATOR`)
+- Users: `user1` (`user1@shieldvi.local` / `User1234!`) và `user2` (`user2@shieldvi.local` / `User1234!`)

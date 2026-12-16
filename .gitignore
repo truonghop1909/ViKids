@@ -1,0 +1,41 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+
+# Env & Secrets
+.env
+.env.local
+.env.*.local
+
+# Java / Maven
+backend/target/
+backend/*.log
+
+# Python
+ai-service/.venv/
+ai-service/__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Data & Models (khong commit checkpoint nang)
+*.sqlite3
+*.bin
+*.safetensors
+*.pt
+
+# Upload cục bộ & dữ liệu ML nặng
+storage/uploads/
+ai-service/data/
+ai-service/artifacts/
+
+# File hook cục bộ của công cụ nâng cấp (nếu không muốn đẩy lên repo)
+.github/modernize/

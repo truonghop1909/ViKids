@@ -1,0 +1,166 @@
+# 07. Danh sách Task Thực hiện (Implementation Task List)
+
+Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (Phases)** rõ ràng. Trọng tâm kỹ thuật xuyên suốt là **3 nhánh AI kiểm duyệt — Văn bản (Text), Hình ảnh (OCR chữ trên ảnh/meme/ảnh chụp màn hình) và Ngữ cảnh hội thoại (Context & Repeated Harassment)** kết hợp **Kiểm duyệt viên người Việt 24/7** xử lý các ca mỉa mai, tiếng lóng và chuỗi hội thoại kéo dài, trên nền tảng mạng xã hội đầy đủ tính năng (**đăng bài, đăng ảnh, thả tim, bình luận, chia sẻ, kết bạn/chặn và nhắn tin 1–1**).
+
+> **Quy tắc cập nhật bắt buộc (`RULE-W01`):** Sau khi hoàn thành và kiểm thử xanh bất kỳ task nào bên dưới, đánh dấu `[x]` tại đây **và ghi 1 mục nhật ký tương ứng vào [docs/08-progress-log.md](08-progress-log.md)**.
+
+---
+
+## Tổng quan Tiến độ các Chặng
+
+| Chặng | Tên chặng | Mục tiêu chính | Trạng thái |
+| :--- | :--- | :--- | :---: |
+| **Chặng 1** | Base Project & Bộ tài liệu đồng bộ | Khung Next.js + Spring Boot + FastAPI + PostgreSQL + Bộ docs đồng bộ | ✅ Hoàn thành |
+| **Chặng 2** | Auth, RBAC, Mạng xã hội Lõi & Tương tác | Auth/JWT, Bài viết + Ảnh, Bình luận đa cấp, Like, Share, Kết bạn/Chặn & Chat 1–1 | ⏳ Chưa bắt đầu |
+| **Chặng 3** | Async Moderation Worker, Policy Engine & SSE | Hàng đợi bền vững, chống ghi đè, Policy `v1.0`, SSE ticket & cập nhật realtime | ⏳ Chưa bắt đầu |
+| **Chặng 4** | AI Nhận diện Văn bản tiếng Việt & Ngữ cảnh/Bắt nạt | Baseline TF-IDF+SVM, ViSoBERT vs PhoBERT, từ cấm/tiếng lóng, Target & chuỗi hội thoại | ⏳ Chưa bắt đầu |
+| **Chặng 5** | Kiểm duyệt viên 24/7, Report, Appeal & Admin | Hàng chờ ưu tiên SLA, Claim chống đụng độ, `edge_case_tags` mỉa mai/tiếng lóng, Appeal & Admin | ⏳ Chưa bắt đầu |
+| **Chặng 6** | AI Đa phương thức Ảnh & Văn bản (OCR & Caption) | OCR chữ tiếng Việt trên ảnh/meme/ảnh chụp màn hình + Hợp nhất `caption_or_text` & `ocr` | ⏳ Chưa bắt đầu |
+| **Chặng 7** | Kiểm thử Toàn diện, Đóng gói & Báo cáo Đồ án | Test tự động toàn stack, Dockerize, báo cáo thực nghiệm & kịch bản demo bảo vệ | ⏳ Chưa bắt đầu |
+
+---
+
+## Chặng 1 — Base Project & Bộ tài liệu đồng bộ *(Đã hoàn thành)*
+
+- [x] `P1-01` `[OPS]` Khởi tạo `docker-compose.yml` chạy PostgreSQL 16 + Adminer.
+- [x] `P1-02` `[BE]` Khởi tạo Spring Boot 3.4.5 (Java 21), JPA, Flyway (`V1__init_schema.sql`), `GET /api/v1/health`, `POST /api/v1/moderation/preview`.
+- [x] `P1-03` `[AI]` Khởi tạo FastAPI (`ai-service`), xác thực Bearer Token constant-time, `GET /health`, `POST /api/v1/moderate` mẫu.
+- [x] `P1-04` `[FE]` Khởi tạo Next.js 15 App Router + TypeScript, trang kiểm thử kết nối 3 tầng.
+- [x] `P1-05` `[DOC]` Đồng bộ hóa toàn bộ bộ tài liệu (`AGENTS.md`, `README.md`, `architecture.md`, `01`–`08`, `api-contracts.md`) theo phạm vi 3 trọng tâm AI (Text + Image OCR + Context) & Mod 24/7.
+
+---
+
+## Chặng 2 — Auth, RBAC, Mạng xã hội Lõi & Tương tác (Like, Share, Friends, Chat)
+
+> **Mục tiêu:** Xây dựng nền tảng mạng xã hội hoàn chỉnh (đăng nhập, đăng bài/ảnh, thả tim, bình luận đa cấp, chia sẻ, kết bạn/chặn, nhắn tin 1–1) tuân thủ tuyệt đối RBAC và chuẩn hóa Tailwind CSS ở Frontend.
+
+### 2.1. Hạ tầng Frontend & Cơ sở dữ liệu
+- [ ] `P2-01` `[FE]` **(P0)** Cài đặt và cấu hình **Tailwind CSS** vào `frontend/` (`package.json`, `globals.css`) cùng bộ `StatusBadge` màu chuẩn theo [docs/api-contracts.md](api-contracts.md).
+- [ ] `P2-02` `[DB]` **(P0)** Viết Flyway `V2__social_moderation_core.sql`:
+  - Mở rộng `users` (`display_name`, `bio`, `avatar_url`), `posts` (`shared_post_id`, versioning, idempotency), `comments` (`depth`, versioning, idempotency), `moderation_jobs` (`request_id`, `expected_decision_version`, `policy_version`, `outcome`, `claim_token`, `lease_until`, `next_retry_at`).
+  - **Sửa constraint từ V1:** `DROP CONSTRAINT ck_jobs_status` và tạo lại hỗ trợ `'FAILED_PERMANENTLY'`; mở rộng `ck_jobs_entity` hỗ trợ `'DIRECT_MESSAGE'`.
+  - Tạo 5 bảng: `post_media` (`media_type` chỉ nhận `'IMAGE'`, kèm `storage_path`, `mime_type`, `file_size_bytes`, `sha256_checksum`, `ocr_text`, `ocr_boxes_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
+- [ ] `P2-03` `[DB]` **(P0)** Viết Flyway `V3__social_interactions_and_chat.sql`: tạo 6 bảng `post_likes`, `comment_likes`, `friendships` (`user_low_id < user_high_id`), `conversations`, `conversation_participants`, `direct_messages` kèm index.
+
+### 2.2. Backend — Auth, RBAC & Profile
+- [ ] `P2-04` `[BE]` **(P0)** Tích hợp Spring Security + JWT (HS256, `BCryptPasswordEncoder`, `JwtAuthenticationFilter`), triển khai `register`, `login`, `logout`, `me`, cập nhật hồ sơ (`PATCH /users/me`) và xem hồ sơ (`GET /users/{username}`).
+- [ ] `P2-05` `[BE]` **(P0)** Cấu hình RBAC (`Guest`, `USER`, `MODERATOR`, `ADMIN`), chặn tài khoản `SUSPENDED`, và viết `DevDataSeeder` tạo sẵn 4 tài khoản mẫu (`admin`, `mod1`, `user1`, `user2`) ở profile `local/dev`.
+
+### 2.3. Backend — Bài viết, Ảnh, Bình luận, Like, Share
+- [ ] `P2-06` `[BE]` **(P0)** Triển khai CRUD Bài viết, Feed (`tab=all|friends`), Chia sẻ bài viết (`sharedPostId`) và Thả tim (`POST`/`DELETE /posts/{id}/like`):
+  - Hỗ trợ `Idempotency-Key` + `request_hash` (`200 OK` + `Idempotency-Replayed: true` hoặc `409 IDEMPOTENCY_CONFLICT`).
+  - Lọc hiển thị chặt theo RBAC (kể cả ẩn nội dung bài gốc trên bài share nếu bài gốc đã bị `HIDDEN`).
+- [ ] `P2-07` `[BE]` **(P1)** Triển khai Upload & phục vụ Ảnh (`POST /api/v1/media/upload`, `GET /api/v1/media/{mediaId}`): chỉ chấp nhận `IMAGE` (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB), kiểm tra magic bytes MIME thực tế, tính `sha256_checksum`, lưu UUID cục bộ và kiểm tra quyền xem theo bài viết cha.
+- [ ] `P2-08` `[BE]` **(P0)** Triển khai Bình luận đa cấp (`POST/GET/PATCH/DELETE`, `parent_id`, `depth <= 32`, `Idempotency-Key`), Thả tim bình luận (`/comments/{id}/like`) và `GET /api/v1/me/moderation-items`.
+
+### 2.4. Backend — Kết bạn, Chặn & Nhắn tin 1–1
+- [ ] `P2-09` `[BE]` **(P1)** Triển khai `FriendshipController`/`Service`: gửi lời mời, chấp nhận, hủy/từ chối, danh sách bạn bè và **Chặn/Bỏ chặn (`BLOCKED`)** (ngăn nhắn tin, kết bạn và bình luận vào bài của người chặn).
+- [ ] `P2-10` `[BE]` **(P1)** Triển khai `ChatController`/`Service`: mở hội thoại 1–1, tải lịch sử tin nhắn, gửi tin nhắn (`Idempotency-Key`) và đánh dấu đã đọc — tuân thủ `RULE-S07` về quyền riêng tư.
+
+### 2.5. Frontend — Social Web Hoàn chỉnh
+- [ ] `P2-11` `[FE]` **(P0)** Xây dựng `src/lib/api-client.ts`, `endpoints.ts`, `types/*`, `useAuth`, `Navbar`, trang Đăng nhập / Đăng ký.
+- [ ] `P2-12` `[FE]` **(P0)** Xây dựng Social Feed (`/`), `PostComposer` (text + ảnh + `Idempotency-Key`), `PostCard` (Like, Comment count, Share modal) và trang Chi tiết bài viết (`/posts/[postId]`) kèm `CommentTree` responsive.
+- [ ] `P2-13` `[FE]` **(P1)** Xây dựng trang Hồ sơ (`/profile/[username]`), Kết bạn & Chặn (`/friends`), Nhắn tin 1–1 (`/messages`) và Nội dung của tôi (`/me/moderation`).
+
+**Tiêu chí nghiệm thu Chặng 2:**
+- Đăng ký/đăng nhập, đăng bài/ảnh, thả tim, chia sẻ, bình luận nhiều cấp, kết bạn/chặn và nhắn tin 1–1 hoạt động thông suốt.
+- Guest/User khác không thể đọc bài `PENDING_MODERATION`/`HELD_FOR_REVIEW`/`HIDDEN` (kể cả qua bài share hoặc link ảnh).
+- Gửi trùng `Idempotency-Key` không tạo trùng bài/bình luận/tin nhắn.
+
+---
+
+## Chặng 3 — Async Moderation Worker, Policy Engine (`v1.0`) & Realtime SSE
+
+> **Mục tiêu:** Mọi bài viết, bài chia sẻ có caption, bình luận và tin nhắn bị báo cáo đều được kiểm duyệt bất đồng bộ an toàn, không block UI và cập nhật trạng thái gần thời gian thực.
+
+- [ ] `P3-01` `[BE]` **(P0)** Bảo đảm tạo/sửa `Post` và `Comment` ghi đồng thời nội dung + `ModerationJob (QUEUED)` + `AuditLog` trong cùng 1 `@Transactional`.
+- [ ] `P3-02` `[BE]` **(P0)** Xây dựng `ContextBuilderService`: gom bài đăng gốc, bình luận cha, `@mention`, cửa sổ tối đa 15 bình luận gần nhất (hoặc 10 tin nhắn gần nhất nếu là `DIRECT_MESSAGE` bị báo cáo) và danh sách ảnh `post_media`.
+- [ ] `P3-03` `[BE]` **(P0)** Xây dựng `ModerationWorker`:
+  - Lấy job bằng `FOR UPDATE SKIP LOCKED`, quản lý `claim_token`, `lease_until` và tác vụ thu hồi job bị kẹt quá lease.
+  - Gọi `AiModerationClient` ngoài DB transaction (connect timeout `3s`, read timeout `15s–60s`).
+  - Retry backoff (`5s → 15s → 30s`, tối đa 3 lần); hết lượt chuyển `FAILED_PERMANENTLY`, `risk_tier = UNKNOWN`, `review_status = QUEUED`.
+- [ ] `P3-04` `[BE]` **(P0)** Triển khai **Stale Revision & Human Decision Guard**: lệch `content_revision` hoặc `expected_decision_version` → đánh dấu `outcome = STALE_IGNORED`, tuyệt đối không ghi đè.
+- [ ] `P3-05` `[BE]` **(P0)** Xây dựng `PolicyEngine` (`policy_version = "v1.0"`) theo đúng ngưỡng định lượng tại [docs/02-business-flows.md](02-business-flows.md) (`< 0.35` LOW, `0.35–0.70` REVIEW, `>= 0.70` hoặc repeated harassment HIGH); lưu `ai_analyses` & `audit_logs`.
+- [ ] `P3-06` `[BE]` **(P0)** Triển khai kênh Realtime SSE với **One-time SSE Ticket** (`POST /api/v1/events/ticket`, `GET /api/v1/events/stream?ticket=...`) phát các sự kiện `moderation.updated`, `queue.item_updated`, `dm.message_received`.
+- [ ] `P3-07` `[FE]` **(P1)** Tích hợp `useSseEvents` cập nhật realtime badge trạng thái trên Feed / `/me/moderation` và nhận tin nhắn chat mới không cần tải lại trang.
+
+**Tiêu chí nghiệm thu Chặng 3:**
+- Tắt `ai-service` → đăng bài vẫn phản hồi < 300ms, job tự retry rồi chuyển `FAILED_PERMANENTLY` / `UNKNOWN` vào hàng chờ Moderator.
+- Sửa bài trong lúc AI đang chạy → kết quả revision cũ bị `STALE_IGNORED`.
+- Bật `ai-service` → trạng thái bài tự động nhảy realtime qua SSE từ `Đang kiểm duyệt` sang `Đã đăng` hoặc `Tạm giữ chờ kiểm duyệt`.
+
+---
+
+## Chặng 4 — AI Nhận diện Văn bản tiếng Việt, Từ cấm/Tiếng lóng & Chuỗi Hội thoại
+
+> **Mục tiêu:** Huấn luyện, đối chứng khoa học các mô hình NLP tiếng Việt và tích hợp đầy đủ phân tích ngữ cảnh, xác định đối tượng (`target`) và phát hiện bắt nạt lặp lại trên chuỗi bình luận kéo dài.
+
+### 4.1. Chuẩn bị Dữ liệu & Huấn luyện Mô hình Văn bản
+- [ ] `P4-01` `[ML]` **(P0)** Thu thập và chuẩn hóa tập dữ liệu văn bản độc hại mạng xã hội tiếng Việt (ViHSD + mẫu bổ sung tiếng lóng/teencode/mỉa mai); xây dựng `normalizer.py` và từ điển `lexicons/vi_toxic_lexicon_v1.json` (từ cấm, chửi thề, biến thể lách luật).
+- [ ] `P4-02` `[ML]` **(P0)** Viết `preprocess_dataset.py` chia `train / val / test` chống data leakage (seed `42`, ghi rõ mapping nhãn `CLEAN` / `TOXIC`).
+- [ ] `P4-03` `[ML]` **(P0)** Huấn luyện & đánh giá **Baseline** `TF-IDF + Logistic Regression / Linear SVM` (`train_baseline.py`).
+- [ ] `P4-04` `[ML]` **(P0)** Fine-tune **Mô hình chính `ViSoBERT` (`uitnlp/visobert`)** và **Mô hình đối chứng `PhoBERT` (`vinai/phobert-base-v2`)** (`train_transformer.py`).
+- [ ] `P4-05` `[ML]` **(P0)** Chạy `tune_threshold.py`, `evaluate_models.py`, `benchmark_latency.py` và `error_analysis.py` (phân tích nhóm lỗi teencode, mỉa mai, trích dẫn, phủ định); xuất báo cáo vào `docs/09-ml-evaluation-report.md`.
+
+### 4.2. Tích hợp Suy luận, Ngữ cảnh kéo dài, Target & Repeated Harassment
+- [ ] `P4-06` `[AI]` **(P0)** Tái cấu trúc `ai-service/app/` theo [docs/06-project-structure.md](06-project-structure.md); nạp model 1 lần trong `lifespan`, hỗ trợ chuyển `AI_ENGINE_MODE` (`rule_baseline` / `tfidf_svm` / `visobert`), triển khai `POST /api/v1/moderate/text`.
+- [ ] `P4-07` `[AI]` **(P0)** Xây dựng `target_resolver.py` (`platform_mention` → `reply_parent_author` → `context_inferred` → `undetermined`/`UNKNOWN`) và `context_analyzer.py` (nhận diện trích dẫn, can ngăn, xin lỗi và cờ nghi ngờ mỉa mai/mâu thuẫn ngữ cảnh để chuyển kiểm duyệt viên người Việt).
+- [ ] `P4-08` `[AI]` **(P0)** Xây dựng `harassment_detector.py`: quét chuỗi bình luận kéo dài theo cặp `(actor -> target)` và công kích tập thể nhiều người vào 1 mục tiêu, trả `suspected_repeated_harassment` + `evidence_comment_ids`.
+- [ ] `P4-09` `[DB]` **(P0)** Viết Flyway `V4__harassment_events.sql` tạo bảng `attack_events` và các index truy vấn lịch sử cặp `(post_id, actor_user_id, target_user_id, event_timestamp)`.
+- [ ] `P4-10` `[BE]` **(P0)** Cập nhật `ModerationWorker` & `PolicyEngine` lưu `attack_events` từ kết quả AI và tổng hợp lịch sử tấn công lặp lại nhiều lần trong DB để nâng mức cảnh báo `HIGH`.
+
+**Tiêu chí nghiệm thu Chặng 4:**
+- Có bảng so sánh thực nghiệm đầy đủ `TF-IDF+SVM` vs `PhoBERT` vs `ViSoBERT` trên cùng tập test (Precision, Recall, Macro-F1, Latency) và phân tích lỗi tiếng lóng/mỉa mai.
+- Chuỗi bình luận công kích lặp lại cùng 1 nạn nhân sinh ra `attack_events` có `is_repeated_part = true` + `evidence_comment_ids`.
+
+---
+
+## Chặng 5 — Vận hành Kiểm duyệt viên người Việt 24/7, Report, Appeal & Admin
+
+> **Mục tiêu:** Hoàn thiện bàn làm việc cho đội ngũ kiểm duyệt viên người Việt xử lý các ca khó (mỉa mai, tiếng lóng, ảnh meme OCR, chuỗi bình luận kéo dài, tin nhắn bị báo cáo) kèm hệ thống Báo cáo, Kháng nghị và Quản trị.
+
+- [ ] `P5-01` `[BE]` **(P0)** Triển khai `POST /api/v1/reports` (hỗ trợ `POST`, `COMMENT`, `DIRECT_MESSAGE`; chống báo cáo trùng; tự đẩy `QUEUED`; `>= 3` báo cáo trên bài công khai tự nâng `HELD_FOR_REVIEW`; báo cáo DM kích hoạt `ModerationJob` kèm 10 tin nhắn ngữ cảnh).
+- [ ] `P5-02` `[BE]` **(P0)** Triển khai `POST /api/v1/appeals`, `GET /api/v1/moderation/appeals` và `POST /api/v1/moderation/appeals/{appealId}/resolve` (`UPHELD` khôi phục `PUBLISHED` hoặc `REJECTED`, bắt buộc `resolutionReason`, ghi `audit_logs`).
+- [ ] `P5-03` `[BE]` **(P0)** Triển khai Hàng chờ Kiểm duyệt 24/7:
+  - `GET /api/v1/moderation/queue` (ưu tiên `APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, lâu nhất trước để đảm bảo SLA).
+  - `GET /api/v1/moderation/{entityType}/{entityId}` (trả toàn văn + **toàn bộ chuỗi bình luận/hội thoại kéo dài** + ảnh/OCR + `aiAnalyses` + `attackEvents` + `reports` + `auditLogs`).
+  - `POST`/`DELETE /claim` (`review_claims` lease 10 phút, trả `409 CLAIM_CONFLICT` khi đụng độ).
+  - `POST /decision` (bắt buộc `reason`, lưu `humanLabel` tách biệt `aiLabel`, lưu `edgeCaseTags`: 7 thẻ chuẩn `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `false_positive_ai`).
+  - `GET /api/v1/moderation/queue/stats` (số tồn đọng, tỷ lệ lỗi AI, tuổi mục chờ lâu nhất).
+- [ ] `P5-04` `[BE]` **(P1)** Triển khai `AdminController`/`Service` (`/api/v1/admin/users`, cấp/thu hồi `MODERATOR`, khóa/mở tài khoản có lý do + `audit_logs`, xem/cập nhật cấu hình `policy_version`, tra cứu `audit-logs`).
+- [ ] `P5-05` `[FE]` **(P0)** Xây dựng `ReportModal` (trên bài viết, bình luận và tin nhắn chat) và `AppealModal` (trên `/me/moderation`).
+- [ ] `P5-06` `[FE]` **(P0)** Xây dựng **Bàn làm việc Kiểm duyệt viên 24/7** (`/moderation/queue`, `/moderation/items/[entityType]/[id]`, `/moderation/appeals`):
+  - Bộ lọc rủi ro/trạng thái/loại nội dung + cập nhật realtime SSE + hiển thị thời gian chờ SLA và người đang Claim.
+  - Màn hình thẩm định toàn cảnh: chuỗi hội thoại kéo dài được highlight bằng chứng `evidence_comment_ids`, `AiEvidencePanel`, chọn `humanLabel`, tick nhanh 7 thẻ `edgeCaseTags`, ô nhập lý do bắt buộc và `AuditTimeline`.
+- [ ] `P5-07` `[FE]` **(P1)** Xây dựng màn hình **Admin** (`/admin/users`, `/admin/system`) quản lý phân quyền, giám sát SLA/Queue Stats và cấu hình `policy_version`.
+
+**Tiêu chí nghiệm thu Chặng 5:**
+- Hai Moderator cùng Claim 1 mục → người thứ hai nhận `409 CLAIM_CONFLICT`.
+- Moderator ẩn bài/bình luận có chọn `edgeCaseTags` + `reason` → biến mất khỏi Feed ngay lập tức, ghi đủ `moderation_decisions` & `audit_logs`.
+- Báo cáo tin nhắn DM quấy rối → tin nhắn kèm 10 tin ngữ cảnh xuất hiện trên hàng chờ Moderator (nhưng tin nhắn bình thường không báo cáo tuyệt đối không lộ).
+- Kháng nghị được chấp nhận (`UPHELD`) → khôi phục `PUBLISHED` và cập nhật realtime cho tác giả.
+
+---
+
+## Chặng 6 — AI Đa phương thức Ảnh & Văn bản (OCR chữ trên ảnh/meme & Hợp nhất Caption)
+
+> **Mục tiêu:** Phát hiện từ cấm, chửi thề và xúc phạm ẩn trong chữ trên ảnh, meme, ảnh chụp màn hình bằng OCR tiếng Việt (`PaddleOCR` / `VietOCR`) và hợp nhất tín hiệu với caption bài viết (`caption_or_text` + `ocr`).
+
+- [ ] `P6-01` `[AI]` **(P0)** Xây dựng `ocr_extractor.py` (`PaddleOCR` / `VietOCR`) trích xuất `ocr_text` + tọa độ `ocr_boxes_json` từ ảnh/meme/ảnh chụp màn hình.
+- [ ] `P6-02` `[AI]` **(P0)** Xây dựng `multimodal_fusion.py` và endpoint `POST /api/v1/moderate/multimodal`: chạy bộ kiểm duyệt tiếng Việt trên cả `caption_or_text` và `ocr`, trả `source_scores` (`caption_or_text`, `ocr`), đánh cờ `NEEDS_REVIEW` nếu hai nhánh mâu thuẫn hoặc độ tin cậy OCR thấp.
+- [ ] `P6-03` `[BE]` **(P0)** Cập nhật `ModerationWorker` gọi `/api/v1/moderate/multimodal` khi bài viết có ảnh `post_media`, lưu `ocr_text` & `ocr_boxes_json` vào bảng `post_media`.
+- [ ] `P6-04` `[FE]` **(P1)** Xây dựng `MediaEvidenceViewer` hiển thị ảnh kèm lớp phủ khung chữ OCR (`ocr_boxes_json`) và tô sáng đoạn văn bản OCR vi phạm trên màn hình Chi tiết Kiểm duyệt.
+
+**Tiêu chí nghiệm thu Chặng 6:**
+- Đăng bài có caption sạch nhưng ảnh meme/ảnh chụp màn hình chứa chữ xúc phạm tiếng Việt → OCR trích xuất đúng `ocr_text` + `ocr_boxes_json`, AI phát hiện điểm độc hại ở nguồn `ocr`, gắn cờ rủi ro và hiển thị khung chữ OCR tô sáng cho Moderator thẩm định.
+- Khi caption và OCR mâu thuẫn hoặc ảnh mờ/độ tin cậy OCR thấp → hệ thống trả `NEEDS_REVIEW` thay vì kết luận cực đoan.
+
+---
+
+## Chặng 7 — Kiểm thử Toàn diện, Đóng gói & Hoàn thiện Báo cáo Đồ án
+
+- [ ] `P7-01` `[BE]` **(P0)** Viết bộ Unit & Integration Tests (JUnit 5 + Testcontainers PostgreSQL + Mock AI): kiểm chứng RBAC leak, Idempotency, Stale Revision, Human Decision guard, Retry/Timeout, Review Claim 409, DM Privacy, Report/Appeal uniqueness.
+- [ ] `P7-02` `[AI]` **(P0)** Viết bộ `pytest`: xác thực token 401, schema contract `/text` & `/multimodal`, fallback `UNKNOWN` target, phát hiện chuỗi lặp lại và test nhánh Image OCR (`ocr_extractor` + `multimodal_fusion`) trên mẫu ảnh meme/ảnh chụp màn hình.
+- [ ] `P7-03` `[FE]` **(P1)** Kiểm thử E2E toàn luồng (đăng bài text + ảnh OCR, bình luận dài, chat 1–1, báo cáo → AI phân tích Text/OCR/Context → Moderator duyệt → Kháng nghị) và rà soát Responsive Desktop/Mobile.
+- [ ] `P7-04` `[OPS]` **(P1)** Viết `Dockerfile` cho `backend`, `ai-service`, `frontend`, hoàn thiện `docker-compose.yml` và `scripts/smoke-test.ps1`.
+- [ ] `P7-05` `[DOC]` **(P0)** Hoàn thiện báo cáo thực nghiệm (`docs/09-ml-evaluation-report.md`), tổng hợp tiến độ từ `docs/08-progress-log.md` và hoàn thiện kịch bản demo bảo vệ đồ án.

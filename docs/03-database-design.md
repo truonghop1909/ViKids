@@ -1,0 +1,343 @@
+# 03. Thiết kế Cơ sở Dữ liệu (PostgreSQL 16 & ERD)
+
+Tài liệu mô tả mô hình dữ liệu đầy đủ gồm **18 bảng** trên **PostgreSQL 16** (gồm **12 bảng cốt lõi kiểm duyệt & bài viết** + **6 bảng tương tác mạng xã hội**), quản lý phiên bản hoàn toàn bằng **Flyway**.
+
+---
+
+## 1. Sơ đồ Thực thể Quan hệ (ERD)
+
+```mermaid
+erDiagram
+    USERS ||--o{ POSTS : writes
+    USERS ||--o{ COMMENTS : writes
+    USERS ||--o{ POST_MEDIA : uploads
+    USERS ||--o{ POST_LIKES : likes
+    USERS ||--o{ COMMENT_LIKES : likes
+    USERS ||--o{ FRIENDSHIPS : requests
+    USERS ||--o{ CONVERSATION_PARTICIPANTS : joins
+    USERS ||--o{ DIRECT_MESSAGES : sends
+    USERS ||--o{ REPORTS : submits
+    USERS ||--o{ APPEALS : submits
+    USERS ||--o{ MODERATION_DECISIONS : decides
+    USERS ||--o{ REVIEW_CLAIMS : claims
+    USERS ||--o{ AUDIT_LOGS : acts
+
+    POSTS ||--o{ POSTS : shares
+    POSTS ||--o{ POST_MEDIA : has
+    POSTS ||--o{ POST_LIKES : receives
+    POSTS ||--o{ COMMENTS : contains
+    COMMENTS ||--o{ COMMENTS : replies_to
+    COMMENTS ||--o{ COMMENT_LIKES : receives
+
+    CONVERSATIONS ||--o{ CONVERSATION_PARTICIPANTS : has
+    CONVERSATIONS ||--o{ DIRECT_MESSAGES : contains
+
+    MODERATION_JOBS ||--o| AI_ANALYSES : produces
+    AI_ANALYSES ||--o{ ATTACK_EVENTS : extracts
+
+    USERS {
+        uuid id PK
+        varchar username UK
+        varchar email UK
+        varchar display_name
+        text bio
+        varchar avatar_url
+        varchar password_hash
+        varchar role
+        varchar status
+        timestamptz created_at
+    }
+
+    POSTS {
+        uuid id PK
+        uuid author_id FK
+        uuid shared_post_id FK
+        text body
+        int content_revision
+        int decision_version
+        varchar visibility_status
+        varchar review_status
+        varchar risk_tier
+        varchar policy_version
+        varchar create_key
+        varchar request_hash
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    POST_MEDIA {
+        uuid id PK
+        uuid post_id FK
+        uuid uploader_id FK
+        varchar media_type
+        varchar storage_path
+        varchar mime_type
+        bigint file_size_bytes
+        varchar sha256_checksum
+        text ocr_text
+        jsonb ocr_boxes_json
+        timestamptz created_at
+    }
+
+    COMMENTS {
+        uuid id PK
+        uuid post_id FK
+        uuid parent_id FK
+        uuid author_id FK
+        text body
+        int depth
+        int content_revision
+        int decision_version
+        varchar visibility_status
+        varchar review_status
+        varchar risk_tier
+        varchar policy_version
+        varchar create_key
+        varchar request_hash
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    POST_LIKES {
+        uuid post_id PK
+        uuid user_id PK
+        timestamptz created_at
+    }
+
+    COMMENT_LIKES {
+        uuid comment_id PK
+        uuid user_id PK
+        timestamptz created_at
+    }
+
+    FRIENDSHIPS {
+        uuid id PK
+        uuid user_low_id FK
+        uuid user_high_id FK
+        uuid requester_id FK
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    CONVERSATIONS {
+        uuid id PK
+        varchar type
+        timestamptz last_message_at
+        timestamptz created_at
+    }
+
+    CONVERSATION_PARTICIPANTS {
+        uuid conversation_id PK
+        uuid user_id PK
+        timestamptz last_read_at
+        timestamptz joined_at
+    }
+
+    DIRECT_MESSAGES {
+        uuid id PK
+        uuid conversation_id FK
+        uuid sender_id FK
+        text body
+        int content_revision
+        int decision_version
+        varchar visibility_status
+        varchar review_status
+        varchar risk_tier
+        varchar create_key
+        varchar request_hash
+        timestamptz created_at
+    }
+
+    MODERATION_JOBS {
+        uuid id PK
+        uuid request_id UK
+        varchar entity_type
+        uuid entity_id
+        int content_revision
+        int expected_decision_version
+        varchar policy_version
+        varchar status
+        varchar outcome
+        int attempts
+        uuid claim_token
+        timestamptz lease_until
+        timestamptz next_retry_at
+        varchar last_error
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    AI_ANALYSES {
+        uuid id PK
+        uuid job_id FK
+        varchar entity_type
+        uuid entity_id
+        int content_revision
+        varchar model_version
+        varchar lexicon_version
+        double threshold
+        double toxicity_score
+        varchar ai_label
+        varchar suggested_action
+        varchar decision_authority
+        jsonb signals_json
+        timestamptz analyzed_at
+    }
+
+    ATTACK_EVENTS {
+        uuid id PK
+        uuid ai_analysis_id FK
+        uuid post_id
+        uuid source_comment_id
+        uuid actor_user_id
+        uuid target_user_id
+        varchar target_method
+        varchar target_confidence
+        varchar signal_type
+        boolean is_repeated_part
+        jsonb evidence_comment_ids
+        timestamptz event_timestamp
+    }
+
+    MODERATION_DECISIONS {
+        uuid id PK
+        varchar entity_type
+        uuid entity_id
+        int content_revision
+        int decision_version
+        uuid reviewer_id FK
+        varchar action
+        varchar human_label
+        jsonb edge_case_tags_json
+        varchar reason
+        varchar before_visibility
+        varchar after_visibility
+        timestamptz decided_at
+    }
+
+    REVIEW_CLAIMS {
+        varchar entity_type PK
+        uuid entity_id PK
+        int content_revision
+        uuid reviewer_id FK
+        varchar previous_review_status
+        timestamptz lease_until
+    }
+
+    REPORTS {
+        uuid id PK
+        varchar entity_type
+        uuid entity_id
+        int content_revision
+        uuid reporter_id FK
+        varchar reason
+        varchar status
+        timestamptz created_at
+    }
+
+    APPEALS {
+        uuid id PK
+        varchar entity_type
+        uuid entity_id
+        int content_revision
+        int appealed_decision_version
+        uuid author_id FK
+        varchar reason
+        varchar status
+        varchar outcome
+        varchar resolution_reason
+        uuid resolved_by FK
+        timestamptz resolved_at
+        timestamptz created_at
+    }
+
+    AUDIT_LOGS {
+        uuid id PK
+        varchar entity_type
+        uuid entity_id
+        int content_revision
+        int decision_version
+        uuid actor_id FK
+        varchar actor_role
+        varchar event_type
+        varchar reason
+        varchar before_visibility
+        varchar after_visibility
+        varchar policy_version
+        jsonb details_json
+        timestamptz created_at
+    }
+```
+
+---
+
+## 2. Đặc tả chi tiết các nhóm bảng
+
+### 2.1. Nhóm Tài khoản, Nội dung & Hình ảnh OCR (4 bảng)
+1. **`users`**: Tài khoản, hồ sơ (`display_name`, `bio`, `avatar_url`) và phân quyền.
+   - Ràng buộc: `username` (`UNIQUE`, 3–30 ký tự), `email` (`UNIQUE`), `role IN ('USER','MODERATOR','ADMIN')`, `status IN ('ACTIVE','SUSPENDED')`.
+2. **`posts`**: Bài đăng chính và bài chia sẻ (`shared_post_id NULL REFERENCES posts(id)`, `CHECK (shared_post_id <> id)`).
+   - Phiên bản hóa: `content_revision`, `decision_version`, `policy_version`.
+   - Idempotency: `UNIQUE (author_id, create_key)` (khi `create_key IS NOT NULL`) + `request_hash`.
+   - Trạng thái:
+     - `visibility_status IN ('PENDING_MODERATION','PUBLISHED','PUBLISHED_FLAGGED','HELD_FOR_REVIEW','HIDDEN','DELETED_BY_AUTHOR')`
+     - `review_status IN ('NOT_REQUIRED','QUEUED','UNDER_REVIEW','APPROVED','REJECTED','APPEALED','RESOLVED')`
+     - `risk_tier IN ('LOW','REVIEW','HIGH','UNKNOWN')`
+3. **`post_media`**: Lưu tệp ảnh đính kèm bài viết và dữ liệu chữ trích xuất bằng OCR.
+   - Các cột chuẩn (11 cột): `id`, `post_id`, `uploader_id`, `media_type` (`CHECK (media_type IN ('IMAGE'))`, mặc định `'IMAGE'`), `storage_path`, `mime_type` (`image/jpeg`, `image/png`, `image/webp`), `file_size_bytes` (`<= 5MB`), `sha256_checksum`, `ocr_text`, `ocr_boxes_json` (tọa độ vùng chữ trên ảnh/meme/ảnh chụp màn hình), `created_at`.
+   - Quyền xem tệp luôn kiểm tra theo `posts.visibility_status`.
+4. **`comments`**: Bình luận & cây trả lời nhiều cấp.
+   - `post_id FK`, `parent_id FK` (`parent_id <> id`, cùng `post_id`, `depth BETWEEN 0 AND 32`), versioning & idempotency tương tự `posts`.
+
+### 2.2. Nhóm Tương tác Mạng xã hội & Nhắn tin (6 bảng)
+5. **`post_likes`** & 6. **`comment_likes`**: Khóa chính tổng hợp `(post_id, user_id)` và `(comment_id, user_id)` — đảm bảo mỗi người thả tim tối đa 1 lần, toggle idempotent.
+7. **`friendships`**: Quản lý kết bạn và chặn người dùng.
+   - Chuẩn hóa cặp `user_low_id < user_high_id` kèm `UNIQUE (user_low_id, user_high_id)` để không bao giờ phát sinh 2 dòng ngược chiều giữa cùng 2 người.
+   - `requester_id`: người gửi lời mời hoặc người thực hiện chặn; `status IN ('PENDING','ACCEPTED','BLOCKED')`.
+8. **`conversations`** & 9. **`conversation_participants`**: Hội thoại 1–1 (`type = 'DIRECT'`), theo dõi `last_message_at` và `last_read_at` của từng thành viên.
+10. **`direct_messages`**: Tin nhắn riêng tư 1–1.
+    - Mặc định `visibility_status = 'PUBLISHED'`, `review_status = 'NOT_REQUIRED'` (riêng tư giữa 2 bên). Chỉ khi bị báo cáo (`reports`), `review_status` chuyển sang `QUEUED` và AI phân tích ngữ cảnh hội thoại (10 tin gần nhất) để Moderator 24/7 xem xét.
+
+### 2.3. Nhóm Hàng đợi & Phân tích AI (3 bảng)
+11. **`moderation_jobs`**: Hàng đợi bền vững (`FOR UPDATE SKIP LOCKED`).
+    - `entity_type IN ('POST','COMMENT','DIRECT_MESSAGE')`.
+    - `UNIQUE (entity_type, entity_id, content_revision)`.
+    - `status IN ('QUEUED','PROCESSING','SUCCEEDED','RETRY_WAIT','FAILED_PERMANENTLY')`, `outcome IN ('APPLIED','STALE_IGNORED','FAILED')`, `claim_token`, `lease_until`, `attempts`, `next_retry_at`, `last_error`.
+12. **`ai_analyses`** *(append-only)*: Lưu kết quả khuyến nghị từ Python AI (`model_version`, `lexicon_version`, `threshold`, `toxicity_score`, `ai_label`, `suggested_action`, `decision_authority = 'advisory'`, `signals_json` gồm cả nguồn `caption_or_text`, `ocr`).
+13. **`attack_events`**: Lưu bằng chứng công kích hướng đối tượng và chuỗi lặp lại (`actor_user_id`, `target_user_id`, `target_method`, `target_confidence`, `signal_type`, `is_repeated_part`, `evidence_comment_ids`, `event_timestamp`).
+
+### 2.4. Nhóm Kiểm duyệt Con người 24/7, Báo cáo, Kháng nghị & Kiểm toán (5 bảng)
+14. **`moderation_decisions`** *(append-only)*: Quyết định độc lập của kiểm duyệt viên (`action`, `human_label`, `edge_case_tags_json` gồm 7 thẻ chuẩn cho mỉa mai/tiếng lóng/chuỗi comment dài/ảnh meme OCR, `reason`, `before_visibility`, `after_visibility`).
+15. **`review_claims`**: Khóa mềm `(entity_type, entity_id)` có `lease_until` (10 phút) chống 2 kiểm duyệt viên xử lý trùng nhau.
+16. **`reports`**: Báo cáo từ người dùng cho `POST`, `COMMENT`, `DIRECT_MESSAGE` với `UNIQUE (entity_type, entity_id, content_revision, reporter_id)`.
+17. **`appeals`**: Kháng nghị của tác giả với `UNIQUE (entity_type, entity_id, content_revision, appealed_decision_version)`.
+18. **`audit_logs`** *(append-only)*: Nhật ký kiểm toán toàn hệ thống cho mọi thay đổi `visibility_status`, quyết định kiểm duyệt, giải quyết kháng nghị và thao tác quản trị tài khoản.
+
+---
+
+## 3. Chiến lược Chỉ mục (Indexes) quan trọng
+
+| Bảng | Chỉ mục đề xuất | Mục đích truy vấn |
+| :--- | :--- | :--- |
+| `posts` | `(visibility_status, created_at DESC, id DESC)` | Tải Social Feed chỉ lấy bài công khai, phân trang ổn định |
+| `comments` | `(post_id, created_at ASC, id ASC)` và `(parent_id)` | Tải luồng hội thoại kéo dài đúng thứ tự thời gian & dựng cây reply |
+| `direct_messages` | `(conversation_id, created_at DESC, id DESC)` | Tải lịch sử tin nhắn 1–1 & gom ngữ cảnh khi bị báo cáo |
+| `friendships` | `(user_low_id, status)` và `(user_high_id, status)` | Tra cứu danh sách bạn bè và kiểm tra trạng thái chặn nhanh |
+| `moderation_jobs` | `(status, next_retry_at, created_at)` | Worker lấy job sẵn sàng nhanh với `FOR UPDATE SKIP LOCKED` |
+| `attack_events` | `(post_id, actor_user_id, target_user_id, event_timestamp)` | Gom bằng chứng công kích lặp lại trong chuỗi comment |
+| `audit_logs` | `(entity_type, entity_id, created_at DESC)` | Truy xuất timeline kiểm duyệt của một mục cụ thể |
+
+---
+
+## 4. Kế hoạch Flyway Migration (Triển khai tăng dần & Lưu ý kỹ thuật)
+
+- **`V1__init_schema.sql` (Đã tạo ở Base Project — KHÔNG CHỈNH SỬA):** 6 bảng nền (`users`, `posts`, `comments`, `moderation_jobs`, `ai_analyses`, `audit_logs`).
+- **`V2__social_moderation_core.sql` (Chặng 2):**
+  - Bổ sung hồ sơ cho `users` (`display_name`, `bio`, `avatar_url`).
+  - Nâng cấp `posts`, `comments` (`shared_post_id`, `depth`, `decision_version`, `policy_version`, `create_key`, `request_hash`, unique index idempotency).
+  - Nâng cấp `moderation_jobs` (`request_id`, `expected_decision_version`, `policy_version`, `outcome`, `claim_token`, `lease_until`, `next_retry_at`).
+  - **Lưu ý quan trọng:** Phải `ALTER TABLE moderation_jobs DROP CONSTRAINT ck_jobs_status;` và tạo lại constraint chấp nhận `'FAILED_PERMANENTLY'` (thay cho `'FAILED'` ở `V1`), đồng thời mở rộng `ck_jobs_entity` hỗ trợ `'DIRECT_MESSAGE'`.
+  - Tạo mới 5 bảng: `post_media` (`media_type` chỉ nhận `'IMAGE'`, kèm `ocr_text`, `ocr_boxes_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
+- **`V3__social_interactions_and_chat.sql` (Chặng 2):** Tạo 6 bảng mạng xã hội: `post_likes`, `comment_likes`, `friendships`, `conversations`, `conversation_participants`, `direct_messages`.
+- **`V4__harassment_events.sql` (Chặng 4):** Tạo bảng `attack_events` và các chỉ mục cho phân tích lặp lại & chuỗi hội thoại dài.
