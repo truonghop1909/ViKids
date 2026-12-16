@@ -17,5 +17,3 @@
 ## Checklist an toàn ShieldVI
 - [ ] Không commit `.env`, token, mật khẩu hoặc file model/dữ liệu nặng
 - [ ] Đã cập nhật `[x]` vào `docs/07-implementation-tasks.md` và ghi log vào `docs/08-progress-log.md` (nếu xong task)
-
-Tôi thay đổi dòng này 
