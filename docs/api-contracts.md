@@ -1,19 +1,22 @@
 # 04. Đặc tả Giao kèo API (API Contracts)
 
-Tài liệu đặc tả **đầy đủ, thống nhất** các nhóm API của **Social API (Spring Boot `:8080`)**, kênh **Realtime SSE**, và giao kèo nội bộ tới **AI Service (Python FastAPI `:8000`)**. Mọi DTO ở Backend và TypeScript interface ở Frontend **bắt buộc khớp chính xác tên trường (field names)** trong tài liệu này.
+Tài liệu đặc tả **đầy đủ, thống nhất** các nhóm API của **Social API (Spring Boot `:8080`)**, kênh **Realtime SSE**, và giao kèo nội bộ tới **AI Service (Python FastAPI `:8000`)**. Mọi DTO ở Backend và TypeScript interface ở cả **Web Frontend (`frontend/`)** lẫn **Android Mobile App (`mobile/`)** **bắt buộc khớp chính xác tên trường (field names)** và dùng chung **100% bộ REST API này** (không tạo bộ API riêng cho Mobile).
 
 ---
 
 ## 1. Quy ước chung & Chuẩn JSON
 
-- **Base URL (Social API):** `http://localhost:8080/api/v1`
+- **Base URL (Social API):**
+  - Web Frontend (`frontend/`): `NEXT_PUBLIC_API_BASE_URL=http://localhost:8080/api/v1`
+  - Android Mobile App (`mobile/`): `EXPO_PUBLIC_API_BASE_URL` — dùng `http://10.0.2.2:8080/api/v1` trên **Android Emulator** và `http://<LAN_IP>:8080/api/v1` trên **máy Android thật** cùng mạng LAN/Wi-Fi.
 - **Định dạng:** `application/json; charset=utf-8` (upload ảnh dùng `multipart/form-data`).
 - **Quy ước đặt tên trường JSON:**
   - Social API (`:8080`): **`camelCase`**.
   - Internal AI Service (`:8000`): **`snake_case`**.
   - Enum & Status: **`UPPER_SNAKE_CASE`**.
 - **Thời gian:** ISO-8601 UTC (ví dụ `"2026-12-16T09:40:00Z"`).
-- **Xác thực người dùng:** `Authorization: Bearer <accessToken>` (JWT).
+- **Xác thực người dùng:** `Authorization: Bearer <accessToken>` (JWT; trên Android lưu an toàn trong `expo-secure-store`, không dùng plain `AsyncStorage`).
+- **Phạm vi truy cập theo nền tảng Client:** Web (`frontend/`) gọi toàn bộ nhóm API (Mục 2–8); Android (`mobile/`) gọi các nhóm dành cho người dùng cuối (`USER`: Mục 3, 4, 5, 6 và SSE Mục 8 khi foreground — **không triển khai** màn hình Moderator/Admin ở Mục 7 trên Android).
 - **Chống tạo trùng:** `POST /posts`, `POST /posts/{postId}/comments`, `POST /conversations/{id}/messages` chấp nhận header `Idempotency-Key: <UUIDv4>`. Trùng key + hash trả `200 OK` + header `Idempotency-Replayed: true`; trùng key khác hash trả `409 Conflict`.
 
 ### 1.1. Chuẩn Phân trang (Pagination — áp dụng toàn bộ API danh sách)
@@ -177,7 +180,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/moderation/queue?riskTier=&reviewStatus=&entityType=&page=1&size=20` | Mod / Admin | Hàng chờ ưu tiên (`APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, lâu nhất trước) |
-| `GET` | `/api/v1/moderation/{entityType}/{entityId}` | Mod / Admin | Chi tiết toàn cảnh: nội dung, chuỗi hội thoại, ảnh/OCR, `aiAnalyses`, `attackEvents`, `reports`, `appeals`, `auditLogs` |
+| `GET` | `/api/v1/moderation/{entityType}/{entityId}` | Mod / Admin | Chi tiết toàn cảnh: nội dung, chuỗi hội thoại, ảnh (OCR + `visualSafety`), `aiAnalyses`, `attackEvents`, `reports`, `appeals`, `auditLogs` |
 | `POST` / `DELETE` | `/api/v1/moderation/{entityType}/{entityId}/claim` | Mod / Admin | Nhận / Nhả khóa duyệt mềm (`review_claims`, `leaseUntil = +10m`, trả `409 CLAIM_CONFLICT` nếu người khác đang giữ) |
 | `POST` | `/api/v1/moderation/{entityType}/{entityId}/decision` | Mod / Admin | Chốt quyết định kiểm duyệt (bắt buộc `reason`) |
 | `GET` | `/api/v1/moderation/appeals?status=OPEN&page=1&size=20` | Mod / Admin | Danh sách kháng nghị đang chờ xử lý |
@@ -194,8 +197,8 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 }
 ```
 - `action`: `APPROVE` | `PUBLISH_FLAGGED` | `HIDE` | `RESTORE`
-- `humanLabel`: `CLEAN` | `OFFENSIVE` | `HATE_SPEECH` | `HARASSMENT` | `SPAM`
-- `edgeCaseTags`: mảng các thẻ chuẩn (đúng 7 thẻ): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `false_positive_ai`
+- `humanLabel`: `CLEAN` | `OFFENSIVE` | `HATE_SPEECH` | `HARASSMENT` | `SPAM` | `NSFW_SEXUAL` | `VIOLENCE_GORE`
+- `edgeCaseTags`: mảng các thẻ chuẩn (đúng 8 thẻ): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`
 
 ### 7.2. Admin System Management
 | Method | Endpoint | Quyền | Mô tả |
@@ -210,6 +213,8 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 ---
 
 ## 8. Kênh Realtime SSE (`Server-Sent Events`)
+
+Áp dụng thống nhất cho **Web Frontend (`frontend/`)** và **Android Mobile App (`mobile/` — chạy khi ứng dụng đang mở / foreground)**:
 
 1. Client gọi `POST /api/v1/events/ticket` (Bearer JWT) → nhận `{ "ticket": "one-time-uuid", "expiresInSeconds": 60 }`.
 2. Client mở `GET /api/v1/events/stream?ticket=<ticket>`.
@@ -233,7 +238,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 
 ## 9. Giao kèo nội bộ: Spring Boot ↔ Python AI Service (`:8000`)
 
-- **Xác thực bắt buộc:** `Authorization: Bearer <AI_SERVICE_TOKEN>` (tối thiểu 32 ký tự, constant-time `hmac.compare_digest`, tuyệt đối không lộ ra Frontend).
+- **Xác thực bắt buộc:** `Authorization: Bearer <AI_SERVICE_TOKEN>` (tối thiểu 32 ký tự, constant-time `hmac.compare_digest`, tuyệt đối không lộ ra Web Frontend `NEXT_PUBLIC_*` hay Android Mobile `EXPO_PUBLIC_*`).
 - **Timeout khuyến nghị:** Connect `3s`, Read `15s–60s`.
 
 ### 9.1. `GET /health`
@@ -270,7 +275,7 @@ Trả `{ "status": "ready", "service": "shieldvi-ai-service", "engine_mode": "vi
 }
 ```
 
-### 9.3. `POST /api/v1/moderate/multimodal` *(Chặng 6 — Caption + OCR chữ trên ảnh/meme/ảnh chụp màn hình)*
+### 9.3. `POST /api/v1/moderate/multimodal` *(Chặng 6 — Caption + OCR chữ trên ảnh/meme + Visual Safety NSFW/Bạo lực)*
 **Request bổ sung thêm mảng `media_items` (chỉ nhận `IMAGE`):**
 ```json
 {
@@ -313,20 +318,35 @@ Trả `{ "status": "ready", "service": "shieldvi-ai-service", "engine_mode": "vi
   "evidence_comment_ids": [],
   "source_scores": {
     "caption_or_text": 0.82,
-    "ocr": null
+    "ocr": null,
+    "visual_nsfw": null,
+    "visual_violence": null
   },
-  "extracted_media": [],
+  "extracted_media": [
+    {
+      "media_id": "media-uuid",
+      "ocr_text": "",
+      "ocr_boxes": [],
+      "visual_safety": {
+        "nsfw_score": 0.02,
+        "violence_score": 0.05,
+        "labels": [],
+        "model_version": "clip-vit-b32"
+      }
+    }
+  ],
   "signals": ["directed_insult_candidate", "slang_detected"],
   "note": "Kết quả mang tính khuyến nghị; kiểm duyệt viên người Việt ra quyết định cuối cùng.",
   "analyzed_at": "2026-12-16T09:40:01Z"
 }
 ```
+> *Ghi chú `signals` chuẩn cho nhánh Hình ảnh:* `ocr_toxic_detected`, `ocr_caption_conflict`, `ocr_low_confidence`, `nsfw_detected`, `violence_detected`, `visual_safety_borderline`.
 
 ---
 
-## 10. Quy ước Hiển thị Trạng thái (UI Badge Mapping) & Tài khoản Seed Dev
+## 10. Quy ước Hiển thị Trạng thái (UI Badge Mapping — Web Tailwind & Android NativeWind) & Tài khoản Seed Dev
 
-| `visibilityStatus` | Nhãn tiếng Việt trên UI | Màu sắc chuẩn (Tailwind) |
+| `visibilityStatus` | Nhãn tiếng Việt trên UI | Màu sắc chuẩn (Tailwind / NativeWind) |
 | :--- | :--- | :--- |
 | `PENDING_MODERATION` | Đang kiểm duyệt | Xám / Xanh dương nhạt (`bg-slate-100 text-slate-700`) |
 | `PUBLISHED` | Đã đăng | Xanh lá (`bg-emerald-100 text-emerald-800`) |

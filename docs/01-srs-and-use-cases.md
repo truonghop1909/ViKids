@@ -1,6 +1,6 @@
 # 01. Đặc tả Yêu cầu Hệ thống & Phân quyền (SRS & Use Cases)
 
-Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu cầu phi chức năng cho nền tảng mạng xã hội tích hợp AI kiểm duyệt tiếng Việt **ShieldVI** (**Next.js 15 + Java Spring Boot 3.4.5 + Python FastAPI AI + PostgreSQL 16**).
+Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu cầu phi chức năng cho nền tảng mạng xã hội tích hợp AI kiểm duyệt tiếng Việt **ShieldVI** (**Next.js 15 Web + React Native/Expo Android + Java Spring Boot 3.4.5 + Python FastAPI AI + PostgreSQL 16**).
 
 ---
 
@@ -8,13 +8,13 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 
 1. **Mạng xã hội hoàn chỉnh phục vụ bài toán kiểm duyệt thực tế:**
    - Cung cấp trải nghiệm mạng xã hội quen thuộc: đăng bài (văn bản và hình ảnh), thả tim, bình luận đa cấp, chia sẻ bài viết, kết bạn/chặn và nhắn tin riêng tư 1–1.
-2. **AI kiểm duyệt 3 trọng tâm (Text, Image OCR & Context — Advisory-Only):**
+2. **AI kiểm duyệt 3 trọng tâm (Text, Image OCR & Visual Safety, Context — Advisory-Only):**
    - **Văn bản (Text):** Quét caption bài viết, caption bài chia sẻ, bình luận và tin nhắn bị báo cáo để dò từ cấm, chửi thề, xúc phạm.
-   - **Hình ảnh (OCR):** Trích xuất chữ tiếng Việt trên ảnh, meme, ảnh chụp màn hình (`PaddleOCR` / `VietOCR`) rồi đưa qua cùng bộ nhận diện văn bản độc hại và hợp nhất với caption.
+   - **Hình ảnh (OCR & Visual Safety):** Trích xuất chữ tiếng Việt trên ảnh, meme, ảnh chụp màn hình (`PaddleOCR` / `VietOCR`) đưa qua bộ nhận diện văn bản độc hại, đồng thời chạy bộ phân loại an toàn thị giác pretrained (`CLIP` / `SigLIP` / `ViT NSFW`) phát hiện **ảnh khiêu dâm (NSFW)** và **ảnh bạo lực/máu me/vũ khí (Violence/Gore)** rồi hợp nhất với caption.
    - **Ngữ cảnh hội thoại (Context & Repeated Harassment):** Phân tích bài gốc, bình luận cha, chuỗi bình luận gần nhất để xác định đối tượng (`target`), giảm báo động giả (trích dẫn/can ngăn/xin lỗi) và phát hiện hành vi công kích lặp lại.
    - AI chỉ trả tín hiệu tham khảo (`decision_authority = "advisory"`), **không truy cập PostgreSQL** và **không tự động xóa bài hay khóa tài khoản**.
 3. **Kiểm duyệt viên con người người Việt 24/7 xử lý ca ngữ cảnh phức tạp:**
-   - Hỗ trợ kiểm duyệt viên người Việt giải quyết nhanh các ca AI dễ nhầm: **mỉa mai (sarcasm), tiếng lóng/teencode, chơi chữ, ảnh meme chứa chữ ẩn ý, cuộc hội thoại kéo dài hoặc chuỗi bình luận công kích có hệ thống**.
+   - Hỗ trợ kiểm duyệt viên người Việt giải quyết nhanh các ca AI dễ nhầm: **mỉa mai (sarcasm), tiếng lóng/teencode, chơi chữ, ảnh meme chứa chữ ẩn ý, ảnh vùng xám nhạy cảm/bạo lực (nghệ thuật, y tế, phim/game), cuộc hội thoại kéo dài hoặc chuỗi bình luận công kích có hệ thống**.
 4. **Không chặn trải nghiệm người dùng (Async Moderation):**
    - Đăng bài, bình luận, chia sẻ bài viết phản hồi ngay; quá trình AI chạy bất đồng bộ qua hàng đợi có timeout, retry, idempotency và chống ghi đè kết quả cũ.
 
@@ -46,7 +46,10 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 
 ## 3. Yêu cầu chức năng chi tiết
 
-### 3.1. Phân hệ Mạng xã hội Người dùng (Social Web & Social API)
+### 3.1. Phân hệ Mạng xã hội Người dùng (Web `frontend/`, Android `mobile/` & Social API)
+- **Phân vai giữa 2 ứng dụng Client:**
+  - **Web Frontend (`frontend/`):** Hỗ trợ đầy đủ cả trải nghiệm người dùng cuối (`UC-01`–`UC-05`) lẫn toàn bộ khu vực vận hành Kiểm duyệt viên 24/7 (`UC-10`–`UC-12`) và Quản trị hệ thống (`UC-13`).
+  - **Android Mobile App (`mobile/`, React Native + Expo):** Chuyên trải nghiệm người dùng cuối (`USER` role — bao phủ toàn bộ `UC-01`–`UC-05`), lưu JWT an toàn bằng `expo-secure-store`, chọn/chụp ảnh upload ≤ `5MB` và cập nhật trạng thái kiểm duyệt/tin nhắn realtime qua SSE khi mở ứng dụng (foreground). **Không xây dựng** màn hình Moderator 24/7 Dashboard hay Admin Panel trên Android.
 - **UC-01 — Xác thực & Hồ sơ cá nhân:** Đăng ký, đăng nhập (JWT), đăng xuất, xem/cập nhật hồ sơ cơ bản (`displayName`, `bio`, `avatarUrl`); mật khẩu băm bằng BCrypt.
 - **UC-02 — Bài viết & Hình ảnh (`IMAGE`):** Tạo bài viết văn bản (hỗ trợ `Idempotency-Key`), đính kèm ảnh (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB); kiểm tra magic bytes MIME thực tế, dung lượng tối đa, SHA-256 checksum; sửa bài (tăng `content_revision`), xóa mềm (`DELETED_BY_AUTHOR`).
 - **UC-03 — Bình luận đa cấp & Tương tác (Like, Share):**
@@ -62,23 +65,24 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
   - Gửi `Report` cho bài viết, bình luận hoặc tin nhắn (chống báo cáo trùng trên cùng `content_revision`).
   - Gửi `Appeal` kèm lý do đối với nội dung của mình bị `HIDDEN` hoặc `HELD_FOR_REVIEW`.
 
-### 3.2. Phân hệ AI Kiểm duyệt Text, Image OCR & Context (Worker + Python AI Service)
+### 3.2. Phân hệ AI Kiểm duyệt Text, Image (OCR & Visual Safety) & Context (Worker + Python AI Service)
 - **UC-06 — Lập lịch & Gom ngữ cảnh hội thoại kéo dài:** Mỗi lần tạo/sửa bài viết (kể cả bài share có caption), bình luận hoặc tin nhắn bị báo cáo, Backend tạo 1 `ModerationJob` gắn `(entity_type, entity_id, content_revision, expected_decision_version)`. Worker gom ngữ cảnh gồm bài đăng gốc, bình luận cha và cửa sổ tối đa `N` (mặc định 15 bình luận hoặc 10 tin nhắn) gần nhất.
 - **UC-07 — AI Nhận diện Văn bản, Tiếng lóng & Bắt nạt lặp lại:**
   - Chấm điểm `toxicity_score` (ViSoBERT / PhoBERT / Baseline TF-IDF+SVM), quét từ điển từ cấm/chửi thề/teencode có phiên bản (`lexicon_version`).
   - Xác định `target_user_id` (hoặc `UNKNOWN`), đánh giá tín hiệu ngữ cảnh giảm nhẹ (trích dẫn/can ngăn/xin lỗi) và phát hiện `repeated_harassment` trên chuỗi bình luận kéo dài kèm `evidence_comment_ids`.
-- **UC-08 — Trích xuất Chữ trên Ảnh/Meme/Ảnh chụp màn hình (Image OCR):**
-  - Trích xuất `ocr_text` + tọa độ `ocr_boxes_json` từ ảnh đính kèm bài viết bằng `PaddleOCR` / `VietOCR`.
-  - Đưa `ocr_text` qua cùng bộ nhận diện văn bản độc hại, ghi rõ điểm theo từng nguồn (`caption_or_text`, `ocr`) và đánh cờ `NEEDS_REVIEW` nếu hai nguồn mâu thuẫn hoặc độ tin cậy OCR thấp.
+- **UC-08 — Kiểm duyệt Hình ảnh (Image OCR & Visual Safety: Khiêu dâm / Bạo lực):**
+  - **OCR tiếng Việt:** Trích xuất `ocr_text` + tọa độ `ocr_boxes_json` từ ảnh đính kèm bài viết bằng `PaddleOCR` / `VietOCR`, đưa `ocr_text` qua cùng bộ nhận diện văn bản độc hại.
+  - **Visual Safety (Pretrained):** Chấm điểm `visual_nsfw` (khiêu dâm/khỏa thân) và `visual_violence` (bạo lực/máu me/vũ khí) lưu vào `visual_safety_json`.
+  - **Hợp nhất:** Ghi rõ điểm từng nguồn (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`); nếu nghi ngờ NSFW/bạo lực (`>= 0.35`) luôn đẩy `HELD_FOR_REVIEW` chờ kiểm duyệt viên người Việt thẩm định (làm mờ ảnh mặc định); nếu caption và OCR mâu thuẫn hoặc độ tin cậy OCR thấp → đánh cờ `NEEDS_REVIEW`.
 - **UC-09 — Policy Engine & Cập nhật Realtime:** Backend áp dụng `policy_version = "v1.0"`, cập nhật `risk_tier`, `visibility_status`, `review_status`, lưu `ai_analyses` + `attack_events` + `audit_logs`, và phát sự kiện SSE.
 
 ### 3.3. Phân hệ Kiểm duyệt viên người Việt 24/7 & Quản trị (Moderator / Admin)
 - **UC-10 — Hàng chờ ưu tiên 24/7 & Claim chống đụng độ:**
   - Lọc hàng chờ theo `risk_tier` (`HIGH`, `REVIEW`, `UNKNOWN`), `review_status` (`APPEALED`, `QUEUED`, `UNDER_REVIEW`), loại nội dung (`POST`, `COMMENT`, `DIRECT_MESSAGE`), và sắp xếp theo mức độ khẩn cấp + thời gian chờ (SLA).
   - Nhận khóa mềm `review_claims` (`lease_until = 10 phút`) để nhiều kiểm duyệt viên trực ca cùng lúc không xử lý đè nhau.
-- **UC-11 — Xem toàn cảnh chuỗi hội thoại, OCR & Ra quyết định chuyên sâu:**
-  - Xem đầy đủ: nội dung gốc, **toàn bộ chuỗi hội thoại kéo dài / cây bình luận**, ảnh kèm lớp phủ khung chữ OCR (`ocr_text`, `ocr_boxes_json`), điểm AI, danh sách `attack_events` lặp lại và các `reports`.
-  - Chọn quyết định (`APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`), chọn nhãn chuẩn người duyệt (`human_label`), gắn thẻ ca khó (`edge_case_tags`: `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `false_positive_ai`) và **bắt buộc nhập lý do**.
+- **UC-11 — Xem toàn cảnh chuỗi hội thoại, OCR, Ảnh nhạy cảm & Ra quyết định chuyên sâu:**
+  - Xem đầy đủ: nội dung gốc, **toàn bộ chuỗi hội thoại kéo dài / cây bình luận**, ảnh kèm lớp phủ khung chữ OCR (`ocr_text`, `ocr_boxes_json`) và **lớp làm mờ mặc định (blur) kèm nút mở xem** nếu bị gắn cờ NSFW/bạo lực (`visual_safety_json`), điểm AI, danh sách `attack_events` lặp lại và các `reports`.
+  - Chọn quyết định (`APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`), chọn nhãn chuẩn người duyệt (`human_label`: `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`), gắn thẻ ca khó (`edge_case_tags`: `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`) và **bắt buộc nhập lý do**.
 - **UC-12 — Giải quyết Kháng nghị (`Appeals`):** Xem lại quyết định cũ, lý do tác giả và bằng chứng mới, chấp nhận (`UPHELD` → khôi phục `PUBLISHED`) hoặc bác bỏ (`REJECTED`) kèm `resolution_reason`.
 - **UC-13 — Quản trị Hệ thống (`Admin`):** Quản lý người dùng, cấp/thu hồi vai trò `MODERATOR`, khóa/mở tài khoản vi phạm lặp lại có xác nhận + lý do, giám sát sức khỏe hàng đợi (`queue/stats`, SLA chờ duyệt, tỷ lệ lỗi AI) và quản lý cấu hình `policy_version`.
 
@@ -92,9 +96,10 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 | **Toàn vẹn & Chống tranh chấp** | Ghi nội dung + tạo `ModerationJob` + ghi `AuditLog` trong 1 `@Transactional`. Chống ghi đè bằng `content_revision` và `decision_version`; khóa job bằng `FOR UPDATE SKIP LOCKED`; khóa duyệt bằng `review_claims`. |
 | **An toàn & Quyền riêng tư** | Kiểm tra RBAC bắt buộc ở Spring Boot; kênh nội bộ dùng `Authorization: Bearer <AI_SERVICE_TOKEN>` (constant-time); tin nhắn riêng tư chỉ mở cho Moderator khi có `Report`; upload ảnh kiểm tra magic bytes + giới hạn `5MB`. |
 | **Truy vết & Dữ liệu cải tiến AI** | `ai_analyses`, `moderation_decisions`, `audit_logs` là append-only; tách `ai_label` khỏi `human_label` + lưu `edge_case_tags` để làm tập dữ liệu đánh giá sai số AI trên tiếng lóng/mỉa mai/ảnh meme OCR. |
-| **Trải nghiệm & Responsive** | Giao diện Next.js + Tailwind CSS hoạt động mượt trên cả Desktop (`>= 1280px`) và Mobile (`375px`), không cắt cụt bình luận dài hoặc vỡ cây hội thoại lồng nhau. |
+| **Trải nghiệm & Đa nền tảng** | Giao diện Web (Next.js + Tailwind CSS) responsive mượt trên Desktop (`>= 1280px`) & Mobile (`375px`); ứng dụng Android (`mobile/`, React Native + Expo + NativeWind) tối ưu thao tác cảm ứng, không cắt cụt bình luận dài hoặc vỡ cây hội thoại lồng nhau. |
 
 ---
 
 ## 5. Ngoài phạm vi / Hướng phát triển tương lai
 - Kiểm duyệt tệp **Audio, Video, Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** nằm ngoài phạm vi triển khai hiện tại và là hướng mở rộng cho các phiên bản sau của hệ thống.
+- **Push Notification chạy nền (FCM)**, phiên bản ứng dụng **iOS** và màn hình **Moderator/Admin trên thiết bị di động** nằm ngoài phạm vi hiện tại (ứng dụng `mobile/` tập trung Android với SSE foreground cho người dùng cuối `USER`; Moderator 24/7 & Admin vận hành trên Web Desktop).
