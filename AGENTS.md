@@ -48,7 +48,7 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 ### 2.2. Kiểm soát hiển thị, RBAC & Quyền riêng tư DM
 - Mọi kiểm tra xác thực, phân quyền (`USER`, `MODERATOR`, `ADMIN`) và trạng thái chặn (`BLOCKED`) phải thực hiện ở **Spring Boot Backend**.
 - Nội dung có `visibility_status` thuộc `PENDING_MODERATION`, `HELD_FOR_REVIEW`, `HIDDEN`, `DELETED_BY_AUTHOR` **tuyệt đối không trả về** cho `Guest` hoặc `User` khác (kể cả qua bài chia sẻ `sharedPost` hay endpoint media `GET /api/v1/media/{mediaId}`).
-- **Quyền riêng tư Tin nhắn (DM):** Tin nhắn 1–1 (`direct_messages`) chỉ 2 người tham gia xem được; Moderator chỉ được xem kèm cửa sổ 10 tin ngữ cảnh khi có người tham gia gửi `Report`.
+- **Quyền riêng tư Tin nhắn (DM) & Bảo vệ ảnh DM không có mắt người (`RULE-S07` — Zero-Human-Eyes Shield):** Tin nhắn 1–1 (`direct_messages`, hỗ trợ văn bản và ảnh `IMAGE` ≤ 5MB qua `media_id -> post_media`) chỉ 2 người tham gia xem được. Riêng tin nhắn có đính kèm ảnh được AI quét tự động (OCR + Visual Safety) để tự làm mờ cảnh báo (`HIGH` → `PUBLISHED_FLAGGED`) hoặc tự rút khỏi khung chat (`CRITICAL` → `HELD_FOR_REVIEW`), nhưng luôn giữ `review_status = NOT_REQUIRED` (**tuyệt đối không tự đẩy lên hàng chờ Moderator**). Moderator chỉ được xem cửa sổ 10 tin ngữ cảnh + ảnh (làm mờ mặc định) khi có người tham gia chủ động gửi `Report` hoặc người gửi gửi `Appeal`.
 
 ### 2.3. Kiểm duyệt bất đồng bộ (100% Publish-First) & An toàn đồng thời
 - **100% Publish-First:** API tạo/sửa bài viết (kể cả bài có ảnh, bài share) hoặc bình luận **không được block chờ AI** và **lưu ngay `visibility_status = 'PUBLISHED'`** (công khai lập tức, không treo ở `PENDING_MODERATION`; giữ `PENDING_MODERATION` trong enum/DB để tương thích ngược) + `moderation_jobs` (`QUEUED`) + `audit_logs` trong **cùng một `@Transactional`**.
@@ -69,7 +69,7 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 - Kênh nội bộ Spring Boot ↔ Python AI dùng `Authorization: Bearer <AI_SERVICE_TOKEN>` (≥ 32 ký tự, từ env, so sánh `hmac.compare_digest`), tuyệt đối không lộ vào `NEXT_PUBLIC_*` hay `EXPO_PUBLIC_*`.
 - Mật khẩu băm bằng **BCrypt**, không bao giờ log hoặc trả `password_hash`. Trên Android (`mobile/`), JWT bắt buộc lưu bằng `expo-secure-store` (không dùng plain `AsyncStorage`).
 - Kênh Realtime SSE xác thực bằng **short-lived one-time ticket** (`POST /api/v1/events/ticket` → `GET /api/v1/events/stream?ticket=...`), không đặt JWT trên URL.
-- Upload ảnh (`POST /api/v1/media/upload`) chỉ chấp nhận `IMAGE` (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB), kiểm tra magic bytes MIME thực tế, tính `sha256_checksum`, lưu bằng tên UUID (không dùng tên file gốc từ client).
+- Upload ảnh (`POST /api/v1/media/upload`) chỉ chấp nhận `IMAGE` (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB), kiểm tra magic bytes MIME thực tế, tính `sha256_checksum`, lưu bằng tên UUID (không dùng tên file gốc từ client), dùng chung cho cả bài viết và tin nhắn 1–1 (`GET /api/v1/media/{mediaId}` bắt buộc kiểm tra RBAC theo `posts` hoặc `direct_messages`).
 - Không commit `.env`, dữ liệu thô, ảnh nhạy cảm/bạo lực thật hoặc trọng số mô hình (`.pt`, `.bin`, `.safetensors`).
 
 ---

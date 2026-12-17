@@ -32,7 +32,7 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 ```text
 [ Nguồn nội dung cần kiểm duyệt ]
   ├── Văn bản: Caption bài viết / Caption bài chia sẻ / Bình luận / Tin nhắn bị báo cáo
-  └── Hình ảnh: Ảnh / Meme / Ảnh chụp màn hình
+  └── Hình ảnh: Ảnh / Meme / Ảnh chụp màn hình (bài viết & ảnh gửi trong tin nhắn 1–1)
         ├──► OCR tiếng Việt (PaddleOCR / VietOCR) ──► ocr_text + ocr_boxes
         └──► Visual Safety Pretrained (CLIP / SigLIP / ViT NSFW) ──► visual_nsfw + visual_violence
                                           │
@@ -72,6 +72,7 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
   - `0.35 <= score < 0.70` (`REVIEW`, kể cả caption/OCR mâu thuẫn hoặc độ tin cậy OCR thấp) → giữ `PUBLISHED`, đưa vào hàng chờ Kiểm duyệt viên (`QUEUED`).
   - `0.70 <= visual_nsfw/visual_violence < 0.85` hoặc `0.70 <= toxicity_score < 0.90` (`HIGH`) → chuyển `PUBLISHED_FLAGGED` (vẫn công khai kèm cảnh báo nhẹ, AI không tự rút), đưa vào hàng chờ `QUEUED`.
   - **`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85` hoặc `toxicity_score >= 0.90` (`CRITICAL`)** → Policy Engine **tự động rút ngay** sang `HELD_FOR_REVIEW` (gỡ khỏi Feed/Thread công khai tức thì qua SSE `moderation.updated`, không tự xóa vĩnh viễn) và đẩy vào hàng chờ với trọng số nền cao nhất (`W_tier = 75`). Ảnh bị gắn cờ NSFW/bạo lực luôn được **làm mờ mặc định (blur)** trên UI Moderator.
+  - **Bảo vệ ảnh trong Tin nhắn 1–1 không có mắt người (Zero-Human-Eyes Shield):** Ảnh gửi trong `direct_messages` (chỉ hỗ trợ `IMAGE` ≤ 5MB) đi qua cùng nhánh OCR + Visual Safety để tự động phủ lớp mờ cảnh báo (`HIGH` → `PUBLISHED_FLAGGED`) hoặc tự ẩn khỏi khung chat (`CRITICAL` → `HELD_FOR_REVIEW`), nhưng **luôn giữ `review_status = NOT_REQUIRED`** (tuyệt đối không tự đẩy lên màn hình Kiểm duyệt viên); con người chỉ được xem kèm 10 tin ngữ cảnh khi có `Report` hoặc `Appeal` (`RULE-S07`).
 
 ### 3.3. Nhánh ngữ cảnh hội thoại & hành vi bắt nạt trực tuyến (Context & Repeated Harassment)
 - Một bình luận độc hại đơn lẻ **chưa đủ kết luận là bắt nạt trực tuyến**.
@@ -94,5 +95,5 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 ---
 
 ## 5. Ngoài phạm vi / Hướng phát triển tương lai
-- Mở rộng kiểm duyệt đa phương tiện cho **Audio, Video, Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** không nằm trong phạm vi triển khai hiện tại và được định hướng cho các phiên bản phát triển tiếp theo sau đồ án.
+- Mở rộng kiểm duyệt đa phương tiện cho **Audio, Video (kể cả gửi Video/Audio trong tin nhắn 1–1), Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** không nằm trong phạm vi triển khai hiện tại và được định hướng cho các phiên bản phát triển tiếp theo sau đồ án.
 - Mở rộng ứng dụng di động sang **Push Notification chạy nền (FCM)** và **phiên bản iOS** (hiện tại `mobile/` tập trung Android và nhận cập nhật realtime qua SSE khi ứng dụng đang mở — foreground; bàn làm việc Moderator 24/7 & Admin giữ tập trung trên Web Desktop).

@@ -159,7 +159,7 @@ backend/
     │   │   │   ├── CommentController.java
     │   │   │   ├── CommentService.java
     │   │   │   └── CommentDtos.java
-    │   │   ├── media/                          # UC-02 & UC-08: Upload & phục vụ ảnh IMAGE (<=5MB) + OCR & Visual Safety metadata
+    │   │   ├── media/                          # UC-02, UC-04 & UC-08: Upload & phục vụ ảnh IMAGE (<=5MB) dùng chung cho Post & DM (RBAC theo post/DM) + OCR & Visual Safety metadata
     │   │   │   ├── PostMediaEntity.java
     │   │   │   ├── PostMediaRepository.java
     │   │   │   ├── MediaController.java
@@ -171,7 +171,7 @@ backend/
     │   │   │   ├── FriendshipController.java
     │   │   │   ├── FriendshipService.java
     │   │   │   └── FriendshipDtos.java
-    │   │   ├── chat/                           # UC-04: Nhắn tin riêng tư 1–1 & ngữ cảnh khi bị báo cáo
+    │   │   ├── chat/                           # UC-04: Nhắn tin riêng tư 1–1 (văn bản & ảnh media_id), Zero-Human-Eyes Shield & ngữ cảnh khi bị Report/Appeal
     │   │   │   ├── ConversationEntity.java
     │   │   │   ├── ConversationParticipantEntity.java
     │   │   │   ├── DirectMessageEntity.java
@@ -355,7 +355,7 @@ frontend/
     │   ├── feed/{PostComposer.tsx, PostCard.tsx, SharePostModal.tsx, FeedList.tsx}
     │   ├── comments/{CommentTree.tsx, CommentForm.tsx}
     │   ├── friends/{FriendActionButtons.tsx, FriendList.tsx}
-    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx}
+    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx} # Hỗ trợ gửi/xem ảnh (<=5MB), tự làm mờ HIGH + nút Báo cáo/Chặn nhanh, ẩn ngay khi CRITICAL
     │   ├── reports/ReportModal.tsx
     │   ├── appeals/AppealModal.tsx
     │   └── moderation/
@@ -418,7 +418,7 @@ mobile/
     │   ├── feed/                               # PostComposer (text + expo-image-picker <= 5MB), PostCard, SharePostModal
     │   ├── comments/                           # CommentTree (depth <= 32), CommentForm
     │   ├── friends/                            # FriendActionButtons, FriendList
-    │   ├── chat/                               # ConversationList, ChatWindow
+    │   ├── chat/                               # ConversationList, ChatWindow (chọn/chụp ảnh <= 5MB & blur/ẩn realtime qua SSE foreground)
     │   ├── reports/                            # ReportModal (POST / COMMENT / DIRECT_MESSAGE)
     │   └── appeals/                            # AppealModal (gửi kháng nghị cho nội dung HIDDEN / HELD_FOR_REVIEW)
     ├── hooks/

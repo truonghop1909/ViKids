@@ -31,6 +31,7 @@ erDiagram
 
     CONVERSATIONS ||--o{ CONVERSATION_PARTICIPANTS : has
     CONVERSATIONS ||--o{ DIRECT_MESSAGES : contains
+    POST_MEDIA |o--o| DIRECT_MESSAGES : attached_to
 
     MODERATION_JOBS ||--o| AI_ANALYSES : produces
     AI_ANALYSES ||--o{ ATTACK_EVENTS : extracts
@@ -146,6 +147,7 @@ erDiagram
         uuid id PK
         uuid conversation_id FK
         uuid sender_id FK
+        uuid media_id FK
         text body
         int content_revision
         int decision_version
@@ -296,9 +298,9 @@ erDiagram
      - `visibility_status IN ('PENDING_MODERATION','PUBLISHED','PUBLISHED_FLAGGED','HELD_FOR_REVIEW','HIDDEN','DELETED_BY_AUTHOR')`
      - `review_status IN ('NOT_REQUIRED','QUEUED','UNDER_REVIEW','APPROVED','REJECTED','APPEALED','RESOLVED')`
      - `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` *(5 mức — bắt buộc drop & tạo lại CHECK constraint ở `V2` để hỗ trợ `'CRITICAL'`)*
-3. **`post_media`**: Lưu tệp ảnh đính kèm bài viết, dữ liệu chữ trích xuất bằng OCR và điểm an toàn thị giác (NSFW/bạo lực).
-   - Các cột chuẩn (12 cột): `id`, `post_id`, `uploader_id`, `media_type` (`CHECK (media_type IN ('IMAGE'))`, mặc định `'IMAGE'`), `storage_path`, `mime_type` (`image/jpeg`, `image/png`, `image/webp`), `file_size_bytes` (`<= 5MB`), `sha256_checksum`, `ocr_text`, `ocr_boxes_json` (tọa độ vùng chữ trên ảnh/meme/ảnh chụp màn hình), `visual_safety_json` (điểm `nsfw_score`, `violence_score`, `labels`, `model_version` từ nhánh Visual Safety), `created_at`.
-   - Quyền xem tệp luôn kiểm tra theo `posts.visibility_status`.
+3. **`post_media`**: Lưu tệp ảnh đính kèm cho cả **bài viết (`posts`)** và **tin nhắn 1–1 (`direct_messages.media_id`)**, cùng dữ liệu chữ trích xuất bằng OCR và điểm an toàn thị giác (NSFW/bạo lực) — tái sử dụng hoàn toàn, không tạo bảng media riêng cho chat (giữ nguyên **18 bảng**).
+   - Các cột chuẩn (12 cột): `id`, `post_id` (**cho phép `NULL`** khi vừa upload hoặc khi ảnh gắn vào `direct_messages`), `uploader_id`, `media_type` (`CHECK (media_type IN ('IMAGE'))`, mặc định `'IMAGE'`), `storage_path`, `mime_type` (`image/jpeg`, `image/png`, `image/webp`), `file_size_bytes` (`<= 5MB`), `sha256_checksum`, `ocr_text`, `ocr_boxes_json` (tọa độ vùng chữ trên ảnh/meme/ảnh chụp màn hình), `visual_safety_json` (điểm `nsfw_score`, `violence_score`, `labels`, `model_version` từ nhánh Visual Safety), `created_at`.
+   - Quyền xem tệp (`GET /api/v1/media/{mediaId}`) kiểm tra chặt theo `posts.visibility_status` (nếu gắn vào bài viết) hoặc theo quy tắc RBAC hội thoại 1–1 & `RULE-S07` (nếu gắn vào `direct_messages`).
 4. **`comments`**: Bình luận & cây trả lời nhiều cấp.
    - `post_id FK`, `parent_id FK` (`parent_id <> id`, cùng `post_id`, `depth BETWEEN 0 AND 32`), versioning, idempotency, 5 mức `risk_tier` (`'CRITICAL'` ở `V2`) và cột ưu tiên `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0` (kế thừa `posts.view_count` khi tính `priority_score`).
 
@@ -308,8 +310,10 @@ erDiagram
    - Chuẩn hóa cặp `user_low_id < user_high_id` kèm `UNIQUE (user_low_id, user_high_id)` để không bao giờ phát sinh 2 dòng ngược chiều giữa cùng 2 người.
    - `requester_id`: người gửi lời mời hoặc người thực hiện chặn; `status IN ('PENDING','ACCEPTED','BLOCKED')`.
 8. **`conversations`** & 9. **`conversation_participants`**: Hội thoại 1–1 (`type = 'DIRECT'`), theo dõi `last_message_at` và `last_read_at` của từng thành viên.
-10. **`direct_messages`**: Tin nhắn riêng tư 1–1.
-    - Mặc định `visibility_status = 'PUBLISHED'`, `review_status = 'NOT_REQUIRED'` (riêng tư giữa 2 bên), hỗ trợ 5 mức `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` cùng `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0` (`view_count = 0` khi tính điểm ưu tiên). Chỉ khi bị báo cáo (`reports`), `review_status` chuyển sang `QUEUED` và AI phân tích ngữ cảnh hội thoại (10 tin gần nhất) để Moderator 24/7 xem xét.
+10. **`direct_messages`**: Tin nhắn riêng tư 1–1 (hỗ trợ văn bản và/hoặc 1 ảnh `IMAGE` ≤ `5MB`).
+    - Bổ sung 1 cột `media_id UUID NULL REFERENCES post_media(id)` (kèm partial `UNIQUE` index `WHERE media_id IS NOT NULL` chống gắn trùng 1 ảnh vào nhiều tin nhắn); cho phép `body` rỗng/`NULL` nếu có ảnh, kèm ràng buộc **`CHECK (NULLIF(BTRIM(body), '') IS NOT NULL OR media_id IS NOT NULL)`**.
+    - Mặc định `visibility_status = 'PUBLISHED'`, `review_status = 'NOT_REQUIRED'` (riêng tư giữa 2 bên), hỗ trợ 5 mức `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` cùng `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0` (`view_count = 0` khi tính điểm ưu tiên).
+    - Với tin nhắn có `media_id`, AI quét tự động chế độ **Zero-Human-Eyes** (`HIGH` → `PUBLISHED_FLAGGED`, `CRITICAL` → `HELD_FOR_REVIEW`) nhưng **luôn giữ `review_status = 'NOT_REQUIRED'`**; chỉ chuyển `review_status = 'QUEUED'` / `'APPEALED'` (mở cửa sổ 10 tin ngữ cảnh + ảnh cho Moderator 24/7) khi có `Report` hoặc `Appeal` (`RULE-S07`).
 
 ### 2.3. Nhóm Hàng đợi & Phân tích AI (3 bảng)
 11. **`moderation_jobs`**: Hàng đợi bền vững (`FOR UPDATE SKIP LOCKED`).
@@ -335,7 +339,7 @@ erDiagram
 | `users` | Partial index `(is_on_duty, duty_updated_at) WHERE role = 'MODERATOR' AND status = 'ACTIVE'` | Lọc nhanh danh sách kiểm duyệt viên đang trực (`ON_DUTY`) cho Auto-Dispatch |
 | `posts` | `(visibility_status, created_at DESC, id DESC)` và `(review_status, priority_score DESC, created_at ASC)` | Tải Social Feed công khai & sắp xếp hàng chờ kiểm duyệt theo tác động `priority_score` |
 | `comments` | `(post_id, created_at ASC, id ASC)`, `(parent_id)` và `(review_status, priority_score DESC, created_at ASC)` | Tải luồng hội thoại, dựng cây reply & sắp xếp hàng chờ kiểm duyệt theo `priority_score` |
-| `direct_messages` | `(conversation_id, created_at DESC, id DESC)` và `(review_status, priority_score DESC, created_at ASC)` | Tải lịch sử tin nhắn 1–1, gom ngữ cảnh & ưu tiên tin nhắn bị báo cáo theo `priority_score` |
+| `direct_messages` | `(conversation_id, created_at DESC, id DESC)`, `(review_status, priority_score DESC, created_at ASC)` và partial `UNIQUE (media_id) WHERE media_id IS NOT NULL` | Tải lịch sử tin nhắn 1–1, ưu tiên tin bị báo cáo/kháng nghị theo `priority_score` & chống gắn trùng ảnh DM |
 | `friendships` | `(user_low_id, status)` và `(user_high_id, status)` | Tra cứu danh sách bạn bè và kiểm tra trạng thái chặn nhanh |
 | `moderation_jobs` | `(status, next_retry_at, created_at)` | Worker lấy job sẵn sàng nhanh với `FOR UPDATE SKIP LOCKED` |
 | `attack_events` | `(post_id, actor_user_id, target_user_id, event_timestamp)` | Gom bằng chứng công kích lặp lại trong chuỗi comment |
@@ -354,8 +358,8 @@ erDiagram
     - **DROP (nếu tồn tại) và tạo lại CHECK constraint `risk_tier`** trên `posts` và `comments` để chấp nhận 5 mức `IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')`.
   - Tạo index hàng chờ ưu tiên `(review_status, priority_score DESC, created_at ASC)` trên cả `posts` và `comments`.
   - Nâng cấp `moderation_jobs` (`request_id`, `expected_decision_version`, `policy_version`, `outcome`, `claim_token`, `lease_until`, `next_retry_at`).
-  - Tạo mới 5 bảng: `post_media` (`media_type` chỉ nhận `'IMAGE'`, kèm `ocr_text`, `ocr_boxes_json`, `visual_safety_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
-- **`V3__social_interactions_and_chat.sql` (Chặng 2):** Tạo 6 bảng mạng xã hội: `post_likes`, `comment_likes`, `friendships`, `conversations`, `conversation_participants`, `direct_messages` (bổ sung `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` và index `(review_status, priority_score DESC, created_at ASC)`).
+  - Tạo mới 5 bảng: `post_media` (`post_id` cho phép `NULL` để dùng chung cho bài viết và tin nhắn 1–1, `media_type` chỉ nhận `'IMAGE'`, kèm `ocr_text`, `ocr_boxes_json`, `visual_safety_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
+- **`V3__social_interactions_and_chat.sql` (Chặng 2):** Tạo 6 bảng mạng xã hội: `post_likes`, `comment_likes`, `friendships`, `conversations`, `conversation_participants`, `direct_messages` (bổ sung `media_id UUID NULL REFERENCES post_media(id)` + partial `UNIQUE` index `WHERE media_id IS NOT NULL`, cho phép `body` rỗng/`NULL` kèm `CHECK (NULLIF(BTRIM(body), '') IS NOT NULL OR media_id IS NOT NULL)`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` và index `(review_status, priority_score DESC, created_at ASC)`).
 - **`V4__harassment_events.sql` (Chặng 4):** Tạo bảng `attack_events` và các chỉ mục cho phân tích lặp lại & chuỗi hội thoại dài.
 - **`V5__moderator_duty_status.sql` (Chặng 5 — KHÔNG sửa `V1`–`V4`, KHÔNG tạo bảng mới, giữ nguyên 18 bảng):**
   - `ALTER TABLE users` bổ sung 2 cột: `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE` và `duty_updated_at TIMESTAMPTZ`.
