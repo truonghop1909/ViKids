@@ -26,6 +26,32 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-17 16:30] — `P1-05` — Bổ sung Gửi Ảnh trong Tin nhắn 1–1 (`direct_messages`) & Lá chắn Không có Mắt Người (Zero-Human-Eyes Shield)
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE` / `MOB`
+- **Đã hoàn thành:**
+  - Thiết kế gọn nhẹ không tạo thêm bảng mới (giữ nguyên **18 bảng CSDL**, `V1`–`V5`, không sửa `V1`): tái sử dụng bảng `post_media` (`post_id` cho phép `NULL` khi vừa upload hoặc khi gắn vào DM) và bổ sung ở `V3__social_interactions_and_chat.sql` đúng 1 cột `direct_messages.media_id UUID NULL REFERENCES post_media(id)` kèm partial `UNIQUE` index `WHERE media_id IS NOT NULL`, cho phép `body` rỗng/`NULL` kèm `CHECK (NULLIF(BTRIM(body), '') IS NOT NULL OR media_id IS NOT NULL)`.
+  - Đặc tả cơ chế **Zero-Human-Eyes Shield** bảo vệ trẻ em trong tin nhắn 1–1 mà vẫn giữ chặt `RULE-S07`:
+    - Tin nhắn chỉ văn bản (`media_id IS NULL`): giữ nguyên cơ chế riêng tư, chỉ qua AI & Moderator khi bị `Report`.
+    - Tin nhắn có ảnh (`media_id IS NOT NULL`): gửi & hiển thị ngay (`PUBLISHED`), tự động tạo `ModerationJob` gọi `/api/v1/moderate/multimodal` (OCR + Visual Safety NSFW/bạo lực); `LOW`/`REVIEW`/`UNKNOWN` giữ `PUBLISHED`; `HIGH` chuyển `PUBLISHED_FLAGGED` (tự phủ lớp làm mờ cảnh báo + nút Báo cáo/Chặn nhanh trên chat 2 bên qua SSE `moderation.updated`); `CRITICAL` tự rút sang `HELD_FOR_REVIEW` (ẩn ngay khỏi khung chat 2 bên qua SSE) — **luôn giữ `review_status = NOT_REQUIRED`**, tuyệt đối không tự đẩy lên hàng chờ Moderator khi chưa có `Report` hoặc `Appeal`.
+  - Cập nhật giao kèo API: tái sử dụng 100% `POST /api/v1/media/upload`, mở rộng `POST /api/v1/conversations/{conversationId}/messages` nhận `{ "body", "mediaId" }` và trả `media`, `visibilityStatus`, `riskTier`; đặc tả RBAC cho `GET /api/v1/media/{mediaId}` với nhánh `direct_messages` (chặn Guest/User thứ 3, chặn người nhận khi `HELD_FOR_REVIEW`/`HIDDEN`, Moderator chỉ tải khi có `Report`/`Appeal`); giữ Video/Audio ở mục *Ngoài phạm vi / Hướng phát triển tương lai*.
+  - Phân bổ đồng bộ vào các task hiện hành (`P2-02`, `P2-03`, `P2-07`, `P2-10`, `P2-13`, `P6-04`, `P6-05`, `P7-04`, `P8-01`, `P8-03`) mà không thay đổi mã task hay cấu trúc 8 Chặng.
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`
+  - `README.md`
+  - `docs/architecture.md`
+  - `docs/01-srs-and-use-cases.md`
+  - `docs/02-business-flows.md`
+  - `docs/03-database-design.md`
+  - `docs/api-contracts.md`
+  - `docs/05-project-rules.md`
+  - `docs/06-project-structure.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Đối chiếu chéo toàn bộ 11 tệp: tổng số bảng vẫn **18 bảng** (`V1`–`V5`), **8 Chặng**, giữ nguyên `ViKids`, `com.vikids.social` và `.agents/skills/`; không có mâu thuẫn với `RULE-S07` (ảnh DM tự quét luôn giữ `review_status = NOT_REQUIRED` trừ khi có `Report`/`Appeal`); Video/Audio vẫn nằm trong mục *Ngoài phạm vi / Hướng phát triển tương lai*.
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2: `P2-01` (nạp skill `.agents/skills/ui-ux-pro-max/`, cài Tailwind CSS & `StatusBadge` theo định vị ViKids) và `P2-02` / `P2-03` (viết Flyway `V2` & `V3` gồm `direct_messages.media_id`).
+
 ### [2026-12-17 15:20] — `P1-05` — Chuyển sang mô hình 100% Publish-First, bổ sung mức `CRITICAL` & Ưu tiên Hàng chờ theo Tác động (`priority_score`)
 - **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE`
 - **Đã hoàn thành:**
