@@ -34,9 +34,9 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 | Báo cáo (`Report`) bài viết, bình luận hoặc tin nhắn vi phạm | ✗ | ✓ | ✓ | ✓ |
 | Gửi kháng nghị (`Appeal`) đối với nội dung của mình bị ẩn/tạm giữ | ✗ | ✓ | ✓ | ✓ |
 | Xem hàng chờ kiểm duyệt 24/7, xem toàn cảnh chuỗi hội thoại, ảnh/OCR & bằng chứng AI | ✗ | ✗ | ✓ | ✓ |
-| Nhận duyệt (`Claim`), gắn nhãn người duyệt & `edge_case_tags`, quyết định Ẩn/Khôi phục, giải quyết Kháng nghị | ✗ | ✗ | ✓ | ✓ |
+| Bật/tắt trạng thái Đang trực (`ON_DUTY`/`OFF_DUTY`), nhận chia bài tự động (Auto-Dispatch), kéo nhanh mục kế tiếp (`queue/next`), nhận duyệt (`Claim`), gắn nhãn & `edge_case_tags`, quyết định Ẩn/Khôi phục, giải quyết Kháng nghị | ✗ | ✗ | ✓ | ✓ |
 | Xem lịch sử kiểm toán (`Audit Logs`) | ✗ | ✗ | ✓ (phạm vi duyệt) | ✓ |
-| Quản lý tài khoản, phân quyền (`MODERATOR`), khóa/mở tài khoản, cấu hình `policy_version` | ✗ | ✗ | ✗ | ✓ |
+| Quản lý tài khoản, phân quyền (`MODERATOR`), khóa/mở tài khoản, giám sát & tắt cưỡng bức trạng thái trực, cấu hình `policy_version` | ✗ | ✗ | ✗ | ✓ |
 
 > **Quy tắc kiểm soát hiển thị tại API (Bắt buộc):**
 > - Mọi nội dung ở trạng thái `PENDING_MODERATION`, `HELD_FOR_REVIEW`, `HIDDEN`, `DELETED_BY_AUTHOR` **không bao giờ được trả về** cho Guest hoặc User khác (kể cả qua API chia sẻ hay tải ảnh).
@@ -77,14 +77,15 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 - **UC-09 — Policy Engine & Cập nhật Realtime:** Backend áp dụng `policy_version = "v1.0"`, cập nhật `risk_tier`, `visibility_status`, `review_status`, lưu `ai_analyses` + `attack_events` + `audit_logs`, và phát sự kiện SSE.
 
 ### 3.3. Phân hệ Kiểm duyệt viên người Việt 24/7 & Quản trị (Moderator / Admin)
-- **UC-10 — Hàng chờ ưu tiên 24/7 & Claim chống đụng độ:**
-  - Lọc hàng chờ theo `risk_tier` (`HIGH`, `REVIEW`, `UNKNOWN`), `review_status` (`APPEALED`, `QUEUED`, `UNDER_REVIEW`), loại nội dung (`POST`, `COMMENT`, `DIRECT_MESSAGE`), và sắp xếp theo mức độ khẩn cấp + thời gian chờ (SLA).
-  - Nhận khóa mềm `review_claims` (`lease_until = 10 phút`) để nhiều kiểm duyệt viên trực ca cùng lúc không xử lý đè nhau.
+- **UC-10 — Hàng chờ ưu tiên 24/7, Trạng thái Đang trực (`ON_DUTY`/`OFF_DUTY`) & Tự động Chia bài / Claim chống đụng độ:**
+  - Lọc hàng chờ theo `risk_tier` (`HIGH`, `REVIEW`, `UNKNOWN`), `review_status` (`APPEALED`, `QUEUED`, `UNDER_REVIEW`), loại nội dung (`POST`, `COMMENT`, `DIRECT_MESSAGE`), bộ lọc *"Được giao cho tôi"* (`assignedToMe`), và sắp xếp ưu tiên `APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, lâu nhất trước (SLA).
+  - **Quản lý trạng thái Đang trực 3 lớp (chống treo bài):** Kiểm duyệt viên chủ động bật/tắt `ON_DUTY`/`OFF_DUTY` (`PATCH /api/v1/moderation/me/duty`); hệ thống tự động tắt trực và nhả toàn bộ `review_claims` khi đăng xuất (`POST /api/v1/auth/logout`) hoặc mất kết nối SSE quá `2–3 phút`, đồng thời giữ khóa mềm `lease_until = 10 phút` để thu hồi bài mở nhưng không thao tác.
+  - **Tự động Chia bài (Auto-Dispatch) & Kéo mục kế tiếp:** Backend tự động phân phối bài ưu tiên cao nhất bằng `FOR UPDATE SKIP LOCKED` theo thuật toán **Least-Loaded / Round-Robin** (tối đa `maxConcurrentClaims`, mặc định `3` mục/người) tới các Moderator đang `ON_DUTY` và đẩy thông báo realtime qua SSE `queue.item_assigned`; hỗ trợ nút *"Nhận mục tiếp theo"* (`POST /api/v1/moderation/queue/next`) không gặp `409 CLAIM_CONFLICT`, song song vẫn giữ `POST /claim` thủ công cho ca đặc biệt.
 - **UC-11 — Xem toàn cảnh chuỗi hội thoại, OCR, Ảnh nhạy cảm & Ra quyết định chuyên sâu:**
   - Xem đầy đủ: nội dung gốc, **toàn bộ chuỗi hội thoại kéo dài / cây bình luận**, ảnh kèm lớp phủ khung chữ OCR (`ocr_text`, `ocr_boxes_json`) và **lớp làm mờ mặc định (blur) kèm nút mở xem** nếu bị gắn cờ NSFW/bạo lực (`visual_safety_json`), điểm AI, danh sách `attack_events` lặp lại và các `reports`.
   - Chọn quyết định (`APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`), chọn nhãn chuẩn người duyệt (`human_label`: `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`), gắn thẻ ca khó (`edge_case_tags`: `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`) và **bắt buộc nhập lý do**.
 - **UC-12 — Giải quyết Kháng nghị (`Appeals`):** Xem lại quyết định cũ, lý do tác giả và bằng chứng mới, chấp nhận (`UPHELD` → khôi phục `PUBLISHED`) hoặc bác bỏ (`REJECTED`) kèm `resolution_reason`.
-- **UC-13 — Quản trị Hệ thống (`Admin`):** Quản lý người dùng, cấp/thu hồi vai trò `MODERATOR`, khóa/mở tài khoản vi phạm lặp lại có xác nhận + lý do, giám sát sức khỏe hàng đợi (`queue/stats`, SLA chờ duyệt, tỷ lệ lỗi AI) và quản lý cấu hình `policy_version`.
+- **UC-13 — Quản trị Hệ thống (`Admin`):** Quản lý người dùng, cấp/thu hồi vai trò `MODERATOR`, khóa/mở tài khoản vi phạm lặp lại có xác nhận + lý do; **giám sát danh sách Moderator đang `ON_DUTY` & số mục đang giữ** trong `queue/stats` và trang quản trị; **tắt cưỡng bức trạng thái trực** (`PATCH /api/v1/admin/users/{userId}/duty`, bắt buộc `reason`, ghi `audit_logs`, nhả ngay toàn bộ `review_claims`; tự động tắt trực & nhả `review_claims` khi khóa tài khoản `SUSPENDED` hoặc thu hồi vai trò `MODERATOR`); giám sát sức khỏe hàng đợi (SLA, tỷ lệ lỗi AI) và quản lý cấu hình `policy_version`.
 
 ---
 

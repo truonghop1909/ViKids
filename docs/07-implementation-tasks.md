@@ -14,7 +14,7 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 | **Chặng 2** | Auth, RBAC, Mạng xã hội Lõi & Tương tác | Auth/JWT, Bài viết + Ảnh, Bình luận đa cấp, Like, Share, Kết bạn/Chặn & Chat 1–1 | ⏳ Chưa bắt đầu |
 | **Chặng 3** | Async Moderation Worker, Policy Engine & SSE | Hàng đợi bền vững, chống ghi đè, Policy `v1.0`, SSE ticket & cập nhật realtime | ⏳ Chưa bắt đầu |
 | **Chặng 4** | AI Nhận diện Văn bản tiếng Việt & Ngữ cảnh/Bắt nạt | Baseline TF-IDF+SVM, ViSoBERT vs PhoBERT, từ cấm/tiếng lóng, Target & chuỗi hội thoại | ⏳ Chưa bắt đầu |
-| **Chặng 5** | Kiểm duyệt viên 24/7, Report, Appeal & Admin | Hàng chờ ưu tiên SLA, Claim chống đụng độ, `edge_case_tags` mỉa mai/tiếng lóng, Appeal & Admin | ⏳ Chưa bắt đầu |
+| **Chặng 5** | Kiểm duyệt viên 24/7, Report, Appeal & Admin | Trạng thái Đang trực (`ON_DUTY`/`OFF_DUTY`), Auto-Dispatch (`V5`), Hàng chờ SLA, Claim/`queue/next`, `edge_case_tags`, Appeal & Admin | ⏳ Chưa bắt đầu |
 | **Chặng 6** | AI Hình ảnh Đa tín hiệu (OCR, NSFW/Bạo lực & Caption) | OCR chữ tiếng Việt trên ảnh/meme + Visual Safety pretrained (NSFW/bạo lực) + Hợp nhất Caption & Blur UI Mod | ⏳ Chưa bắt đầu |
 | **Chặng 7** | Ứng dụng Di động Android (React Native / Expo) | Client Android (`mobile/`) ngang hàng Web cho người dùng cuối (`USER` role): Feed, Post + Ảnh, Chat, Friends, Report/Appeal & SSE foreground | ⏳ Chưa bắt đầu |
 | **Chặng 8** | Kiểm thử Toàn diện, Đóng gói & Báo cáo Đồ án | Test tự động toàn stack (BE, AI, Web, Android), Dockerize, báo cáo thực nghiệm & kịch bản demo bảo vệ | ⏳ Chưa bắt đầu |
@@ -59,7 +59,7 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 
 ### 2.2. Backend — Auth, RBAC & Profile
 - [ ] `P2-04` `[BE]` **(P0)** Tích hợp Spring Security + JWT (HS256, `BCryptPasswordEncoder`, `JwtAuthenticationFilter`), triển khai `register`, `login`, `logout`, `me`, cập nhật hồ sơ (`PATCH /users/me`) và xem hồ sơ (`GET /users/{username}`). *(Auto-install skill nếu chưa có: `java-springboot` tại `.agent/skills/java-springboot/`)*
-- [ ] `P2-05` `[BE]` **(P0)** Cấu hình RBAC (`Guest`, `USER`, `MODERATOR`, `ADMIN`), chặn tài khoản `SUSPENDED`, và viết `DevDataSeeder` tạo sẵn 4 tài khoản mẫu (`admin`, `mod1`, `user1`, `user2`) ở profile `local/dev`.
+- [ ] `P2-05` `[BE]` **(P0)** Cấu hình RBAC (`Guest`, `USER`, `MODERATOR`, `ADMIN`), chặn tài khoản `SUSPENDED`, và viết `DevDataSeeder` tạo sẵn 5 tài khoản mẫu (`admin`, `mod1`, `mod2`, `user1`, `user2`) ở profile `local/dev` (có 2 Moderator để kiểm thử & demo trực đồng thời ở Chặng 5).
 
 ### 2.3. Backend — Bài viết, Ảnh, Bình luận, Like, Share
 - [ ] `P2-06` `[BE]` **(P0)** Triển khai CRUD Bài viết, Feed (`tab=all|friends`), Chia sẻ bài viết (`sharedPostId`) và Thả tim (`POST`/`DELETE /posts/{id}/like`):
@@ -137,20 +137,28 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 - [ ] `P5-01` `[BE]` **(P0)** Triển khai `POST /api/v1/reports` (hỗ trợ `POST`, `COMMENT`, `DIRECT_MESSAGE`; chống báo cáo trùng; tự đẩy `QUEUED`; `>= 3` báo cáo trên bài công khai tự nâng `HELD_FOR_REVIEW`; báo cáo DM kích hoạt `ModerationJob` kèm 10 tin nhắn ngữ cảnh).
 - [ ] `P5-02` `[BE]` **(P0)** Triển khai `POST /api/v1/appeals`, `GET /api/v1/moderation/appeals` và `POST /api/v1/moderation/appeals/{appealId}/resolve` (`UPHELD` khôi phục `PUBLISHED` hoặc `REJECTED`, bắt buộc `resolutionReason`, ghi `audit_logs`).
 - [ ] `P5-03` `[BE]` **(P0)** Triển khai Hàng chờ Kiểm duyệt 24/7:
-  - `GET /api/v1/moderation/queue` (ưu tiên `APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, lâu nhất trước để đảm bảo SLA).
+  - `GET /api/v1/moderation/queue` (ưu tiên `APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, lâu nhất trước để đảm bảo SLA; hỗ trợ `assignedToMe=true` cho tab *"Được giao cho tôi"*).
+  - `POST /api/v1/moderation/queue/next` (kéo ngay 1 mục ưu tiên cao nhất kế tiếp vào hàng chờ cá nhân bằng `FOR UPDATE SKIP LOCKED`, không gặp `409 CLAIM_CONFLICT`).
   - `GET /api/v1/moderation/{entityType}/{entityId}` (trả toàn văn + **toàn bộ chuỗi bình luận/hội thoại kéo dài** + ảnh/OCR + `aiAnalyses` + `attackEvents` + `reports` + `auditLogs`).
-  - `POST`/`DELETE /claim` (`review_claims` lease 10 phút, trả `409 CLAIM_CONFLICT` khi đụng độ).
+  - `POST`/`DELETE /claim` (`review_claims` lease 10 phút, trả `409 CLAIM_CONFLICT` khi đụng độ — giữ nguyên cho ca đặc biệt).
   - `POST /decision` (bắt buộc `reason`, lưu `humanLabel` tách biệt `aiLabel` gồm cả `NSFW_SEXUAL`/`VIOLENCE_GORE`, lưu `edgeCaseTags`: 8 thẻ chuẩn `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`).
-  - `GET /api/v1/moderation/queue/stats` (số tồn đọng, tỷ lệ lỗi AI, tuổi mục chờ lâu nhất).
-- [ ] `P5-04` `[BE]` **(P1)** Triển khai `AdminController`/`Service` (`/api/v1/admin/users`, cấp/thu hồi `MODERATOR`, khóa/mở tài khoản có lý do + `audit_logs`, xem/cập nhật cấu hình `policy_version`, tra cứu `audit-logs`).
+  - `GET /api/v1/moderation/queue/stats` (số tồn đọng, tỷ lệ lỗi AI, tuổi mục chờ lâu nhất và **danh sách Moderator đang `ON_DUTY` kèm số `review_claims` đang giữ**).
+- [ ] `P5-08` `[DB]` `[BE]` **(P0)** Triển khai **Trạng thái Đang trực (`ON_DUTY`/`OFF_DUTY`) 3 lớp & Tự động Chia bài (`ModerationAutoAssignService`)**:
+  - Viết Flyway `V5__moderator_duty_status.sql` (không sửa `V1`–`V4`, không tạo bảng mới — giữ nguyên **18 bảng**): `ALTER TABLE users` thêm `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE`, `duty_updated_at TIMESTAMPTZ` và partial index `(is_on_duty, duty_updated_at) WHERE role = 'MODERATOR' AND status = 'ACTIVE'`.
+  - Triển khai `PATCH /api/v1/moderation/me/duty` (`{ "onDuty": true | false }`): bật để nhận chia bài tự động; tắt lập tức xóa toàn bộ `review_claims` chưa hoàn thành, khôi phục `previous_review_status` và chạy chia lại cho Moderator khác đang trực.
+  - Bảo vệ tự động Lớp 2: tự đặt `is_on_duty = false` + nhả toàn bộ `review_claims` khi gọi `POST /api/v1/auth/logout` hoặc khi kết nối SSE của Moderator ngắt quá `2–3 phút` không nối lại; giữ cơ chế hết hạn `lease_until = +10 phút`.
+  - Xây dựng `ModerationAutoAssignService` (`@Scheduled` mỗi `10–15 giây` + kích hoạt ngay khi có mục mới vào `QUEUED`/`APPEALED` hoặc Moderator bật `ON_DUTY`, giới hạn `maxConcurrentClaims` mặc định `3` từ properties): chọn Moderator `ACTIVE` + `is_on_duty = true` theo **Least-Loaded / Round-Robin**, khóa mục bằng `FOR UPDATE SKIP LOCKED`, ghi `review_claims` (`UNDER_REVIEW`) và bắn SSE **`queue.item_assigned`** tới đích danh Moderator được giao.
+- [ ] `P5-04` `[BE]` **(P1)** Triển khai `AdminController`/`Service`: `/api/v1/admin/users` (kèm trạng thái `onDuty` & số mục đang giữ), cấp/thu hồi `MODERATOR`, khóa/mở tài khoản có lý do + `audit_logs`, **`PATCH /api/v1/admin/users/{userId}/duty`** (tắt cưỡng bức trạng thái trực bắt buộc `reason`, ghi `audit_logs` & nhả ngay toàn bộ `review_claims`; tự động tắt trực & nhả `review_claims` khi `SUSPENDED` hoặc thu hồi vai trò `MODERATOR`), xem/cập nhật cấu hình `policy_version`, tra cứu `audit-logs`.
 - [ ] `P5-05` `[FE]` **(P0)** Xây dựng `ReportModal` (trên bài viết, bình luận và tin nhắn chat) và `AppealModal` (trên `/me/moderation`).
-- [ ] `P5-06` `[FE]` **(P0)** Xây dựng **Bàn làm việc Kiểm duyệt viên 24/7** (`/moderation/queue`, `/moderation/items/[entityType]/[id]`, `/moderation/appeals`):
-  - Bộ lọc rủi ro/trạng thái/loại nội dung + cập nhật realtime SSE + hiển thị thời gian chờ SLA và người đang Claim.
+- [ ] `P5-06` `[FE]` **(P0)** Xây dựng **Bàn làm việc Kiểm duyệt viên 24/7** (`/moderation/layout.tsx`, `/moderation/queue`, `/moderation/items/[entityType]/[id]`, `/moderation/appeals`):
+  - Nút gạt **Đang trực / Nghỉ trực** (`DutyToggle.tsx`) trên layout Moderator, tab/bộ lọc **"Được giao cho tôi"** cập nhật realtime qua SSE `queue.item_assigned`, nút **"Nhận mục tiếp theo"** (`POST /api/v1/moderation/queue/next`), bộ lọc rủi ro/trạng thái/loại nội dung + hiển thị thời gian chờ SLA và người đang Claim.
   - Màn hình thẩm định toàn cảnh: chuỗi hội thoại kéo dài được highlight bằng chứng `evidence_comment_ids`, `AiEvidencePanel`, `MediaEvidenceViewer` (làm mờ mặc định ảnh bị gắn cờ NSFW/bạo lực), chọn `humanLabel`, tick nhanh 8 thẻ `edgeCaseTags`, ô nhập lý do bắt buộc và `AuditTimeline`.
-- [ ] `P5-07` `[FE]` **(P1)** Xây dựng màn hình **Admin** (`/admin/users`, `/admin/system`) quản lý phân quyền, giám sát SLA/Queue Stats và cấu hình `policy_version`.
+- [ ] `P5-07` `[FE]` **(P1)** Xây dựng màn hình **Admin** (`/admin/users`, `/admin/system`) quản lý phân quyền, giám sát danh sách Moderator đang `ON_DUTY` (kèm số mục đang giữ) + nút tắt trực cưỡng bức có lý do, giám sát SLA/Queue Stats và cấu hình `policy_version`.
 
 **Tiêu chí nghiệm thu Chặng 5:**
-- Hai Moderator cùng Claim 1 mục → người thứ hai nhận `409 CLAIM_CONFLICT`.
+- Hai Moderator (`mod1`, `mod2`) cùng bật `ON_DUTY` → khi có nhiều bài vào `QUEUED`/`APPEALED`, `ModerationAutoAssignService` tự động chia đều (Least-Loaded/Round-Robin, không vượt `maxConcurrentClaims = 3`), mỗi người nhận thông báo realtime qua SSE `queue.item_assigned` và không bao giờ trùng mục.
+- Khi 1 Moderator tắt `OFF_DUTY`, đăng xuất (`logout`), bị ngắt SSE quá `2–3 phút`, hoặc bị Admin tắt trực cưỡng bức (`PATCH /admin/users/{id}/duty`, kèm `reason` & `audit_logs`) → toàn bộ `review_claims` chưa hoàn thành được giải phóng ngay, khôi phục `previous_review_status` và tự chia lại cho Moderator đang trực còn lại; khi không có ai `ON_DUTY`, bài nằm an toàn ở `QUEUED`/`APPEALED`.
+- Bấm *"Nhận mục tiếp theo"* (`POST /api/v1/moderation/queue/next`) kéo ngay mục ưu tiên cao nhất mà không gặp `409 CLAIM_CONFLICT`; hai Moderator cùng bấm Claim thủ công 1 mục → người thứ hai nhận `409 CLAIM_CONFLICT`.
 - Moderator ẩn bài/bình luận có chọn `edgeCaseTags` + `reason` → biến mất khỏi Feed ngay lập tức, ghi đủ `moderation_decisions` & `audit_logs`.
 - Báo cáo tin nhắn DM quấy rối → tin nhắn kèm 10 tin ngữ cảnh xuất hiện trên hàng chờ Moderator (nhưng tin nhắn bình thường không báo cáo tuyệt đối không lộ).
 - Kháng nghị được chấp nhận (`UPHELD`) → khôi phục `PUBLISHED` và cập nhật realtime cho tác giả.
