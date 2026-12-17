@@ -76,6 +76,7 @@ erDiagram
         varchar sha256_checksum
         text ocr_text
         jsonb ocr_boxes_json
+        jsonb visual_safety_json
         timestamptz created_at
     }
 
@@ -274,7 +275,7 @@ erDiagram
 
 ## 2. Đặc tả chi tiết các nhóm bảng
 
-### 2.1. Nhóm Tài khoản, Nội dung & Hình ảnh OCR (4 bảng)
+### 2.1. Nhóm Tài khoản, Nội dung & Hình ảnh (OCR + Visual Safety) (4 bảng)
 1. **`users`**: Tài khoản, hồ sơ (`display_name`, `bio`, `avatar_url`) và phân quyền.
    - Ràng buộc: `username` (`UNIQUE`, 3–30 ký tự), `email` (`UNIQUE`), `role IN ('USER','MODERATOR','ADMIN')`, `status IN ('ACTIVE','SUSPENDED')`.
 2. **`posts`**: Bài đăng chính và bài chia sẻ (`shared_post_id NULL REFERENCES posts(id)`, `CHECK (shared_post_id <> id)`).
@@ -284,8 +285,8 @@ erDiagram
      - `visibility_status IN ('PENDING_MODERATION','PUBLISHED','PUBLISHED_FLAGGED','HELD_FOR_REVIEW','HIDDEN','DELETED_BY_AUTHOR')`
      - `review_status IN ('NOT_REQUIRED','QUEUED','UNDER_REVIEW','APPROVED','REJECTED','APPEALED','RESOLVED')`
      - `risk_tier IN ('LOW','REVIEW','HIGH','UNKNOWN')`
-3. **`post_media`**: Lưu tệp ảnh đính kèm bài viết và dữ liệu chữ trích xuất bằng OCR.
-   - Các cột chuẩn (11 cột): `id`, `post_id`, `uploader_id`, `media_type` (`CHECK (media_type IN ('IMAGE'))`, mặc định `'IMAGE'`), `storage_path`, `mime_type` (`image/jpeg`, `image/png`, `image/webp`), `file_size_bytes` (`<= 5MB`), `sha256_checksum`, `ocr_text`, `ocr_boxes_json` (tọa độ vùng chữ trên ảnh/meme/ảnh chụp màn hình), `created_at`.
+3. **`post_media`**: Lưu tệp ảnh đính kèm bài viết, dữ liệu chữ trích xuất bằng OCR và điểm an toàn thị giác (NSFW/bạo lực).
+   - Các cột chuẩn (12 cột): `id`, `post_id`, `uploader_id`, `media_type` (`CHECK (media_type IN ('IMAGE'))`, mặc định `'IMAGE'`), `storage_path`, `mime_type` (`image/jpeg`, `image/png`, `image/webp`), `file_size_bytes` (`<= 5MB`), `sha256_checksum`, `ocr_text`, `ocr_boxes_json` (tọa độ vùng chữ trên ảnh/meme/ảnh chụp màn hình), `visual_safety_json` (điểm `nsfw_score`, `violence_score`, `labels`, `model_version` từ nhánh Visual Safety), `created_at`.
    - Quyền xem tệp luôn kiểm tra theo `posts.visibility_status`.
 4. **`comments`**: Bình luận & cây trả lời nhiều cấp.
    - `post_id FK`, `parent_id FK` (`parent_id <> id`, cùng `post_id`, `depth BETWEEN 0 AND 32`), versioning & idempotency tương tự `posts`.
@@ -304,11 +305,11 @@ erDiagram
     - `entity_type IN ('POST','COMMENT','DIRECT_MESSAGE')`.
     - `UNIQUE (entity_type, entity_id, content_revision)`.
     - `status IN ('QUEUED','PROCESSING','SUCCEEDED','RETRY_WAIT','FAILED_PERMANENTLY')`, `outcome IN ('APPLIED','STALE_IGNORED','FAILED')`, `claim_token`, `lease_until`, `attempts`, `next_retry_at`, `last_error`.
-12. **`ai_analyses`** *(append-only)*: Lưu kết quả khuyến nghị từ Python AI (`model_version`, `lexicon_version`, `threshold`, `toxicity_score`, `ai_label`, `suggested_action`, `decision_authority = 'advisory'`, `signals_json` gồm cả nguồn `caption_or_text`, `ocr`).
+12. **`ai_analyses`** *(append-only)*: Lưu kết quả khuyến nghị từ Python AI (`model_version`, `lexicon_version`, `threshold`, `toxicity_score`, `ai_label`, `suggested_action`, `decision_authority = 'advisory'`, `signals_json` gồm cả các nguồn `caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`).
 13. **`attack_events`**: Lưu bằng chứng công kích hướng đối tượng và chuỗi lặp lại (`actor_user_id`, `target_user_id`, `target_method`, `target_confidence`, `signal_type`, `is_repeated_part`, `evidence_comment_ids`, `event_timestamp`).
 
 ### 2.4. Nhóm Kiểm duyệt Con người 24/7, Báo cáo, Kháng nghị & Kiểm toán (5 bảng)
-14. **`moderation_decisions`** *(append-only)*: Quyết định độc lập của kiểm duyệt viên (`action`, `human_label`, `edge_case_tags_json` gồm 7 thẻ chuẩn cho mỉa mai/tiếng lóng/chuỗi comment dài/ảnh meme OCR, `reason`, `before_visibility`, `after_visibility`).
+14. **`moderation_decisions`** *(append-only)*: Quyết định độc lập của kiểm duyệt viên (`action`, `human_label` gồm `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`, `edge_case_tags_json` gồm 8 thẻ chuẩn cho mỉa mai/tiếng lóng/chuỗi comment dài/ảnh meme OCR/ảnh vùng xám NSFW-bạo lực, `reason`, `before_visibility`, `after_visibility`).
 15. **`review_claims`**: Khóa mềm `(entity_type, entity_id)` có `lease_until` (10 phút) chống 2 kiểm duyệt viên xử lý trùng nhau.
 16. **`reports`**: Báo cáo từ người dùng cho `POST`, `COMMENT`, `DIRECT_MESSAGE` với `UNIQUE (entity_type, entity_id, content_revision, reporter_id)`.
 17. **`appeals`**: Kháng nghị của tác giả với `UNIQUE (entity_type, entity_id, content_revision, appealed_decision_version)`.
@@ -338,6 +339,6 @@ erDiagram
   - Nâng cấp `posts`, `comments` (`shared_post_id`, `depth`, `decision_version`, `policy_version`, `create_key`, `request_hash`, unique index idempotency).
   - Nâng cấp `moderation_jobs` (`request_id`, `expected_decision_version`, `policy_version`, `outcome`, `claim_token`, `lease_until`, `next_retry_at`).
   - **Lưu ý quan trọng:** Phải `ALTER TABLE moderation_jobs DROP CONSTRAINT ck_jobs_status;` và tạo lại constraint chấp nhận `'FAILED_PERMANENTLY'` (thay cho `'FAILED'` ở `V1`), đồng thời mở rộng `ck_jobs_entity` hỗ trợ `'DIRECT_MESSAGE'`.
-  - Tạo mới 5 bảng: `post_media` (`media_type` chỉ nhận `'IMAGE'`, kèm `ocr_text`, `ocr_boxes_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
+  - Tạo mới 5 bảng: `post_media` (`media_type` chỉ nhận `'IMAGE'`, kèm `ocr_text`, `ocr_boxes_json`, `visual_safety_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
 - **`V3__social_interactions_and_chat.sql` (Chặng 2):** Tạo 6 bảng mạng xã hội: `post_likes`, `comment_likes`, `friendships`, `conversations`, `conversation_participants`, `direct_messages`.
 - **`V4__harassment_events.sql` (Chặng 4):** Tạo bảng `attack_events` và các chỉ mục cho phân tích lặp lại & chuỗi hội thoại dài.

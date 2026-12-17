@@ -11,8 +11,8 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 | **RULE-A01** | **Advisory-Only AI** | Python AI Service (`ai-service`) **không được kết nối PostgreSQL**, **không tự ý ẩn/xóa bài** và **không tự ý khóa tài khoản**. Mọi phản hồi AI phải gắn `decision_authority = "advisory"`. Quyết định cuối cùng thuộc về **Policy Engine (Spring Boot)** và **Kiểm duyệt viên con người người Việt 24/7**. |
 | **RULE-A02** | **Async Moderation Only** | API tạo/sửa bài viết, bài chia sẻ có caption hoặc bình luận **tuyệt đối không block chờ AI**. Luôn ghi nội dung (`PENDING_MODERATION`) + `moderation_jobs` (`QUEUED`) + `audit_logs` trong cùng một `@Transactional`. |
 | **RULE-A03** | **Chống ghi đè phiên bản (Revision & Decision Guard)** | Trước khi áp dụng kết quả AI, Worker bắt buộc kiểm tra khớp `content_revision` và `expected_decision_version`. Nếu tác giả đã sửa bài hoặc Moderator đã duyệt trước → đánh dấu `STALE_IGNORED` và **không ghi đè**. |
-| **RULE-A04** | **Tách bạch trạng thái & nhãn** | Không gộp `visibility_status` với `review_status`. Tách biệt `ai_analyses.ai_label` với `moderation_decisions.human_label` và `edge_case_tags_json` (mỉa mai, tiếng lóng, chuỗi hội thoại dài, ảnh meme OCR) để làm dữ liệu đánh giá sai số AI. |
-| **RULE-A05** | **Bảo toàn ngữ cảnh & chống quy kết sai** | Một bình luận độc hại đơn lẻ **không đủ** kết luận bắt nạt trực tuyến. Khi thiếu căn cứ về đối tượng, bắt buộc trả `target_user_id = null`, `method = "undetermined"` (`UNKNOWN`). Khi tín hiệu giữa `caption_or_text`, `ocr` hoặc ngữ cảnh mâu thuẫn (hoặc độ tin cậy OCR thấp) → chuyển `NEEDS_REVIEW` cho kiểm duyệt viên người Việt. |
+| **RULE-A04** | **Tách bạch trạng thái & nhãn** | Không gộp `visibility_status` với `review_status`. Tách biệt `ai_analyses.ai_label` với `moderation_decisions.human_label` (`CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`) và `edge_case_tags_json` (mỉa mai, tiếng lóng, chuỗi hội thoại dài, ảnh meme OCR, ảnh vùng xám NSFW/bạo lực) để làm dữ liệu đánh giá sai số AI. |
+| **RULE-A05** | **Bảo toàn ngữ cảnh & chống quy kết sai** | Một bình luận độc hại đơn lẻ **không đủ** kết luận bắt nạt trực tuyến. Khi thiếu căn cứ về đối tượng, bắt buộc trả `target_user_id = null`, `method = "undetermined"` (`UNKNOWN`). Khi tín hiệu giữa `caption_or_text`, `ocr`, `visual_nsfw`/`visual_violence` hoặc ngữ cảnh mâu thuẫn (hoặc độ tin cậy OCR thấp / ảnh vùng xám) → chuyển `NEEDS_REVIEW` cho kiểm duyệt viên người Việt; riêng ảnh nghi NSFW/bạo lực (`>= 0.35`) luôn giữ `HELD_FOR_REVIEW` và làm mờ mặc định trên UI Moderator. |
 | **RULE-A06** | **Truy vết bất biến (Append-Only)** | `ai_analyses`, `moderation_decisions`, `audit_logs` chỉ cho phép `INSERT`, không `UPDATE`/`DELETE`. Mọi thay đổi `visibility_status` đều phải ghi `audit_logs`. |
 
 ---
@@ -50,7 +50,7 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 ### 4.2. AI Service — Python 3.12 + FastAPI (`ai-service/`)
 - Type hints chuẩn Python 3.12 (`str | None`, `list[str]`), `Pydantic v2`, `pydantic-settings`.
 - Tách tuyệt đối `app/` (runtime suy luận) khỏi `training/` và `evaluation/` (offline ML).
-- Nạp model (ViSoBERT, OCR) một lần khi khởi động trong FastAPI `lifespan`, hỗ trợ chuyển `AI_ENGINE_MODE` (`rule_baseline` / `tfidf_svm` / `visobert`) qua biến môi trường để dev/test nhanh trên CPU.
+- Nạp model (ViSoBERT, OCR, Visual Safety pretrained) một lần khi khởi động trong FastAPI `lifespan`, hỗ trợ chuyển `AI_ENGINE_MODE` (`rule_baseline` / `tfidf_svm` / `visobert`) và bật/tắt `ENABLE_VISUAL_SAFETY` qua biến môi trường để dev/test nhanh trên CPU.
 - Xử lý an toàn văn bản rỗng, ký tự đặc biệt, chuỗi quá dài và ảnh lỗi/không đọc được chữ (không làm crash server).
 
 ### 4.3. Frontend — Next.js 15 + TypeScript + Tailwind CSS (`frontend/`)
@@ -65,8 +65,8 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 
 1. **RULE-M01 — Chống Data Leakage:** Chia `train / val / test` cố định seed (`42`) theo nhóm hội thoại/bài đăng (nếu có); chỉ `fit` vectorizer/scaler trên `train`.
 2. **RULE-M02 — Đối chứng công bằng & Mapping nhãn rõ ràng:** Ghi rõ quy tắc gộp nhãn dataset (ví dụ ViHSD: `CLEAN -> CLEAN`, `OFFENSIVE + HATE -> TOXIC`) và đánh giá cùng tập test giữa `TF-IDF + LogReg/SVM`, `PhoBERT` và `ViSoBERT` (Precision, Recall, Macro-F1, Confusion Matrix, Latency p50/p95).
-3. **RULE-M03 — Phân tích lỗi trọng tâm tiếng Việt:** Bắt buộc chạy error analysis trên các nhóm: **teencode/tiếng lóng, bỏ dấu, mỉa mai (sarcasm), trích dẫn/can ngăn, phủ định, nhiễu OCR trên ảnh meme/ảnh chụp màn hình**.
-4. **RULE-M04 — Không commit dữ liệu nặng / model weights:** `ai-service/data/`, `ai-service/artifacts/` (`.pt`, `.bin`, `.safetensors`) phải nằm trong `.gitignore`.
+3. **RULE-M03 — Phân tích lỗi trọng tâm tiếng Việt & An toàn hình ảnh:** Bắt buộc chạy error analysis trên các nhóm: **teencode/tiếng lóng, bỏ dấu, mỉa mai (sarcasm), trích dẫn/can ngăn, phủ định, nhiễu OCR trên ảnh meme/ảnh chụp màn hình**, và rà soát ngưỡng cảnh báo giả trên ảnh vùng xám (`visual_safety_borderline`).
+4. **RULE-M04 — Không commit dữ liệu nặng, ảnh nhạy cảm thật & model weights:** `ai-service/data/`, `ai-service/artifacts/` (`.pt`, `.bin`, `.safetensors`) phải nằm trong `.gitignore`. **Tuyệt đối không lưu ảnh khiêu dâm hoặc bạo lực/máu me thật vào repository**; dùng ảnh minh họa an toàn hoặc mock response cho kiểm thử tự động và demo.
 
 ---
 

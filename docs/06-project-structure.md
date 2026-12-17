@@ -15,7 +15,7 @@ lamDoAnBanMoi/
 ├── README.md                                   # Tổng quan dự án & hướng dẫn chạy nhanh
 ├── .gitignore
 ├── docs/                                       # Bộ tài liệu thiết kế & nhật ký tiến độ
-│   ├── architecture.md                         # Kiến trúc 3 tầng, AI Text/OCR/Context & Mod 24/7
+│   ├── architecture.md                         # Kiến trúc 3 tầng, AI Text / Image (OCR & Visual Safety) / Context & Mod 24/7
 │   ├── 01-srs-and-use-cases.md                 # SRS, Use Cases (Social + AI + Mod 24/7) & RBAC
 │   ├── 02-business-flows.md                    # Luồng nghiệp vụ, State Machine, Policy v1.0 & Quyết định KT
 │   ├── 03-database-design.md                   # CSDL 18 bảng PostgreSQL 16, ERD & Flyway V1–V4
@@ -147,7 +147,7 @@ backend/
     │   │   │   ├── CommentController.java
     │   │   │   ├── CommentService.java
     │   │   │   └── CommentDtos.java
-    │   │   ├── media/                          # UC-02 & UC-08: Upload & phục vụ ảnh IMAGE (<=5MB) + OCR metadata
+    │   │   ├── media/                          # UC-02 & UC-08: Upload & phục vụ ảnh IMAGE (<=5MB) + OCR & Visual Safety metadata
     │   │   │   ├── PostMediaEntity.java
     │   │   │   ├── PostMediaRepository.java
     │   │   │   ├── MediaController.java
@@ -248,7 +248,7 @@ ai-service/
 ├── Dockerfile                                  # (Chặng 7)
 ├── requirements.txt                            # Runtime FastAPI + Text Inference
 ├── requirements-train.txt                      # Training & Evaluation (PyTorch, Transformers, scikit-learn)
-├── requirements-multimodal.txt                 # (Chặng 6) OCR tiếng Việt (PaddleOCR / VietOCR)
+├── requirements-multimodal.txt                 # (Chặng 6) OCR tiếng Việt (PaddleOCR/VietOCR) & Visual Safety pretrained (CLIP/SigLIP/ViT NSFW)
 ├── .env.example
 ├── app/                                        # Runtime API (CHỈ phục vụ suy luận)
 │   ├── __init__.py
@@ -274,9 +274,10 @@ ai-service/
 │   │   │   ├── context_analyzer.py             # Nhận diện trích dẫn, can ngăn, xin lỗi, dấu hiệu mỉa mai
 │   │   │   ├── target_resolver.py              # @mention -> reply_parent -> context -> UNKNOWN
 │   │   │   └── harassment_detector.py          # Chuỗi bình luận công kích lặp lại & evidence_comment_ids
-│   │   └── multimodal/                         # (Chặng 6) OCR chữ trên ảnh/meme & hợp nhất với caption
+│   │   └── multimodal/                         # (Chặng 6) OCR chữ trên ảnh/meme, Visual Safety (NSFW/Bạo lực) & hợp nhất Caption
 │   │       ├── ocr_extractor.py                # OCR chữ tiếng Việt trên ảnh/meme/ảnh chụp màn hình (PaddleOCR / VietOCR)
-│   │       └── multimodal_fusion.py            # Hợp nhất điểm & tín hiệu từ caption_or_text + ocr
+│   │       ├── visual_safety.py                # Kiểm duyệt ảnh khiêu dâm (NSFW) & bạo lực/máu me bằng model pretrained (CLIP/SigLIP/ViT)
+│   │       └── multimodal_fusion.py            # Hợp nhất điểm & tín hiệu từ caption_or_text + ocr + visual_nsfw + visual_violence
 │   └── services/
 │       └── moderation_orchestrator.py
 ├── lexicons/
@@ -344,8 +345,8 @@ frontend/
     │   ├── appeals/AppealModal.tsx
     │   └── moderation/
     │       ├── QueueTable.tsx
-    │       ├── AiEvidencePanel.tsx             # Điểm AI, nguồn caption_or_text/ocr, target, repeated evidence
-    │       ├── MediaEvidenceViewer.tsx         # (Chặng 6) Hiển thị ảnh kèm lớp phủ khung chữ OCR (ocr_boxes_json) & tô sáng đoạn chữ OCR vi phạm
+    │       ├── AiEvidencePanel.tsx             # Điểm AI, nguồn caption_or_text/ocr/visual_nsfw/visual_violence, target, repeated evidence
+    │       ├── MediaEvidenceViewer.tsx         # (Chặng 6) Hiển thị ảnh kèm khung chữ OCR, điểm Visual Safety & làm mờ mặc định ảnh NSFW/bạo lực (click to reveal)
     │       ├── DecisionPanel.tsx               # Claim, Approve/Flag/Hide/Restore, humanLabel, edgeCaseTags, reason
     │       └── AuditTimeline.tsx
     ├── hooks/
@@ -373,7 +374,7 @@ frontend/
 | Thay đổi bảng/cột/index DB | `backend/src/main/resources/db/migration/V{n}__{mo_ta}.sql` |
 | API nghiệp vụ mới (post, chat, friendship...) | `backend/src/main/java/com/shieldvi/social/<feature>/` |
 | Luật ánh xạ điểm AI sang trạng thái | `backend/src/main/java/com/shieldvi/social/moderation/policy/` |
-| Pipeline AI runtime (text, context, image OCR) | `ai-service/app/pipelines/{text,context,multimodal}/` |
+| Pipeline AI runtime (text, context, image OCR & Visual Safety) | `ai-service/app/pipelines/{text,context,multimodal}/` |
 | Script huấn luyện / đánh giá thực nghiệm | `ai-service/training/` hoặc `ai-service/evaluation/` |
 | Trang (route) mới trên Next.js | `frontend/src/app/<route>/page.tsx` |
 | Component đặc thù nghiệp vụ | `frontend/src/features/<feature>/` |

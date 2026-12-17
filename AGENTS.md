@@ -5,8 +5,8 @@ description: Quy tắc phát triển, kiến trúc và tiêu chuẩn mã nguồn
 # AGENTS.md — ShieldVI Platform Rules
 
 Tài liệu này quy định các nguyên tắc bắt buộc khi phát triển, chỉnh sửa mã nguồn hoặc đề xuất kiến trúc trong workspace **ShieldVI Platform** — nền tảng mạng xã hội tiếng Việt (đăng bài, đăng ảnh, thả tim, bình luận đa cấp, chia sẻ, kết bạn/chặn, nhắn tin 1–1) với trọng tâm cốt lõi gồm **3 nhánh AI + Đội ngũ Kiểm duyệt viên con người người Việt 24/7**:
-1. **AI nhận diện 3 trọng tâm:** **Văn bản (Text)** (caption bài viết, caption bài chia sẻ, bình luận, tin nhắn bị báo cáo), **Hình ảnh (OCR)** (chữ tiếng Việt trên ảnh, meme, ảnh chụp màn hình) và **Ngữ cảnh hội thoại (Context & Repeated Harassment)** để dò từ cấm, chửi thề, xúc phạm và hành vi bắt nạt lặp lại.
-2. **Đội ngũ Kiểm duyệt viên con người người Việt 24/7:** xử lý các trường hợp AI dễ nhầm hoặc khó đoán ngữ cảnh (mỉa mai, tiếng lóng/teencode, trích dẫn, cuộc hội thoại kéo dài hoặc cả chuỗi bình luận).
+1. **AI nhận diện 3 trọng tâm:** **Văn bản (Text)** (caption bài viết, caption bài chia sẻ, bình luận, tin nhắn bị báo cáo), **Hình ảnh (OCR & Visual Safety)** (chữ tiếng Việt trên ảnh, meme, ảnh chụp màn hình **kèm phát hiện ảnh khiêu dâm/NSFW và ảnh bạo lực/máu me** bằng model pretrained) và **Ngữ cảnh hội thoại (Context & Repeated Harassment)** để dò từ cấm, chửi thề, xúc phạm, hình ảnh vi phạm tiêu chuẩn cộng đồng và hành vi bắt nạt lặp lại.
+2. **Đội ngũ Kiểm duyệt viên con người người Việt 24/7:** xử lý các trường hợp AI dễ nhầm hoặc khó đoán ngữ cảnh (mỉa mai, tiếng lóng/teencode, trích dẫn, ảnh vùng xám nghệ thuật/phim/game, cuộc hội thoại kéo dài hoặc cả chuỗi bình luận).
 
 > **Tham chiếu bộ tài liệu gốc trước khi thay đổi nghiệp vụ / schema / API (đồng bộ 100%):**
 > - Kiến trúc & AI Text/OCR/Context: `docs/architecture.md`
@@ -38,10 +38,10 @@ Hệ thống tách biệt nghiêm ngặt 3 tiến trình và 1 CSDL:
 
 ## 2. Nguyên tắc nghiệp vụ bất biến (Non-Negotiable Invariants)
 
-### 2.1. Advisory-Only AI (Text, Image OCR & Context)
-- Python AI Service luôn trả `decision_authority = "advisory"` kèm `model_version`, `lexicon_version`, `threshold`, `toxicity_score`, `ai_label`, `suggested_action`, `source_scores` (`caption_or_text`, `ocr`), `signals` và `analyzed_at`.
-- Một bình luận độc hại đơn lẻ **không đủ** để kết luận bắt nạt trực tuyến; khi thiếu căn cứ về đối tượng (`target`) hoặc tín hiệu mâu thuẫn (mỉa mai, ngữ cảnh dài, OCR lệch caption hoặc độ tin cậy OCR thấp), phải trả `UNKNOWN` / `NEEDS_REVIEW` để kiểm duyệt viên người Việt quyết định.
-- Quyết định cuối cùng thuộc về **Policy Engine** (`policy_version = "v1.0"`) tại Spring Boot và **Moderator/Admin**.
+### 2.1. Advisory-Only AI (Text, Image OCR & Visual Safety, Context)
+- Python AI Service luôn trả `decision_authority = "advisory"` kèm `model_version`, `lexicon_version`, `threshold`, `toxicity_score`, `ai_label`, `suggested_action`, `source_scores` (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`), `signals` và `analyzed_at`.
+- Một bình luận độc hại đơn lẻ **không đủ** để kết luận bắt nạt trực tuyến; khi thiếu căn cứ về đối tượng (`target`) hoặc tín hiệu mâu thuẫn (mỉa mai, ngữ cảnh dài, OCR lệch caption, độ tin cậy OCR thấp hoặc ảnh vùng xám NSFW/bạo lực), phải trả `UNKNOWN` / `NEEDS_REVIEW` để kiểm duyệt viên người Việt quyết định.
+- Quyết định cuối cùng thuộc về **Policy Engine** (`policy_version = "v1.0"`) tại Spring Boot và **Moderator/Admin** (ảnh bị nghi ngờ NSFW/bạo lực luôn được tạm giữ `HELD_FOR_REVIEW` và mặc định làm mờ trên UI Moderator, không tự động xóa vĩnh viễn).
 
 ### 2.2. Kiểm soát hiển thị, RBAC & Quyền riêng tư DM
 - Mọi kiểm tra xác thực, phân quyền (`USER`, `MODERATOR`, `ADMIN`) và trạng thái chặn (`BLOCKED`) phải thực hiện ở **Spring Boot Backend**.
@@ -57,7 +57,7 @@ Hệ thống tách biệt nghiêm ngặt 3 tiến trình và 1 CSDL:
 
 ### 2.4. Minh bạch dữ liệu & Truy vết (Auditability)
 - `ai_analyses`, `moderation_decisions` và `audit_logs` là bảng **append-only** (không update/delete).
-- Tách bạch `ai_analyses.ai_label` với `moderation_decisions.human_label` và `edge_case_tags_json` (`sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `false_positive_ai`).
+- Tách bạch `ai_analyses.ai_label` với `moderation_decisions.human_label` và `edge_case_tags_json` (`sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`).
 - Mọi thay đổi `visibility_status` phải ghi `audit_logs`. Mọi quyết định của Moderator/Admin và giải quyết Appeal **bắt buộc có `reason` không rỗng**.
 
 ---
@@ -68,7 +68,7 @@ Hệ thống tách biệt nghiêm ngặt 3 tiến trình và 1 CSDL:
 - Mật khẩu băm bằng **BCrypt**, không bao giờ log hoặc trả `password_hash`.
 - Kênh Realtime SSE xác thực bằng **short-lived one-time ticket** (`POST /api/v1/events/ticket` → `GET /api/v1/events/stream?ticket=...`), không đặt JWT trên URL.
 - Upload ảnh (`POST /api/v1/media/upload`) chỉ chấp nhận `IMAGE` (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB), kiểm tra magic bytes MIME thực tế, tính `sha256_checksum`, lưu bằng tên UUID (không dùng tên file gốc từ client).
-- Không commit `.env`, dữ liệu thô hoặc trọng số mô hình (`.pt`, `.bin`, `.safetensors`).
+- Không commit `.env`, dữ liệu thô, ảnh nhạy cảm/bạo lực thật hoặc trọng số mô hình (`.pt`, `.bin`, `.safetensors`).
 
 ---
 

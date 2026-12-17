@@ -38,7 +38,7 @@ sequenceDiagram
         Worker->>DB: Update job -> PROCESSING (claim_token, lease_until)
         Worker->>DB: Gom ngữ cảnh (Post gốc, Comment cha, <=15 comment gần nhất, ảnh post_media)
         Worker->>AI: POST /api/v1/moderate/text (hoặc /multimodal) + Bearer Token
-        AI-->>Worker: 200 OK (advisory: toxicity_score, ai_label, target, repeated_evidence, ocr)
+        AI-->>Worker: 200 OK (advisory: toxicity_score, ai_label, target, repeated_evidence, ocr, visual_safety)
         Worker->>DB: Kiểm tra khớp content_revision & expected_decision_version
         Worker->>DB: Áp dụng Policy Engine v1.0 -> Update visibility/review/risk_tier<br/>+ Insert ai_analyses + attack_events<br/>+ Update job -> SUCCEEDED + Insert AuditLog (AI_APPLIED)
         Worker-->>User: Đẩy SSE event moderation.updated
@@ -54,14 +54,15 @@ sequenceDiagram
 
 ---
 
-## 3. Luồng 2 — Bài đăng có Hình ảnh (Image OCR & Hợp nhất với Caption)
+## 3. Luồng 2 — Bài đăng có Hình ảnh (Image OCR, Visual Safety NSFW/Bạo lực & Hợp nhất Caption)
 
 1. Người dùng tải ảnh lên `POST /api/v1/media/upload` (chỉ chấp nhận `IMAGE`: `image/jpeg`, `image/png`, `image/webp` ≤ `5MB`).
 2. Spring Boot kiểm tra magic bytes MIME thực tế, dung lượng, tính `sha256_checksum`, lưu cục bộ theo UUID và tạo bản ghi `post_media`.
-3. Khi tạo bài viết gắn `mediaIds`, Worker gọi `POST /api/v1/moderate/multimodal` (connect timeout `3s`, read timeout `15s–60s`):
+3. Khi tạo bài viết gắn `mediaIds`, Worker gọi `POST /api/v1/moderate/multimodal` (connect timeout `3s`, read timeout `15s–60s`) chạy song song 3 phân tích:
    - **Nhánh Caption (`caption_or_text`):** Phân tích văn bản caption bài viết bằng bộ nhận diện văn bản tiếng Việt.
    - **Nhánh Chữ trên Ảnh (`ocr`):** Chạy `PaddleOCR` / `VietOCR` trên ảnh/meme/ảnh chụp màn hình → thu `ocr_text` + `ocr_boxes_json` → đưa `ocr_text` qua cùng bộ nhận diện văn bản độc hại tiếng Việt.
-   - **Hợp nhất mức bài đăng:** Tổng hợp điểm và bằng chứng từ 2 nguồn (`caption_or_text`, `ocr`). Nếu 2 nhánh mâu thuẫn (ví dụ caption sạch nhưng ảnh meme chứa chữ công kích, hoặc ngược lại) hoặc độ tin cậy OCR thấp → đặt `suggested_action = NEEDS_REVIEW` cho kiểm duyệt viên người Việt thẩm định.
+   - **Nhánh An toàn Thị giác (`visual_nsfw`, `visual_violence`):** Chạy mô hình pretrained (`CLIP`/`SigLIP` zero-shot hoặc kết hợp `Falconsai/nsfw_image_detection`/`NudeNet`) chấm điểm khả năng chứa nội dung **khiêu dâm (NSFW)** hoặc **bạo lực/máu me/vũ khí (Violence/Gore)**, lưu metadata vào `post_media.visual_safety_json`.
+   - **Hợp nhất mức bài đăng:** Tổng hợp điểm và bằng chứng từ 4 nguồn (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`). Nếu `visual_nsfw >= 0.35` hoặc `visual_violence >= 0.35` → gắn tín hiệu cảnh báo để Policy Engine **luôn tạm giữ `HELD_FOR_REVIEW`** (không lộ lên Feed công khai) và làm mờ mặc định trên UI Moderator. Nếu caption và OCR mâu thuẫn hoặc độ tin cậy OCR thấp → đặt `suggested_action = NEEDS_REVIEW` cho kiểm duyệt viên người Việt thẩm định.
 
 ---
 
@@ -109,9 +110,9 @@ stateDiagram-v2
 
 | Mức rủi ro (`risk_tier`) | Điều kiện kích hoạt cụ thể (từ Advisory AI Output) | `visibility_status` | `review_status` | Ghi chú vận hành |
 | :--- | :--- | :--- | :--- | :--- |
-| **`LOW`** | `toxicity_score < 0.35` **và** `ai_label = CLEAN` **và** không có `lexicon_hit` mức nặng **và** `suspected_repeated_harassment = false` | `PUBLISHED` | `NOT_REQUIRED` | Hiển thị ngay lên Feed / Thread |
-| **`REVIEW`** | `0.35 <= toxicity_score < 0.70` **hoặc** có tín hiệu mỉa mai/ngữ cảnh mâu thuẫn (`context_conflict`) **hoặc** có `lexicon_hit` nhưng `target = UNKNOWN` **hoặc** caption/OCR mâu thuẫn hay độ tin cậy OCR thấp | `PUBLISHED_FLAGGED` *(hoặc `HELD_FOR_REVIEW` nếu bật chế độ nghiêm ngặt)* | `QUEUED` | Đưa vào hàng chờ kiểm duyệt viên người Việt kiểm tra ngữ cảnh |
-| **`HIGH`** | `toxicity_score >= 0.70` **hoặc** `suspected_repeated_harassment = true` **hoặc** phát hiện chửi thề/xúc phạm hướng đối tượng rõ ràng (`target_confidence = high`) | `HELD_FOR_REVIEW` | `QUEUED` | Tạm giữ chờ Moderator xác nhận — **không tự động xóa vĩnh viễn** |
+| **`LOW`** | `toxicity_score < 0.35` **và** `visual_nsfw < 0.35` **và** `visual_violence < 0.35` **và** `ai_label = CLEAN` **và** không có `lexicon_hit` mức nặng **và** `suspected_repeated_harassment = false` | `PUBLISHED` | `NOT_REQUIRED` | Hiển thị ngay lên Feed / Thread |
+| **`REVIEW`** | `0.35 <= toxicity_score < 0.70` **hoặc** `0.35 <= visual_nsfw < 0.70` **hoặc** `0.35 <= visual_violence < 0.70` **hoặc** có tín hiệu mỉa mai/ngữ cảnh mâu thuẫn (`context_conflict`) **hoặc** có `lexicon_hit` nhưng `target = UNKNOWN` **hoặc** caption/OCR mâu thuẫn hay độ tin cậy OCR thấp | `PUBLISHED_FLAGGED` *(riêng ảnh nghi NSFW/bạo lực hoặc chế độ nghiêm ngặt luôn dùng `HELD_FOR_REVIEW`)* | `QUEUED` | Đưa vào hàng chờ kiểm duyệt viên người Việt kiểm tra ngữ cảnh / ảnh vùng xám |
+| **`HIGH`** | `toxicity_score >= 0.70` **hoặc** `visual_nsfw >= 0.70` **hoặc** `visual_violence >= 0.70` **hoặc** `suspected_repeated_harassment = true` **hoặc** phát hiện chửi thề/xúc phạm hướng đối tượng rõ ràng (`target_confidence = high`) | `HELD_FOR_REVIEW` | `QUEUED` | Tạm giữ chờ Moderator xác nhận (ảnh NSFW/bạo lực mặc định làm mờ trên UI Mod) — **không tự động xóa vĩnh viễn** |
 | **`UNKNOWN`** | AI lỗi / hết 3 lần retry (`FAILED_PERMANENTLY`) | `HELD_FOR_REVIEW` | `QUEUED` | Không bỏ lọt nội dung chưa quét |
 
 > **Chống lọt nội dung từ cộng đồng:** Khi một bài viết/bình luận `PUBLISHED` nhận từ **`>= 3` báo cáo hợp lệ khác người dùng** trên cùng `content_revision`, Policy tự động nâng lên `HELD_FOR_REVIEW` + `review_status = QUEUED` và ghi `audit_logs`.
@@ -124,12 +125,12 @@ stateDiagram-v2
 2. **Claim chống duyệt trùng (`POST /api/v1/moderation/{entityType}/{id}/claim`):** Tạo khóa mềm `review_claims` (`lease_until = now + 10 phút`), đổi `review_status = UNDER_REVIEW`. Nếu kiểm duyệt viên khác đang giữ lease còn hạn → trả `409 Conflict`.
 3. **Thẩm định ngữ cảnh chuyên sâu:** Kiểm duyệt viên xem trọn bộ:
    - Nội dung gốc + **toàn bộ chuỗi bình luận kéo dài / ngữ cảnh hội thoại**.
-   - Ảnh đính kèm với lớp phủ khung chữ OCR (`ocr_text`, `ocr_boxes_json`) và đoạn chữ OCR được tô sáng nếu có từ cấm/xúc phạm.
+   - Ảnh đính kèm với lớp phủ khung chữ OCR (`ocr_text`, `ocr_boxes_json`), điểm an toàn thị giác (`visual_safety_json`) và **chế độ làm mờ mặc định (blur + nút nhấn xem)** khi có cảnh báo khiêu dâm/bạo lực.
    - Bảng điểm AI (`ai_analyses`), danh sách sự kiện công kích lặp lại (`attack_events`), lịch sử báo cáo (`reports`) và nhật ký kiểm toán (`audit_logs`).
 4. **Ra quyết định chuẩn hóa (`POST /api/v1/moderation/{entityType}/{id}/decision`):**
    - Chọn hành động: `APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`.
-   - Chọn nhãn chuẩn của người duyệt (`human_label`: `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`), tách biệt hoàn toàn với `ai_label`.
-   - Gắn thẻ ca khó (`edge_case_tags`, tùy chọn nhiều thẻ trong đúng 7 thẻ chuẩn): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `false_positive_ai`.
+   - Chọn nhãn chuẩn của người duyệt (`human_label`: `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`), tách biệt hoàn toàn với `ai_label`.
+   - Gắn thẻ ca khó (`edge_case_tags`, tùy chọn nhiều thẻ trong đúng 8 thẻ chuẩn): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`.
    - **Bắt buộc nhập lý do (`reason`) không rỗng**. Backend ghi `moderation_decisions`, tăng `decision_version`, cập nhật trạng thái, xóa `review_claims`, ghi `audit_logs` và bắn SSE.
 
 ---
