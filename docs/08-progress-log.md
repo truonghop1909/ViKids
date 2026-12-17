@@ -26,6 +26,27 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-17 15:00] — `P1-05` — Bổ sung cơ chế Trạng thái Đang trực (`ON_DUTY` / `OFF_DUTY`) & Tự động Chia bài Kiểm duyệt (Auto-Dispatch) ở Chặng 5
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE`
+- **Đã hoàn thành:**
+  - Thiết kế gọn nhẹ không tạo thêm bảng lịch trực (giữ nguyên **18 bảng CSDL**, không sửa `V1`–`V4`): bổ sung Flyway **`V5__moderator_duty_status.sql`** thêm 2 cột `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE`, `duty_updated_at TIMESTAMPTZ` và partial index `(is_on_duty, duty_updated_at) WHERE role = 'MODERATOR' AND status = 'ACTIVE'` trên bảng `users`; lưu giới hạn `maxConcurrentClaims` (mặc định `3`) qua properties Backend.
+  - Đặc tả **cơ chế kiểm soát trạng thái Đang trực 3 lớp (chống treo bài)**: (1) Moderator chủ động bật/tắt `PATCH /api/v1/moderation/me/duty` (tắt nhả ngay toàn bộ `review_claims`, khôi phục `previous_review_status` và chia lại); (2) tự động đặt `is_on_duty = false` + nhả `review_claims` khi `POST /api/v1/auth/logout` hoặc mất kết nối SSE quá `2–3 phút`, kết hợp `lease_until = +10 phút`; (3) Admin giám sát danh sách đang trực qua `queue/stats` & `/admin/users`, tắt cưỡng bức qua `PATCH /api/v1/admin/users/{userId}/duty` (bắt buộc `reason`, ghi `audit_logs`) và tự tắt trực khi `SUSPENDED` hoặc thu hồi vai trò `MODERATOR`.
+  - Đặc tả thuật toán Auto-Dispatch (`ModerationAutoAssignService.java`): chạy `@Scheduled` mỗi `10–15 giây` + kích hoạt ngay khi có mục mới vào `QUEUED`/`APPEALED` hoặc Moderator bật `ON_DUTY`, chọn **Least-Loaded / Round-Robin**, khóa bằng `FOR UPDATE SKIP LOCKED`, tái sử dụng `review_claims` và phát sự kiện SSE **`queue.item_assigned`**; bổ sung `POST /api/v1/moderation/queue/next` kéo mục kế tiếp không bị `409 CLAIM_CONFLICT`.
+  - Cập nhật UI Moderator (`DutyToggle.tsx`, tab *"Được giao cho tôi"*, nút *"Nhận mục tiếp theo"*) và bổ sung tài khoản seed mẫu **`mod2`** (`mod2@vikids.local`) song song `mod1` trong `docs/api-contracts.md` và `DevDataSeeder` (`P2-05`).
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`
+  - `docs/01-srs-and-use-cases.md`
+  - `docs/02-business-flows.md`
+  - `docs/03-database-design.md`
+  - `docs/api-contracts.md`
+  - `docs/06-project-structure.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Đối chiếu chéo toàn bộ 8 tệp: khớp 100% tên cột (`is_on_duty`, `duty_updated_at`), 3 endpoint mới (`PATCH /api/v1/moderation/me/duty`, `POST /api/v1/moderation/queue/next`, `PATCH /api/v1/admin/users/{userId}/duty`), sự kiện SSE `queue.item_assigned`, `ModerationAutoAssignService.java`, `DutyToggle.tsx`, `mod2`, tổng số **18 bảng** và Flyway `V5__moderator_duty_status.sql`; giữ nguyên thương hiệu `ViKids` và `com.vikids.social`.
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2: `P2-01` (kiểm tra/cài skill `ui-ux-pro-max`, cài Tailwind CSS & `StatusBadge` theo định vị ViKids) và `P2-02` / `P2-03` (viết Flyway `V2__social_moderation_core.sql` & `V3__social_interactions_and_chat.sql`).
+
 ### [2026-12-17 11:42] — `P1-05` — Đổi tên thương hiệu sang **ViKids** (Mạng xã hội an toàn dành cho trẻ em Việt Nam) & Đồng bộ toàn bộ tài liệu, Base Project
 - **Phạm vi / Tầng:** `DOC` / `BE` / `AI` / `FE` / `OPS`
 - **Đã hoàn thành:**

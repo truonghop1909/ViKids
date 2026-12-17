@@ -45,6 +45,8 @@ erDiagram
         varchar password_hash
         varchar role
         varchar status
+        boolean is_on_duty
+        timestamptz duty_updated_at
         timestamptz created_at
     }
 
@@ -276,8 +278,9 @@ erDiagram
 ## 2. Đặc tả chi tiết các nhóm bảng
 
 ### 2.1. Nhóm Tài khoản, Nội dung & Hình ảnh (OCR + Visual Safety) (4 bảng)
-1. **`users`**: Tài khoản, hồ sơ (`display_name`, `bio`, `avatar_url`) và phân quyền.
-   - Ràng buộc: `username` (`UNIQUE`, 3–30 ký tự), `email` (`UNIQUE`), `role IN ('USER','MODERATOR','ADMIN')`, `status IN ('ACTIVE','SUSPENDED')`.
+1. **`users`**: Tài khoản, hồ sơ (`display_name`, `bio`, `avatar_url`), phân quyền và trạng thái trực kiểm duyệt (`is_on_duty`, `duty_updated_at`).
+   - Ràng buộc: `username` (`UNIQUE`, 3–30 ký tự), `email` (`UNIQUE`), `role IN ('USER','MODERATOR','ADMIN')`, `status IN ('ACTIVE','SUSPENDED')`, `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE`, `duty_updated_at TIMESTAMPTZ`.
+   - *(Ghi chú gọn nhẹ: không tạo thêm bảng lịch trực mới — giữ nguyên tổng số **18 bảng**; giới hạn số mục tối đa mỗi kiểm duyệt viên giữ cùng lúc `maxConcurrentClaims` mặc định `3` lưu ở cấu hình ứng dụng Backend properties.)*
 2. **`posts`**: Bài đăng chính và bài chia sẻ (`shared_post_id NULL REFERENCES posts(id)`, `CHECK (shared_post_id <> id)`).
    - Phiên bản hóa: `content_revision`, `decision_version`, `policy_version`.
    - Idempotency: `UNIQUE (author_id, create_key)` (khi `create_key IS NOT NULL`) + `request_hash`.
@@ -321,6 +324,7 @@ erDiagram
 
 | Bảng | Chỉ mục đề xuất | Mục đích truy vấn |
 | :--- | :--- | :--- |
+| `users` | Partial index `(is_on_duty, duty_updated_at) WHERE role = 'MODERATOR' AND status = 'ACTIVE'` | Lọc nhanh danh sách kiểm duyệt viên đang trực (`ON_DUTY`) cho Auto-Dispatch |
 | `posts` | `(visibility_status, created_at DESC, id DESC)` | Tải Social Feed chỉ lấy bài công khai, phân trang ổn định |
 | `comments` | `(post_id, created_at ASC, id ASC)` và `(parent_id)` | Tải luồng hội thoại kéo dài đúng thứ tự thời gian & dựng cây reply |
 | `direct_messages` | `(conversation_id, created_at DESC, id DESC)` | Tải lịch sử tin nhắn 1–1 & gom ngữ cảnh khi bị báo cáo |
@@ -342,3 +346,6 @@ erDiagram
   - Tạo mới 5 bảng: `post_media` (`media_type` chỉ nhận `'IMAGE'`, kèm `ocr_text`, `ocr_boxes_json`, `visual_safety_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
 - **`V3__social_interactions_and_chat.sql` (Chặng 2):** Tạo 6 bảng mạng xã hội: `post_likes`, `comment_likes`, `friendships`, `conversations`, `conversation_participants`, `direct_messages`.
 - **`V4__harassment_events.sql` (Chặng 4):** Tạo bảng `attack_events` và các chỉ mục cho phân tích lặp lại & chuỗi hội thoại dài.
+- **`V5__moderator_duty_status.sql` (Chặng 5 — KHÔNG sửa `V1`–`V4`, KHÔNG tạo bảng mới, giữ nguyên 18 bảng):**
+  - `ALTER TABLE users` bổ sung 2 cột: `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE` và `duty_updated_at TIMESTAMPTZ`.
+  - Tạo partial index trên `users (is_on_duty, duty_updated_at) WHERE role = 'MODERATOR' AND status = 'ACTIVE'` để Backend lọc nhanh danh sách kiểm duyệt viên đang trực cho Auto-Dispatch.

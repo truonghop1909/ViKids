@@ -14,6 +14,7 @@ Tài liệu này mô tả chi tiết các luồng xử lý cốt lõi, State Mac
 | **Lưu trữ Ảnh cục bộ** | Lưu ảnh tại `${VIKIDS_STORAGE_DIR:../storage/uploads}` với tên file `<uuid>.<ext>`, phục vụ qua `GET /api/v1/media/{mediaId}` (kiểm tra RBAC của bài viết cha). Chỉ hỗ trợ `IMAGE` (`image/jpeg`, `image/png`, `image/webp` ≤ `5MB`). | Không lộ đường dẫn vật lý, không dùng tên file gốc từ client, dễ thay bằng S3/MinIO sau này. |
 | **Quyền riêng tư Tin nhắn (DM)** | Tin nhắn 1–1 được gửi và hiển thị ngay cho 2 bên (không treo `PENDING`). **Chỉ khi 1 bên gửi `Report` tin nhắn**, Backend mới tạo `ModerationJob` (kèm cửa sổ 10 tin nhắn gần nhất làm ngữ cảnh) đưa qua AI và hàng chờ Moderator. | Vừa tôn trọng quyền riêng tư tin nhắn cá nhân, vừa cho phép xử lý dứt điểm hành vi quấy rối/chửi bới kéo dài qua DM. |
 | **Chế độ chạy AI ở môi trường dev** | Cấu hình qua `AI_ENGINE_MODE` (`rule_baseline` / `tfidf_svm` / `visobert`). Mặc định khi dev/CI trên máy CPU chưa tải weights nặng có thể dùng `rule_baseline` hoặc `tfidf_svm`; khi chạy thực nghiệm/demo đầy đủ bật `visobert`. | Tránh làm treo máy khi chạy test tự động Chặng 2–3, vẫn giữ nguyên 100% schema JSON đầu ra. |
+| **Giới hạn nhận bài tự động (`Auto-Dispatch`)** | Cấu hình `maxConcurrentClaims` (mặc định `3`) qua Backend application properties; lưu trạng thái trực trên 2 cột `users.is_on_duty` & `users.duty_updated_at` (Flyway `V5`, **không tạo bảng lịch trực mới**). | Gọn nhẹ, tái sử dụng trọn vẹn `review_claims` (`lease_until = +10 phút`) và kênh SSE sẵn có, giữ nguyên 18 bảng CSDL. |
 
 ---
 
@@ -120,15 +121,39 @@ stateDiagram-v2
 
 ---
 
-## 6. Luồng 4 — Vận hành Kiểm duyệt viên người Việt 24/7 (Human-in-the-Loop)
+## 6. Luồng 4 — Vận hành Kiểm duyệt viên người Việt 24/7 (Trạng thái Trực, Auto-Dispatch & Human-in-the-Loop)
 
-1. **Hàng chờ Ưu tiên (`GET /api/v1/moderation/queue`):** Sắp xếp ưu tiên mặc định: `APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, trong cùng mức sắp theo thời gian chờ lâu nhất (`created_at ASC`) để đảm bảo SLA trực ca 24/7.
-2. **Claim chống duyệt trùng (`POST /api/v1/moderation/{entityType}/{id}/claim`):** Tạo khóa mềm `review_claims` (`lease_until = now + 10 phút`), đổi `review_status = UNDER_REVIEW`. Nếu kiểm duyệt viên khác đang giữ lease còn hạn → trả `409 Conflict`.
-3. **Thẩm định ngữ cảnh chuyên sâu:** Kiểm duyệt viên xem trọn bộ:
+### 6.1. Cơ chế kiểm soát trạng thái Đang trực (`ON_DUTY` / `OFF_DUTY`) 3 lớp (Chống treo bài)
+1. **Lớp 1 — Kiểm duyệt viên (`MODERATOR`) chủ động bật/tắt:**
+   - Gọi `PATCH /api/v1/moderation/me/duty` với `{ "onDuty": true | false }` (qua nút gạt `DutyToggle.tsx` trên thanh điều hướng Moderator).
+   - Khi bật `true`: cập nhật `users.is_on_duty = true`, `duty_updated_at = NOW()` và kích hoạt ngay bộ chia bài tự động.
+   - Khi tắt `false`: cập nhật `is_on_duty = false`, **lập tức xóa toàn bộ `review_claims` chưa hoàn thành** của người đó, khôi phục `review_status` của từng mục về `previous_review_status` và chạy chia lại cho các Moderator khác đang `ON_DUTY`.
+2. **Lớp 2 — Backend tự động bảo vệ khi mất kết nối / bỏ máy:**
+   - Khi gọi `POST /api/v1/auth/logout` → tự động đặt `is_on_duty = false` và giải phóng toàn bộ `review_claims`.
+   - Tận dụng kết nối SSE đang mở: nếu kết nối SSE của Moderator bị ngắt quá **`2–3 phút`** không nối lại → tác vụ nền tự chuyển `is_on_duty = false` và nhả toàn bộ `review_claims` (khôi phục `previous_review_status`).
+   - Giữ nguyên cơ chế khóa mềm `lease_until = +10 phút` trên `review_claims` để thu hồi các mục mở máy nhưng không thao tác.
+3. **Lớp 3 — Quản trị viên (`ADMIN`) giám sát & can thiệp:**
+   - Theo dõi danh sách Moderator đang `ON_DUTY` kèm số `review_claims` đang giữ trong `GET /api/v1/moderation/queue/stats` và màn hình quản trị người dùng (`/admin/users`).
+   - Cho phép Admin **tắt cưỡng bức trạng thái trực** qua `PATCH /api/v1/admin/users/{userId}/duty` (`{ "onDuty": false, "reason": "..." }`) — **bắt buộc có `reason`**, ghi `audit_logs` và giải phóng ngay toàn bộ `review_claims`.
+   - Khi Admin khóa tài khoản (`SUSPENDED`) hoặc thu hồi vai trò `MODERATOR` → tự động đặt `is_on_duty = false` và nhả toàn bộ `review_claims`.
+
+### 6.2. Thuật toán Tự động Chia bài (`ModerationAutoAssignService`) & Kéo nhanh (`queue/next`)
+1. **Hàng chờ Ưu tiên (`GET /api/v1/moderation/queue`):** Sắp xếp ưu tiên mặc định: `APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, trong cùng mức sắp theo thời gian chờ lâu nhất (`created_at ASC`) để đảm bảo SLA trực ca 24/7; hỗ trợ lọc *"Được giao cho tôi"* (`assignedToMe=true`).
+2. **Auto-Dispatch (`ModerationAutoAssignService`):** Tái sử dụng hoàn toàn bảng `review_claims` (`lease_until = +10 phút`), chạy định kỳ (`@Scheduled` mỗi **`10–15 giây`**) và kích hoạt ngay khi có mục mới vào `QUEUED` / `APPEALED` hoặc khi có Moderator mới bật `ON_DUTY`:
+   - Lọc danh sách `MODERATOR` đang `ACTIVE`, `is_on_duty = true`, có số `review_claims` còn hạn **`< maxConcurrentClaims`** (mặc định `3`).
+   - Chọn kiểm duyệt viên có số `review_claims` đang giữ ít nhất (**Least-Loaded**; nếu bằng nhau chọn người có mốc hoàn thành quyết định gần nhất lâu hơn — **Round-Robin**).
+   - Khóa mục ưu tiên cao nhất trong hàng chờ bằng **`FOR UPDATE SKIP LOCKED`** (tránh 2 luồng chia trùng cùng 1 bài), ghi bản ghi vào `review_claims`, chuyển `review_status = UNDER_REVIEW` và phát sự kiện SSE **`queue.item_assigned`** tới đích danh Moderator vừa được giao.
+   - Nếu hệ thống tạm không có Moderator nào đang `ON_DUTY`, các mục vẫn nằm an toàn ở trạng thái `QUEUED` / `APPEALED` và tự được chia ngay khi có người bật trực.
+3. **Kéo nhanh mục kế tiếp & Claim thủ công:**
+   - **`POST /api/v1/moderation/queue/next`:** Cho phép Moderator kéo ngay 1 mục ưu tiên cao nhất kế tiếp vào hàng chờ cá nhân (dùng `FOR UPDATE SKIP LOCKED`, không gặp lỗi `409 CLAIM_CONFLICT`).
+   - **`POST /api/v1/moderation/{entityType}/{id}/claim`:** Vẫn giữ nguyên cơ chế claim thủ công (`lease_until = now + 10 phút`, trả `409 CLAIM_CONFLICT` nếu người khác đang giữ lease còn hạn) cho Admin/Moderator xử lý ca đặc biệt.
+
+### 6.3. Thẩm định ngữ cảnh & Ra quyết định chuẩn hóa
+1. **Thẩm định ngữ cảnh chuyên sâu:** Kiểm duyệt viên xem trọn bộ:
    - Nội dung gốc + **toàn bộ chuỗi bình luận kéo dài / ngữ cảnh hội thoại**.
    - Ảnh đính kèm với lớp phủ khung chữ OCR (`ocr_text`, `ocr_boxes_json`), điểm an toàn thị giác (`visual_safety_json`) và **chế độ làm mờ mặc định (blur + nút nhấn xem)** khi có cảnh báo khiêu dâm/bạo lực.
    - Bảng điểm AI (`ai_analyses`), danh sách sự kiện công kích lặp lại (`attack_events`), lịch sử báo cáo (`reports`) và nhật ký kiểm toán (`audit_logs`).
-4. **Ra quyết định chuẩn hóa (`POST /api/v1/moderation/{entityType}/{id}/decision`):**
+2. **Ra quyết định chuẩn hóa (`POST /api/v1/moderation/{entityType}/{id}/decision`):**
    - Chọn hành động: `APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`.
    - Chọn nhãn chuẩn của người duyệt (`human_label`: `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`), tách biệt hoàn toàn với `ai_label`.
    - Gắn thẻ ca khó (`edge_case_tags`, tùy chọn nhiều thẻ trong đúng 8 thẻ chuẩn): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`.
