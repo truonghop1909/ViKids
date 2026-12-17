@@ -1,8 +1,8 @@
-package com.shieldvi.social.moderation;
+package com.vikids.social.moderation;
 
-import com.shieldvi.social.moderation.ModerationDtos.AiModerationRequest;
-import com.shieldvi.social.moderation.ModerationDtos.AiModerationResponse;
-import com.shieldvi.social.moderation.ModerationDtos.PreviewRequest;
+import com.vikids.social.moderation.ModerationDtos.AiModerationRequest;
+import com.vikids.social.moderation.ModerationDtos.AiModerationResponse;
+import com.vikids.social.moderation.ModerationDtos.PreviewRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;

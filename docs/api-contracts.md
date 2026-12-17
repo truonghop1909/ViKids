@@ -1,6 +1,6 @@
 # 04. Đặc tả Giao kèo API (API Contracts)
 
-Tài liệu đặc tả **đầy đủ, thống nhất** các nhóm API của **Social API (Spring Boot `:8080`)**, kênh **Realtime SSE**, và giao kèo nội bộ tới **AI Service (Python FastAPI `:8000`)**. Mọi DTO ở Backend và TypeScript interface ở cả **Web Frontend (`frontend/`)** lẫn **Android Mobile App (`mobile/`)** **bắt buộc khớp chính xác tên trường (field names)** và dùng chung **100% bộ REST API này** (không tạo bộ API riêng cho Mobile).
+Tài liệu đặc tả **đầy đủ, thống nhất** các nhóm API cho mạng xã hội an toàn dành cho trẻ em Việt Nam **ViKids**, bao gồm **Social API (Spring Boot `:8080`)**, kênh **Realtime SSE**, và giao kèo nội bộ tới **AI Service (Python FastAPI `:8000`)**. Mọi DTO ở Backend và TypeScript interface ở cả **Web Frontend (`frontend/`)** lẫn **Android Mobile App (`mobile/`)** **bắt buộc khớp chính xác tên trường (field names)** và dùng chung **100% bộ REST API này** (không tạo bộ API riêng cho Mobile).
 
 ---
 
@@ -80,7 +80,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
   "user": {
     "id": "550e8400-e29b-41d4-a716-446655440001",
     "username": "user1",
-    "email": "user1@shieldvi.local",
+    "email": "user1@vikids.local",
     "displayName": "Nguyễn Minh An",
     "avatarUrl": null,
     "role": "USER",
@@ -242,7 +242,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 - **Timeout khuyến nghị:** Connect `3s`, Read `15s–60s`.
 
 ### 9.1. `GET /health`
-Trả `{ "status": "ready", "service": "shieldvi-ai-service", "engine_mode": "visobert", "model_version": "visobert-v1.1", "lexicon_version": "vi-lexicon-v1", "threshold": 0.41 }`.
+Trả `{ "status": "ready", "service": "vikids-ai-service", "engine_mode": "visobert", "model_version": "visobert-v1.1", "lexicon_version": "vi-lexicon-v1", "threshold": 0.41 }`.
 
 ### 9.2. `POST /api/v1/moderate/text` *(và alias tương thích ngược `/api/v1/moderate`)*
 **Request:**
@@ -356,6 +356,6 @@ Trả `{ "status": "ready", "service": "shieldvi-ai-service", "engine_mode": "vi
 | `DELETED_BY_AUTHOR` | Đã xóa | Xám mờ (`bg-zinc-100 text-zinc-500`) |
 
 **Tài khoản Seed mẫu (chỉ tạo ở profile `local` / `dev`):**
-- Admin: `admin` / `admin@shieldvi.local` / `Admin123!` (`role = ADMIN`)
-- Moderator: `mod1` / `mod1@shieldvi.local` / `Mod12345!` (`role = MODERATOR`)
-- Users: `user1` (`user1@shieldvi.local` / `User1234!`) và `user2` (`user2@shieldvi.local` / `User1234!`)
+- Admin: `admin` / `admin@vikids.local` / `Admin123!` (`role = ADMIN`)
+- Moderator: `mod1` / `mod1@vikids.local` / `Mod12345!` (`role = MODERATOR`)
+- Users: `user1` (`user1@vikids.local` / `User1234!`) và `user2` (`user2@vikids.local` / `User1234!`)

@@ -1,10 +1,10 @@
 ---
-description: Quy tắc phát triển, kiến trúc và tiêu chuẩn mã nguồn cho dự án ShieldVI Platform.
+description: Quy tắc phát triển, kiến trúc và tiêu chuẩn mã nguồn cho dự án ViKids Platform — Mạng xã hội an toàn dành cho trẻ em Việt Nam.
 ---
 
-# AGENTS.md — ShieldVI Platform Rules
+# AGENTS.md — ViKids Platform Rules
 
-Tài liệu này quy định các nguyên tắc bắt buộc khi phát triển, chỉnh sửa mã nguồn hoặc đề xuất kiến trúc trong workspace **ShieldVI Platform** — nền tảng mạng xã hội tiếng Việt (đăng bài, đăng ảnh, thả tim, bình luận đa cấp, chia sẻ, kết bạn/chặn, nhắn tin 1–1) với trọng tâm cốt lõi gồm **3 nhánh AI + Đội ngũ Kiểm duyệt viên con người người Việt 24/7**:
+Tài liệu này quy định các nguyên tắc bắt buộc khi phát triển, chỉnh sửa mã nguồn hoặc đề xuất kiến trúc trong workspace **ViKids Platform** — **mạng xã hội an toàn dành cho trẻ em Việt Nam** (đăng bài, đăng ảnh, thả tim, bình luận đa cấp, chia sẻ, kết bạn/chặn, nhắn tin 1–1), bảo vệ trẻ em khỏi ngôn từ độc hại, bắt nạt mạng lặp lại, hình ảnh/meme chứa chữ phản cảm, nội dung NSFW & bạo lực nhờ trọng tâm cốt lõi gồm **3 nhánh AI + Đội ngũ Kiểm duyệt viên con người người Việt 24/7**:
 1. **AI nhận diện 3 trọng tâm:** **Văn bản (Text)** (caption bài viết, caption bài chia sẻ, bình luận, tin nhắn bị báo cáo), **Hình ảnh (OCR & Visual Safety)** (chữ tiếng Việt trên ảnh, meme, ảnh chụp màn hình **kèm phát hiện ảnh khiêu dâm/NSFW và ảnh bạo lực/máu me** bằng model pretrained) và **Ngữ cảnh hội thoại (Context & Repeated Harassment)** để dò từ cấm, chửi thề, xúc phạm, hình ảnh vi phạm tiêu chuẩn cộng đồng và hành vi bắt nạt lặp lại.
 2. **Đội ngũ Kiểm duyệt viên con người người Việt 24/7:** xử lý các trường hợp AI dễ nhầm hoặc khó đoán ngữ cảnh (mỉa mai, tiếng lóng/teencode, trích dẫn, ảnh vùng xám nghệ thuật/phim/game, cuộc hội thoại kéo dài hoặc cả chuỗi bình luận).
 
@@ -77,7 +77,7 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 ## 4. Quy ước mã nguồn theo từng tầng
 
 ### 4.1. Backend (`backend/` — Java 21 / Spring Boot 3.4.5)
-- **Package-by-feature** dưới `com.shieldvi.social.<feature>`: `auth`, `user`, `post`, `comment`, `media`, `friendship`, `chat`, `moderation` (`entity`, `repository`, `worker`, `policy`), `report`, `appeal`, `audit`, `admin`, `realtime`, `health`, `common`, `config`.
+- **Package-by-feature** dưới `com.vikids.social.<feature>`: `auth`, `user`, `post`, `comment`, `media`, `friendship`, `chat`, `moderation` (`entity`, `repository`, `worker`, `policy`), `report`, `appeal`, `audit`, `admin`, `realtime`, `health`, `common`, `config`.
 - Giữ `spring.jpa.hibernate.ddl-auto=validate` và `spring.jpa.open-in-view=false`. Không sửa `V1__init_schema.sql`; tạo mới `V2__...`, `V3__...`, `V4__...` (nhớ drop & tạo lại `ck_jobs_status` hỗ trợ `FAILED_PERMANENTLY` ở `V2`).
 - Dùng Java `record` + Jakarta Validation cho DTO, Constructor Injection, `GlobalExceptionHandler` chuẩn `{ "error", "message", "timestamp" }` và phân trang chuẩn `PageResponse` (`items`, `page` bắt đầu từ `1`, `size`, `totalItems`, `totalPages`, `hasNext`).
 - Cây bình luận luôn kiểm tra `parent_id != id`, cùng `post_id`, `depth <= 32`. `friendships` luôn chuẩn hóa `user_low_id < user_high_id`.

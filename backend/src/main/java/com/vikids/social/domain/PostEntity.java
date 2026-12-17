@@ -1,4 +1,4 @@
-package com.shieldvi.social.domain;
+package com.vikids.social.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

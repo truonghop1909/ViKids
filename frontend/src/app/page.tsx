@@ -89,9 +89,9 @@ export default function HomePage() {
     <main className="container">
       <div className="header">
         <div>
-          <h1>ShieldVI Platform</h1>
+          <h1>ViKids Platform</h1>
           <p className="subtitle">
-            Base Project — Next.js + Java Spring Boot + Python FastAPI AI + PostgreSQL
+            Mạng xã hội an toàn dành cho trẻ em Việt Nam — Next.js + Java Spring Boot + Python FastAPI AI + PostgreSQL
           </p>
         </div>
         <button type="button" className="btn btn-secondary" onClick={loadHealth}>
