@@ -23,15 +23,15 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 
 ## Bảng ánh xạ Mốc Task → Agent Skill bắt buộc (`RULE-W02` — Just-in-Time Skill Installation)
 
-> Trước khi code các task kích hoạt bên dưới, AI Agent kiểm tra `.agent/skills/<tên-skill>/SKILL.md`: nếu chưa có thì tự động cài đúng thư mục skill (không tải thừa cả kho chứa), nếu đã có thì nạp và áp dụng ngay. Mọi quy chuẩn trong `AGENTS.md` và `docs/*` luôn ưu tiên cao hơn skill bên ngoài.
+> Trước khi code các task kích hoạt bên dưới, AI Agent kiểm tra `.agents/skills/<tên-skill>/SKILL.md`: nếu chưa có thì tự động cài đúng thư mục skill (không tải thừa cả kho chứa), nếu đã có thì nạp và áp dụng ngay. Mọi quy chuẩn trong `AGENTS.md` và `docs/*` luôn ưu tiên cao hơn skill bên ngoài.
 
-| Mốc Task kích hoạt | Tầng áp dụng | Tên thư mục đích (`.agent/skills/...`) | Nguồn GitHub & Phạm vi cài đặt |
+| Mốc Task kích hoạt | Tầng áp dụng | Tên thư mục đích (`.agents/skills/...`) | Nguồn GitHub & Phạm vi cài đặt |
 | :--- | :--- | :--- | :--- |
-| **`P2-01`** (Tailwind CSS & UI nền) | Frontend (`frontend/`) | `.agent/skills/ui-ux-pro-max/` | `nextlevelbuilder/ui-ux-pro-max-skill` (cài theo hướng dẫn Antigravity trong README) |
-| **`P2-02`** (Flyway `V2` & `V3`) | Database (`db/`) | `.agent/skills/postgres-best-practices/` | `neondatabase/postgres-skills` — chỉ lấy đúng thư mục `skills/postgres-best-practices` |
-| **`P2-04`** (Spring Security, JWT & API lõi) | Backend (`backend/`) | `.agent/skills/java-springboot/` | `github/awesome-copilot` — chỉ lấy đúng thư mục `skills/java-springboot` |
-| **`P4-06`** (FastAPI AI Runtime) | AI Service (`ai-service/`) | `.agent/skills/fastapi/` | `fastapi/fastapi` — chỉ lấy đúng thư mục `fastapi/.agents/skills/fastapi` |
-| **`P7-01`** (Khởi tạo Android `mobile/`) | Mobile (`mobile/`) | `.agent/skills/expo/` & `.agent/skills/react-native-skills/` | `expo/skills` (`plugins/expo` theo hướng dẫn Antigravity) và `vercel-labs/agent-skills` (chỉ lấy `skills/react-native-skills`) |
+| **`P2-01`** (Tailwind CSS & UI nền) | Frontend (`frontend/`) | `.agents/skills/ui-ux-pro-max/` | `nextlevelbuilder/ui-ux-pro-max-skill` (cài theo hướng dẫn Antigravity trong README) |
+| **`P2-02`** (Flyway `V2` & `V3`) | Database (`db/`) | `.agents/skills/postgres-best-practices/` | `neondatabase/postgres-skills` — chỉ lấy đúng thư mục `skills/postgres-best-practices` |
+| **`P2-04`** (Spring Security, JWT & API lõi) | Backend (`backend/`) | `.agents/skills/java-springboot/` | `github/awesome-copilot` — chỉ lấy đúng thư mục `skills/java-springboot` |
+| **`P4-06`** (FastAPI AI Runtime) | AI Service (`ai-service/`) | `.agents/skills/fastapi/` | `fastapi/fastapi` — chỉ lấy đúng thư mục `fastapi/.agents/skills/fastapi` |
+| **`P7-01`** (Khởi tạo Android `mobile/`) | Mobile (`mobile/`) | `.agents/skills/expo/` & `.agents/skills/react-native-skills/` | `expo/skills` (`plugins/expo` theo hướng dẫn Antigravity) và `vercel-labs/agent-skills` (chỉ lấy `skills/react-native-skills`) |
 
 ---
 
@@ -50,8 +50,8 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 > **Mục tiêu:** Xây dựng nền tảng mạng xã hội hoàn chỉnh (đăng nhập, đăng bài/ảnh, thả tim, bình luận đa cấp, chia sẻ, kết bạn/chặn, nhắn tin 1–1) tuân thủ tuyệt đối RBAC và chuẩn hóa Tailwind CSS ở Frontend.
 
 ### 2.1. Hạ tầng Frontend & Cơ sở dữ liệu
-- [ ] `P2-01` `[FE]` **(P0)** Cài đặt và cấu hình **Tailwind CSS** vào `frontend/` (`package.json`, `globals.css`) cùng bộ `StatusBadge` màu chuẩn theo [docs/api-contracts.md](api-contracts.md). *(Auto-install skill nếu chưa có: `ui-ux-pro-max` tại `.agent/skills/ui-ux-pro-max/`)*
-- [ ] `P2-02` `[DB]` **(P0)** Viết Flyway `V2__social_moderation_core.sql` *(Auto-install skill nếu chưa có: `postgres-best-practices` tại `.agent/skills/postgres-best-practices/`)*:
+- [ ] `P2-01` `[FE]` **(P0)** Cài đặt và cấu hình **Tailwind CSS** vào `frontend/` (`package.json`, `globals.css`) cùng bộ `StatusBadge` màu chuẩn theo [docs/api-contracts.md](api-contracts.md). *(Auto-install skill nếu chưa có: `ui-ux-pro-max` tại `.agents/skills/ui-ux-pro-max/`)*
+- [ ] `P2-02` `[DB]` **(P0)** Viết Flyway `V2__social_moderation_core.sql` *(Auto-install skill nếu chưa có: `postgres-best-practices` tại `.agents/skills/postgres-best-practices/`)*:
   - Mở rộng `users` (`display_name`, `bio`, `avatar_url`), `posts` (`shared_post_id`, versioning, idempotency, `view_count BIGINT NOT NULL DEFAULT 0`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`), `comments` (`depth`, versioning, idempotency, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`), `moderation_jobs` (`request_id`, `expected_decision_version`, `policy_version`, `outcome`, `claim_token`, `lease_until`, `next_retry_at`).
   - **Sửa constraints từ V1 (không sửa `V1__init_schema.sql`):** `DROP CONSTRAINT ck_jobs_status` và tạo lại hỗ trợ `'FAILED_PERMANENTLY'`; mở rộng `ck_jobs_entity` hỗ trợ `'DIRECT_MESSAGE'`; **DROP (nếu có) và tạo lại CHECK constraint `risk_tier` trên `posts` và `comments` chấp nhận 5 mức `('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')`**.
   - Tạo index hàng chờ ưu tiên `(review_status, priority_score DESC, created_at ASC)` trên `posts` và `comments`.
@@ -59,11 +59,11 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 - [ ] `P2-03` `[DB]` **(P0)** Viết Flyway `V3__social_interactions_and_chat.sql`: tạo 6 bảng `post_likes`, `comment_likes`, `friendships` (`user_low_id < user_high_id`), `conversations`, `conversation_participants`, `direct_messages` (bổ sung `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` và index `(review_status, priority_score DESC, created_at ASC)`).
 
 ### 2.2. Backend — Auth, RBAC & Profile
-- [ ] `P2-04` `[BE]` **(P0)** Tích hợp Spring Security + JWT (HS256, `BCryptPasswordEncoder`, `JwtAuthenticationFilter`), triển khai `register`, `login`, `logout`, `me`, cập nhật hồ sơ (`PATCH /users/me`) và xem hồ sơ (`GET /users/{username}`). *(Auto-install skill nếu chưa có: `java-springboot` tại `.agent/skills/java-springboot/`)*
+- [ ] `P2-04` `[BE]` **(P0)** Tích hợp Spring Security + JWT (HS256, `BCryptPasswordEncoder`, `JwtAuthenticationFilter`), triển khai `register`, `login`, `logout`, `me`, cập nhật hồ sơ (`PATCH /users/me`) và xem hồ sơ (`GET /users/{username}`). *(Auto-install skill nếu chưa có: `java-springboot` tại `.agents/skills/java-springboot/`)*
 - [ ] `P2-05` `[BE]` **(P0)** Cấu hình RBAC (`Guest`, `USER`, `MODERATOR`, `ADMIN`), chặn tài khoản `SUSPENDED`, và viết `DevDataSeeder` tạo sẵn 5 tài khoản mẫu (`admin`, `mod1`, `mod2`, `user1`, `user2`) ở profile `local/dev` (có 2 Moderator để kiểm thử & demo trực đồng thời ở Chặng 5).
 
 ### 2.3. Backend — Bài viết, Ảnh, Bình luận, Like, Share
-- [ ] `P2-06` `[BE]` **(P0)** Triển khai CRUD Bài viết (**100% Publish-First**: tạo/sửa lưu ngay `visibility_status = 'PUBLISHED'`), Feed (`tab=all|friends`), ghi nhận lượt xem (`POST /api/v1/posts/{postId}/view` khử trùng theo `userId`/IP trong `10–15 phút` chống spam F5, cập nhật `viewCount` & tính lại `priorityScore`, trả `viewCount` trong `PostResponse`), Chia sẻ bài viết (`sharedPostId`) và Thả tim (`POST`/`DELETE /posts/{id}/like`):
+- [ ] `P2-06` `[BE]` **(P0)** Triển khai CRUD Bài viết (**100% Publish-First**: tạo/sửa lưu ngay `visibility_status = 'PUBLISHED'`), Feed (`tab=all|friends`), ghi nhận lượt xem (`POST /api/v1/posts/{postId}/view` ở Chặng 2 chịu trách nhiệm khử trùng theo `userId`/IP trong `10–15 phút` chống spam F5, tăng nguyên tử `view_count` và trả `viewCount` trong `PostResponse`; việc nối `PriorityScoreService` để tự động tính lại `priority_score` khi tăng lượt xem sẽ hoàn thiện tại `P3-05`), Chia sẻ bài viết (`sharedPostId`) và Thả tim (`POST`/`DELETE /posts/{id}/like`):
   - Hỗ trợ `Idempotency-Key` + `request_hash` (`200 OK` + `Idempotency-Replayed: true` hoặc `409 IDEMPOTENCY_CONFLICT`).
   - Lọc hiển thị chặt theo RBAC (kể cả ẩn nội dung bài gốc trên bài share nếu bài gốc đã bị `HELD_FOR_REVIEW`/`HIDDEN`).
 - [ ] `P2-07` `[BE]` **(P1)** Triển khai Upload & phục vụ Ảnh (`POST /api/v1/media/upload`, `GET /api/v1/media/{mediaId}`): chỉ chấp nhận `IMAGE` (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB), kiểm tra magic bytes MIME thực tế, tính `sha256_checksum`, lưu UUID cục bộ và kiểm tra quyền xem theo bài viết cha.
@@ -98,7 +98,7 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 - [ ] `P3-04` `[BE]` **(P0)** Triển khai **Stale Revision & Human Decision Guard**: lệch `content_revision` hoặc `expected_decision_version` → đánh dấu `outcome = STALE_IGNORED`, tuyệt đối không ghi đè.
 - [ ] `P3-05` `[BE]` **(P0)** Xây dựng `PolicyEngine` (`policy_version = "v1.0"`, 5 mức `risk_tier`) và **`PriorityScoreService`** tại `moderation/policy/`:
   - `LOW` (`< 0.35`) → giữ `PUBLISHED`, `NOT_REQUIRED`; `REVIEW` (`0.35–0.70` / mâu thuẫn ngữ cảnh / OCR) → giữ `PUBLISHED`, `QUEUED`; `HIGH` (`0.70–0.90` text / `0.70–0.85` ảnh / repeated harassment) → chuyển `PUBLISHED_FLAGGED` (AI không tự rút), `QUEUED`; **`CRITICAL`** (`toxicity_score >= 0.90` hoặc `visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`) → **tự động rút ngay sang `HELD_FOR_REVIEW`** + `QUEUED` + SSE gỡ khỏi UI; `UNKNOWN` → giữ `PUBLISHED`, `QUEUED`.
-  - Tính `priority_score = W_tier + (25 * report_count) + (10 * log2(view_count + 1)) + min(age_minutes * 0.2, 20)` (`W_tier`: `CRITICAL=75`, `APPEALED=70`, `HIGH=60`, `REVIEW=25`, `UNKNOWN=15`; `comments` kế thừa `posts.view_count`; `direct_messages` dùng `view_count = 0`); lưu `ai_analyses` & `audit_logs`.
+  - Tính `priority_score = W_tier + (25 * report_count) + (10 * log2(view_count + 1)) + min(age_minutes * 0.2, 20)` (`W_tier`: `CRITICAL=75`, `APPEALED=70`, `HIGH=60`, `REVIEW=25`, `UNKNOWN=15`; `comments` kế thừa `posts.view_count`; `direct_messages` dùng `view_count = 0`), nối `PriorityScoreService` vào `POST /api/v1/posts/{postId}/view` (từ `P2-06`) để tự động tính lại `priority_score` khi `view_count` tăng, và chống "đóng băng" `age_minutes` bằng 1 job `@Scheduled` nhẹ mỗi `5 phút` cập nhật lại các mục `QUEUED`/`APPEALED` *(hoặc cộng trực tiếp `LEAST(EXTRACT(EPOCH FROM (NOW() - created_at)) / 60 * 0.2, 20)` trong truy vấn sắp xếp hàng chờ)*; lưu `ai_analyses` & `audit_logs`.
 - [ ] `P3-06` `[BE]` **(P0)** Triển khai kênh Realtime SSE với **One-time SSE Ticket** (`POST /api/v1/events/ticket`, `GET /api/v1/events/stream?ticket=...`) phát các sự kiện `moderation.updated`, `queue.item_updated`, `dm.message_received`.
 - [ ] `P3-07` `[FE]` **(P1)** Tích hợp `useSseEvents` cập nhật realtime badge trạng thái trên Feed / `/me/moderation` (gỡ bài ngay khỏi Feed công khai nếu Policy `CRITICAL` rút sang `HELD_FOR_REVIEW`) và nhận tin nhắn chat mới không cần tải lại trang.
 
@@ -121,7 +121,7 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 - [ ] `P4-05` `[ML]` **(P0)** Chạy `tune_threshold.py`, `evaluate_models.py`, `benchmark_latency.py` và `error_analysis.py` (phân tích nhóm lỗi teencode, mỉa mai, trích dẫn, phủ định); xuất báo cáo vào `docs/09-ml-evaluation-report.md`.
 
 ### 4.2. Tích hợp Suy luận, Ngữ cảnh kéo dài, Target & Repeated Harassment
-- [ ] `P4-06` `[AI]` **(P0)** Tái cấu trúc `ai-service/app/` theo [docs/06-project-structure.md](06-project-structure.md); nạp model 1 lần trong `lifespan`, hỗ trợ chuyển `AI_ENGINE_MODE` (`rule_baseline` / `tfidf_svm` / `visobert`), triển khai `POST /api/v1/moderate/text`. *(Auto-install skill nếu chưa có: `fastapi` tại `.agent/skills/fastapi/`)*
+- [ ] `P4-06` `[AI]` **(P0)** Tái cấu trúc `ai-service/app/` theo [docs/06-project-structure.md](06-project-structure.md); nạp model 1 lần trong `lifespan`, hỗ trợ chuyển `AI_ENGINE_MODE` (`rule_baseline` / `tfidf_svm` / `visobert`), triển khai `POST /api/v1/moderate/text`. *(Auto-install skill nếu chưa có: `fastapi` tại `.agents/skills/fastapi/`)*
 - [ ] `P4-07` `[AI]` **(P0)** Xây dựng `target_resolver.py` (`platform_mention` → `reply_parent_author` → `context_inferred` → `undetermined`/`UNKNOWN`) và `context_analyzer.py` (nhận diện trích dẫn, can ngăn, xin lỗi và cờ nghi ngờ mỉa mai/mâu thuẫn ngữ cảnh để chuyển kiểm duyệt viên người Việt).
 - [ ] `P4-08` `[AI]` **(P0)** Xây dựng `harassment_detector.py`: quét chuỗi bình luận kéo dài theo cặp `(actor -> target)` và công kích tập thể nhiều người vào 1 mục tiêu, trả `suspected_repeated_harassment` + `evidence_comment_ids`.
 - [ ] `P4-09` `[DB]` **(P0)** Viết Flyway `V4__harassment_events.sql` tạo bảng `attack_events` và các index truy vấn lịch sử cặp `(post_id, actor_user_id, target_user_id, event_timestamp)`.
@@ -190,7 +190,7 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 
 > **Mục tiêu:** Xây dựng ứng dụng di động Android (`mobile/`) ngang hàng với Web Next.js, kết nối chung vào **Spring Boot Social API (`:8080`)**, chuyên trải nghiệm mạng xã hội cho người dùng cuối (`USER` role — không xây Moderator/Admin Dashboard trên Android).
 
-- [ ] `P7-01` `[MOB]` **(P0)** Khởi tạo dự án **Expo + Expo Router + TypeScript (`strict: true`) + NativeWind** tại `mobile/`, cấu hình `EXPO_PUBLIC_API_BASE_URL` (`10.0.2.2:8080` cho Emulator / `<LAN_IP>:8080` cho máy thật), xây dựng `api-client.ts`, `endpoints.ts`, `types/*` khớp 100% `docs/api-contracts.md`, lưu JWT an toàn qua `expo-secure-store` (`storage.ts`) và bộ `StatusBadge` 6 màu đồng bộ. *(Auto-install skill nếu chưa có: `expo` tại `.agent/skills/expo/` & `react-native-skills` tại `.agent/skills/react-native-skills/`)*
+- [ ] `P7-01` `[MOB]` **(P0)** Khởi tạo dự án **Expo + Expo Router + TypeScript (`strict: true`) + NativeWind** tại `mobile/`, cấu hình `EXPO_PUBLIC_API_BASE_URL` (`10.0.2.2:8080` cho Emulator / `<LAN_IP>:8080` cho máy thật), xây dựng `api-client.ts`, `endpoints.ts`, `types/*` khớp 100% `docs/api-contracts.md`, lưu JWT an toàn qua `expo-secure-store` (`storage.ts`) và bộ `StatusBadge` 6 màu đồng bộ. *(Auto-install skill nếu chưa có: `expo` tại `.agents/skills/expo/` & `react-native-skills` tại `.agents/skills/react-native-skills/`)*
 - [ ] `P7-02` `[MOB]` **(P0)** Xây dựng luồng Auth (Đăng nhập / Đăng ký / Đăng xuất), Hồ sơ cá nhân (`(tabs)/profile.tsx`, `profile/[username].tsx`) và Social Feed (`(tabs)/index.tsx` hỗ trợ tab `Tất cả` / `Bạn bè`).
 - [ ] `P7-03` `[MOB]` **(P0)** Xây dựng Đăng bài (văn bản + chọn/chụp ảnh qua `expo-image-picker` ≤ `5MB` + `Idempotency-Key`), Chi tiết bài viết (`posts/[postId].tsx`), Bình luận đa cấp (`depth <= 32`), Thả tim bài viết/bình luận & Chia sẻ bài viết.
 - [ ] `P7-04` `[MOB]` **(P1)** Xây dựng Kết bạn & Chặn (`(tabs)/friends.tsx`), Nhắn tin riêng tư 1–1 (`(tabs)/messages.tsx`, `chat/[conversationId].tsx` kèm nút Báo cáo tin nhắn) và kết nối SSE foreground (`useSseEvents.ts` dùng `/api/v1/events/ticket`) cập nhật realtime tin nhắn & trạng thái kiểm duyệt.
@@ -205,7 +205,7 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 
 ## Chặng 8 — Kiểm thử Toàn diện, Đóng gói & Hoàn thiện Báo cáo Đồ án
 
-- [ ] `P8-01` `[BE]` **(P0)** Viết bộ Unit & Integration Tests (JUnit 5 + Testcontainers PostgreSQL + Mock AI): kiểm chứng RBAC leak, Idempotency, Stale Revision, Human Decision guard, Retry/Timeout, Review Claim 409, DM Privacy, Report/Appeal uniqueness.
+- [ ] `P8-01` `[BE]` **(P0)** Viết bộ Unit & Integration Tests (JUnit 5 + Testcontainers PostgreSQL + Mock AI): kiểm chứng RBAC leak, Idempotency, Stale Revision, Human Decision guard, ngưỡng `CRITICAL` (tự rút tạm `HELD_FOR_REVIEW`), sắp xếp hàng chờ theo `priority_score DESC`, cơ chế `ON_DUTY` / Auto-Dispatch, Retry/Timeout, Review Claim 409, DM Privacy, Report/Appeal uniqueness.
 - [ ] `P8-02` `[AI]` **(P0)** Viết bộ `pytest`: xác thực token 401, schema contract `/text` & `/multimodal`, fallback `UNKNOWN` target, phát hiện chuỗi lặp lại, test nhánh Image OCR (`ocr_extractor`) và Visual Safety (`visual_safety` + `multimodal_fusion` dùng ảnh minh họa an toàn/mock, không lưu ảnh nhạy cảm thật trong repo).
 - [ ] `P8-03` `[FE]` `[MOB]` **(P1)** Kiểm thử E2E toàn luồng đa nền tảng: (1) Web Responsive Desktop/Mobile (đăng bài text + ảnh OCR/Visual Safety, bình luận dài, chat 1–1, báo cáo → AI phân tích Text/Image/Context → Moderator duyệt & mở mờ ảnh nhạy cảm → Kháng nghị) và (2) luồng **Android (`mobile/`) ↔ Spring Boot Backend** đồng bộ realtime với Web & Moderator Dashboard.
 - [ ] `P8-04` `[OPS]` **(P1)** Viết `Dockerfile` cho `backend`, `ai-service`, `frontend`, hoàn thiện `docker-compose.yml` và `scripts/smoke-test.ps1`.

@@ -84,10 +84,10 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 
 ### 6.2. Quy tắc Tự động Cài đặt & Ưu tiên Chuẩn Dự án cho Agent Skills (`RULE-W02`)
 > Áp dụng cơ chế **Just-in-Time Skill Installation** đồng bộ 100% với [AGENTS.md](../AGENTS.md) và [docs/07-implementation-tasks.md](07-implementation-tasks.md):
-1. **Kiểm tra trước khi code:** Khi bắt đầu một task kích hoạt (`P2-01` → `.agent/skills/ui-ux-pro-max/`, `P2-02` → `.agent/skills/postgres-best-practices/`, `P2-04` → `.agent/skills/java-springboot/`, `P4-06` → `.agent/skills/fastapi/`, `P7-01` → `.agent/skills/expo/` & `.agent/skills/react-native-skills/`), AI Agent bắt buộc kiểm tra sự tồn tại của `.agent/skills/<tên-skill>/SKILL.md`.
+1. **Kiểm tra trước khi code:** Khi bắt đầu một task kích hoạt (`P2-01` → `.agents/skills/ui-ux-pro-max/`, `P2-02` → `.agents/skills/postgres-best-practices/`, `P2-04` → `.agents/skills/java-springboot/`, `P4-06` → `.agents/skills/fastapi/`, `P7-01` → `.agents/skills/expo/` & `.agents/skills/react-native-skills/`), AI Agent bắt buộc kiểm tra sự tồn tại của `.agents/skills/<tên-skill>/SKILL.md`.
    - Nếu **chưa có**: tự động tải/cài đúng thư mục skill theo nguồn GitHub quy định (không kéo thừa toàn bộ kho chứa), xác nhận tồn tại `SKILL.md` rồi mới viết code.
    - Nếu **đã có** (hoặc ở các task nối tiếp cùng tầng như `P2-06`, `P2-12`, `P7-02`..`P7-05`): đọc và áp dụng trực tiếp.
-2. **Không làm nhiễu Git/PR:** Thư mục `.agent/skills/` đã được đưa vào `.gitignore` để không commit lẫn skill tải từ repo ngoài vào các nhánh `feat/*`.
+2. **Không làm nhiễu Git/PR:** Thư mục `.agents/skills/` đã được đưa vào `.gitignore` để không commit lẫn skill tải từ repo ngoài vào các nhánh `feat/*`.
 3. **Thứ tự ưu tiên (Override Rule):** Mọi quy chuẩn trong [AGENTS.md](../AGENTS.md) và `docs/*` **luôn ưu tiên cao hơn** khuyến nghị của skill bên ngoài:
    - Giữ nguyên định dạng JSON lỗi `{ "error", "message", "timestamp" }` của [docs/api-contracts.md](api-contracts.md) (không đổi sang `ProblemDetail` RFC 7807).
    - Giữ nguyên bảng 6 màu `StatusBadge` trong [docs/api-contracts.md](api-contracts.md), cây thư mục [docs/06-project-structure.md](06-project-structure.md), và không chỉnh sửa `V1__init_schema.sql`.
