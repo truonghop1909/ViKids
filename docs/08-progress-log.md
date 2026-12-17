@@ -26,6 +26,31 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-17 10:12] — `P1-05` — Bổ sung Kiểm duyệt An toàn Hình ảnh (Visual Safety: NSFW & Bạo lực) & Đồng bộ 11 tài liệu
+- **Phạm vi / Tầng:** `DOC`
+- **Đã hoàn thành:**
+  - Mở rộng nhánh Hình ảnh trong 3 trọng tâm AI thành **OCR chữ tiếng Việt + Visual Safety (NSFW khiêu dâm & Violence/Gore bạo lực/máu me)** dùng mô hình pretrained (`CLIP`/`SigLIP` zero-shot hoặc kết hợp `Falconsai/nsfw_image_detection`/`NudeNet`, không cần tự thu thập/train dataset nhạy cảm).
+  - Bổ sung cột `visual_safety_json` (`JSONB`) vào bảng `post_media` (12 cột) để lưu `nsfw_score`, `violence_score`, `labels`, `model_version` ở Flyway `V2__social_moderation_core.sql`.
+  - Mở rộng giao kèo `/api/v1/moderate/multimodal`: `source_scores` gồm 4 nguồn (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`), bổ sung `visual_safety` trong `extracted_media` và tín hiệu `nsfw_detected`, `violence_detected`, `visual_safety_borderline`.
+  - Cập nhật **Policy Engine (`v1.0`)**: ảnh có `visual_nsfw >= 0.35` hoặc `visual_violence >= 0.35` luôn được tạm giữ `HELD_FOR_REVIEW` (không lộ lên Feed công khai) và đẩy vào Hàng chờ Kiểm duyệt 24/7; cập nhật `MediaEvidenceViewer` làm mờ ảnh mặc định (*blur + nhấn để xem*).
+  - Mở rộng `humanLabel` thêm `NSFW_SEXUAL`, `VIOLENCE_GORE` và `edgeCaseTags` thành 8 thẻ chuẩn (thêm `visual_safety_borderline`); bổ sung `visual_safety.py` vào cây thư mục và tách task `P6-01`..`P6-05` ở Chặng 6 kèm quy tắc `RULE-M04` cấm lưu ảnh nhạy cảm thật vào repository.
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`
+  - `README.md`
+  - `docs/architecture.md`
+  - `docs/01-srs-and-use-cases.md`
+  - `docs/02-business-flows.md`
+  - `docs/03-database-design.md`
+  - `docs/api-contracts.md`
+  - `docs/05-project-rules.md`
+  - `docs/06-project-structure.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Đối chiếu chéo toàn bộ 11 tài liệu cho các từ khóa (`visual_safety`, `visual_nsfw`, `visual_violence`, `NSFW_SEXUAL`, `VIOLENCE_GORE`, `visual_safety_borderline`, `8 thẻ`, `12 cột`) — đồng bộ 100%, không còn sót mâu thuẫn.
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2: `P2-01` (cài Tailwind CSS cho Frontend) và `P2-02` / `P2-03` (viết Flyway `V2__social_moderation_core.sql` có `visual_safety_json` & `V3__social_interactions_and_chat.sql`).
+
 ### [2026-12-16 08:30] — `P1-05` — Tinh gọn phạm vi AI về 3 trọng tâm (Text, Image OCR, Context) & Đồng bộ 11 tài liệu
 - **Phạm vi / Tầng:** `DOC`
 - **Đã hoàn thành:**

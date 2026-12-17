@@ -5,9 +5,11 @@
 **ShieldVI** là nền tảng mạng xã hội tiếng Việt đầy đủ tính năng tương tác cơ bản (**đăng bài, đăng ảnh, thả tim, bình luận đa cấp, chia sẻ bài viết, kết bạn/chặn và nhắn tin riêng tư 1–1**), với **trọng tâm nghiên cứu và kỹ thuật** đặt vào **3 nhánh AI kiểm duyệt** kết hợp **Đội ngũ Kiểm duyệt viên con người người Việt 24/7**:
 
 1. **Văn bản (Text):** Quét caption bài viết, caption bài chia sẻ, bình luận và tin nhắn bị báo cáo bằng mô hình ngôn ngữ tiếng Việt (`ViSoBERT` / `PhoBERT` đối chứng với `TF-IDF+SVM`) và từ điển từ cấm/chửi thề/teencode có phiên bản.
-2. **Hình ảnh (OCR chữ trên ảnh/meme/ảnh chụp màn hình):** Trích xuất chữ tiếng Việt từ ảnh đính kèm (`PaddleOCR` / `VietOCR` → `ocr_text` + `ocr_boxes_json`), đưa qua cùng bộ nhận diện văn bản độc hại và hợp nhất với caption (`caption_or_text` + `ocr`).
+2. **Hình ảnh (OCR chữ trên ảnh/meme & Visual Safety phát hiện khiêu dâm/bạo lực):**
+   - **OCR tiếng Việt:** Trích xuất chữ tiếng Việt từ ảnh đính kèm (`PaddleOCR` / `VietOCR` → `ocr_text` + `ocr_boxes_json`), đưa qua cùng bộ nhận diện văn bản độc hại.
+   - **An toàn Thị giác (Visual Safety):** Sử dụng mô hình pretrained (không cần tự thu thập/train dataset nhạy cảm) để chấm điểm nội dung **khiêu dâm/nhạy cảm (`visual_nsfw`)** và **bạo lực/máu me/vũ khí (`visual_violence`)** (dùng `CLIP`/`SigLIP` zero-shot hoặc kết hợp `Falconsai/nsfw_image_detection` / `NudeNet`), rồi hợp nhất toàn diện với `caption_or_text` và `ocr`.
 3. **Ngữ cảnh hội thoại (Context & Repeated Harassment):** Đọc bài đăng gốc, bình luận cha và cửa sổ lịch sử hội thoại để phân biệt công kích thật với trích dẫn/can ngăn/xin lỗi, xác định đối tượng bị nhắm tới (`target`) và phát hiện chuỗi bình luận công kích lặp lại (`attack_events`, `evidence_comment_ids`).
-4. **Đội ngũ Kiểm duyệt viên con người người Việt 24/7 (Human-in-the-Loop Operations):** AI đóng vai trò **cố vấn ưu tiên hóa (`advisory-only`)**, không tự ý kết luận bắt nạt hay khóa tài khoản. Kiểm duyệt viên người Việt trực tiếp xử lý các ca AI dễ nhầm hoặc khó đoán ngữ cảnh: **mỉa mai (sarcasm), tiếng lóng/teencode, trích dẫn, cuộc hội thoại kéo dài hoặc cả chuỗi bình luận công kích tập thể**.
+4. **Đội ngũ Kiểm duyệt viên con người người Việt 24/7 (Human-in-the-Loop Operations):** AI đóng vai trò **cố vấn ưu tiên hóa (`advisory-only`)**, không tự ý kết luận bắt nạt, xóa bài hay khóa tài khoản. Kiểm duyệt viên người Việt trực tiếp xử lý các ca AI dễ nhầm hoặc khó đoán ngữ cảnh: **mỉa mai (sarcasm), tiếng lóng/teencode, trích dẫn, ảnh vùng xám (nghệ thuật/y tế/game/phim hành động), cuộc hội thoại kéo dài hoặc cả chuỗi bình luận công kích tập thể**.
 
 ---
 
@@ -19,17 +21,19 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 | :--- | :--- | :--- |
 | **Frontend (`:3000`)** | Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS | Giao diện Social Web (Feed, Post + Ảnh, Like, Comment Tree, Share, Friends, Chat) và Moderator/Admin Dashboard 24/7. Chỉ gọi Spring Boot (`:8080`). |
 | **Core Backend (`:8080`)** | Java 21 + Spring Boot 3.4.5 + Spring Security (JWT) + Spring Data JPA + Flyway | Sở hữu duy nhất PostgreSQL (`:5432`), nghiệp vụ mạng xã hội, Auth/RBAC, Policy Engine (`policy_version`), Moderation Worker, Audit Logs và kênh Realtime SSE. |
-| **AI Service (`:8000`)** | Python 3.12 + FastAPI + Pydantic v2 + PyTorch / Transformers / OCR | Dịch vụ suy luận AI độc lập (`advisory-only`): phân loại văn bản độc hại tiếng Việt, phân tích ngữ cảnh/target/lặp lại và OCR chữ tiếng Việt trên ảnh/meme/ảnh chụp màn hình. **Không truy cập PostgreSQL.** |
+| **AI Service (`:8000`)** | Python 3.12 + FastAPI + Pydantic v2 + PyTorch / Transformers / OCR / CLIP | Dịch vụ suy luận AI độc lập (`advisory-only`): phân loại văn bản độc hại tiếng Việt, phân tích ngữ cảnh/target/lặp lại, OCR chữ tiếng Việt trên ảnh/meme và phân loại an toàn thị giác (NSFW/bạo lực). **Không truy cập PostgreSQL.** |
 | **Database (`:5432`)** | PostgreSQL 16 | Lưu trữ ACID cho nghiệp vụ mạng xã hội, cây bình luận, `JSONB` cho tín hiệu AI/OCR và hàng đợi bền vững (`FOR UPDATE SKIP LOCKED`). |
 
 ---
 
-## 3. Pipeline AI (Text + Image OCR + Context) & Kiểm duyệt con người
+## 3. Pipeline AI (Text + Image OCR & Visual Safety + Context) & Kiểm duyệt con người
 
 ```text
 [ Nguồn nội dung cần kiểm duyệt ]
   ├── Văn bản: Caption bài viết / Caption bài chia sẻ / Bình luận / Tin nhắn bị báo cáo
-  └── Hình ảnh: Ảnh / Meme / Ảnh chụp màn hình ──► OCR tiếng Việt (PaddleOCR / VietOCR) ──► ocr_text + ocr_boxes
+  └── Hình ảnh: Ảnh / Meme / Ảnh chụp màn hình
+        ├──► OCR tiếng Việt (PaddleOCR / VietOCR) ──► ocr_text + ocr_boxes
+        └──► Visual Safety Pretrained (CLIP / SigLIP / ViT NSFW) ──► visual_nsfw + visual_violence
                                           │
                                           ▼
          [ Bộ chuẩn hóa tiếng Việt (Unicode, teencode, tiếng lóng, kéo dài ký tự) ]
@@ -43,13 +47,13 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
   • Lexicon từ cấm / chửi thề / tiếng lóng        công kích 1 mục tiêu (evidence_comment_ids)
                  └────────────────────────┬────────────────────────┘
                                           ▼
-         [ Hợp nhất tín hiệu caption_or_text + ocr (Advisory Output: score, label, signals, evidence) ]
+    [ Hợp nhất tín hiệu caption_or_text + ocr + visual_nsfw + visual_violence (Advisory Output) ]
                                           │
                                           ▼
           [ Spring Boot Policy Engine (policy_version = v1.0) + Audit Logs ]
                                           │
                                           ▼
-     [ Hàng chờ Kiểm duyệt viên người Việt 24/7 (Claim, Context Thread, OCR Overlay, Edge-case Tags, Decision, Appeal) ]
+     [ Hàng chờ Kiểm duyệt viên 24/7 (Claim, Context Thread, OCR Overlay, Blur Ảnh Nhạy Cảm, Decision, Appeal) ]
 ```
 
 ### 3.1. Nhánh phân loại văn bản độc hại tiếng Việt (Text)
@@ -58,9 +62,12 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 3. **Mô hình đối chứng:** `PhoBERT` (`vinai/phobert-base-v2`) để so sánh thực nghiệm bài bản.
 4. **Lớp từ điển có phiên bản (`lexicon_version`):** Phát hiện nhanh từ cấm, chửi thề, biến thể lách luật để bổ sung tín hiệu giải thích (`signals`), **không dùng đơn lẻ để kết luận ẩn bài vĩnh viễn**.
 
-### 3.2. Nhánh trích xuất chữ từ hình ảnh (Image OCR)
-- Dùng **OCR tiếng Việt** (`PaddleOCR` / `VietOCR`) trích xuất `ocr_text` + tọa độ vùng chữ `ocr_boxes_json` trên ảnh/meme/ảnh chụp màn hình đính kèm bài viết.
-- Đưa `ocr_text` qua cùng bộ chuẩn hóa & phân loại văn bản độc hại tiếng Việt, hợp nhất với điểm `caption_or_text` thành `source_scores` (`caption_or_text`, `ocr`). Khi caption và OCR mâu thuẫn hoặc độ tin cậy OCR thấp → đặt `suggested_action = NEEDS_REVIEW` cho kiểm duyệt viên người Việt thẩm định.
+### 3.2. Nhánh Hình ảnh: OCR chữ trên ảnh & Kiểm duyệt An toàn Thị giác (Visual Safety)
+- **Trích xuất chữ (OCR tiếng Việt):** Dùng `PaddleOCR` / `VietOCR` trích xuất `ocr_text` + tọa độ vùng chữ `ocr_boxes_json` trên ảnh/meme/ảnh chụp màn hình, đưa `ocr_text` qua cùng bộ chuẩn hóa & phân loại văn bản độc hại tiếng Việt.
+- **Phân loại An toàn Thị giác (NSFW & Bạo lực — Pretrained, không cần tự train):**
+  - **Phương án gọn nhất (1 model):** `CLIP` (`openai/clip-vit-base-patch32`) hoặc `SigLIP` (`google/siglip-base-patch16-224`) theo chế độ zero-shot đối chiếu các nhóm mô tả chuẩn (ảnh bình thường vs. ảnh khiêu dâm/khỏa thân `visual_nsfw` vs. ảnh bạo lực/máu me/vũ khí `visual_violence`).
+  - **Phương án kết hợp chuyên sâu (tùy chọn cấu hình):** Dùng `Falconsai/nsfw_image_detection` (hoặc `NudeNet`) cho `visual_nsfw` và `CLIP/SigLIP` cho `visual_violence`.
+- **Hợp nhất đa tín hiệu (`source_scores`):** Tổng hợp `caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`. Khi `visual_nsfw` hoặc `visual_violence` đạt ngưỡng nghi ngờ (`>= 0.35`), hệ thống gắn tín hiệu `nsfw_detected` / `violence_detected` / `visual_safety_borderline` để Policy Engine **tự động tạm giữ (`HELD_FOR_REVIEW`)** (không để lộ lên Feed công khai) và đẩy cho Kiểm duyệt viên 24/7 thẩm định trên giao diện **làm mờ mặc định (blur)**. Khi caption và OCR mâu thuẫn hoặc độ tin cậy OCR thấp → đặt `suggested_action = NEEDS_REVIEW`.
 
 ### 3.3. Nhánh ngữ cảnh hội thoại & hành vi bắt nạt trực tuyến (Context & Repeated Harassment)
 - Một bình luận độc hại đơn lẻ **chưa đủ kết luận là bắt nạt trực tuyến**.
@@ -70,8 +77,8 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
   3. **Repeated Harassment & Graph:** Theo dõi chuỗi bình luận công kích lặp lại cùng cặp `(actor -> target)` hoặc nhiều tài khoản cùng công kích 1 người trên chuỗi hội thoại dài.
 
 ### 3.4. Trọng tâm Vận hành Kiểm duyệt viên người Việt 24/7
-- Mọi trường hợp có điểm rủi ro vùng xám (`REVIEW`), tín hiệu mâu thuẫn giữa caption và OCR, nghi ngờ **mỉa mai / tiếng lóng mới / hội thoại kéo dài / chuỗi bình luận công kích** hoặc lỗi AI (`UNKNOWN`) đều được xếp vào **Hàng chờ Ưu tiên (Priority Queue)** kèm chỉ số thời gian chờ (SLA).
-- Kiểm duyệt viên nhận khóa mềm (`review_claims`) để không duyệt trùng, xem toàn cảnh **bài gốc + cây hội thoại kéo dài + ảnh kèm khung chữ OCR + bằng chứng lặp lại**, chọn hành động (`APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`), gắn nhãn chuẩn người duyệt (`human_label`), gắn thẻ ca khó (`edge_case_tags`) và bắt buộc nhập lý do.
+- Mọi trường hợp có điểm rủi ro vùng xám (`REVIEW`), ảnh bị nghi ngờ khiêu dâm/bạo lực (`visual_nsfw` / `visual_violence`), tín hiệu mâu thuẫn giữa caption và OCR, nghi ngờ **mỉa mai / tiếng lóng mới / hội thoại kéo dài / chuỗi bình luận công kích** hoặc lỗi AI (`UNKNOWN`) đều được xếp vào **Hàng chờ Ưu tiên (Priority Queue)** kèm chỉ số thời gian chờ (SLA).
+- Kiểm duyệt viên nhận khóa mềm (`review_claims`) để không duyệt trùng, xem toàn cảnh **bài gốc + cây hội thoại kéo dài + ảnh kèm khung chữ OCR & cảnh báo làm mờ ảnh nhạy cảm + bằng chứng lặp lại**, chọn hành động (`APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`), gắn nhãn chuẩn người duyệt (`human_label`), gắn thẻ ca khó (`edge_case_tags`) và bắt buộc nhập lý do.
 
 ---
 

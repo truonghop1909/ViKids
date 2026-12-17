@@ -177,7 +177,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/moderation/queue?riskTier=&reviewStatus=&entityType=&page=1&size=20` | Mod / Admin | Hàng chờ ưu tiên (`APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, lâu nhất trước) |
-| `GET` | `/api/v1/moderation/{entityType}/{entityId}` | Mod / Admin | Chi tiết toàn cảnh: nội dung, chuỗi hội thoại, ảnh/OCR, `aiAnalyses`, `attackEvents`, `reports`, `appeals`, `auditLogs` |
+| `GET` | `/api/v1/moderation/{entityType}/{entityId}` | Mod / Admin | Chi tiết toàn cảnh: nội dung, chuỗi hội thoại, ảnh (OCR + `visualSafety`), `aiAnalyses`, `attackEvents`, `reports`, `appeals`, `auditLogs` |
 | `POST` / `DELETE` | `/api/v1/moderation/{entityType}/{entityId}/claim` | Mod / Admin | Nhận / Nhả khóa duyệt mềm (`review_claims`, `leaseUntil = +10m`, trả `409 CLAIM_CONFLICT` nếu người khác đang giữ) |
 | `POST` | `/api/v1/moderation/{entityType}/{entityId}/decision` | Mod / Admin | Chốt quyết định kiểm duyệt (bắt buộc `reason`) |
 | `GET` | `/api/v1/moderation/appeals?status=OPEN&page=1&size=20` | Mod / Admin | Danh sách kháng nghị đang chờ xử lý |
@@ -194,8 +194,8 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 }
 ```
 - `action`: `APPROVE` | `PUBLISH_FLAGGED` | `HIDE` | `RESTORE`
-- `humanLabel`: `CLEAN` | `OFFENSIVE` | `HATE_SPEECH` | `HARASSMENT` | `SPAM`
-- `edgeCaseTags`: mảng các thẻ chuẩn (đúng 7 thẻ): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `false_positive_ai`
+- `humanLabel`: `CLEAN` | `OFFENSIVE` | `HATE_SPEECH` | `HARASSMENT` | `SPAM` | `NSFW_SEXUAL` | `VIOLENCE_GORE`
+- `edgeCaseTags`: mảng các thẻ chuẩn (đúng 8 thẻ): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`
 
 ### 7.2. Admin System Management
 | Method | Endpoint | Quyền | Mô tả |
@@ -270,7 +270,7 @@ Trả `{ "status": "ready", "service": "shieldvi-ai-service", "engine_mode": "vi
 }
 ```
 
-### 9.3. `POST /api/v1/moderate/multimodal` *(Chặng 6 — Caption + OCR chữ trên ảnh/meme/ảnh chụp màn hình)*
+### 9.3. `POST /api/v1/moderate/multimodal` *(Chặng 6 — Caption + OCR chữ trên ảnh/meme + Visual Safety NSFW/Bạo lực)*
 **Request bổ sung thêm mảng `media_items` (chỉ nhận `IMAGE`):**
 ```json
 {
@@ -313,14 +313,29 @@ Trả `{ "status": "ready", "service": "shieldvi-ai-service", "engine_mode": "vi
   "evidence_comment_ids": [],
   "source_scores": {
     "caption_or_text": 0.82,
-    "ocr": null
+    "ocr": null,
+    "visual_nsfw": null,
+    "visual_violence": null
   },
-  "extracted_media": [],
+  "extracted_media": [
+    {
+      "media_id": "media-uuid",
+      "ocr_text": "",
+      "ocr_boxes": [],
+      "visual_safety": {
+        "nsfw_score": 0.02,
+        "violence_score": 0.05,
+        "labels": [],
+        "model_version": "clip-vit-b32"
+      }
+    }
+  ],
   "signals": ["directed_insult_candidate", "slang_detected"],
   "note": "Kết quả mang tính khuyến nghị; kiểm duyệt viên người Việt ra quyết định cuối cùng.",
   "analyzed_at": "2026-12-16T09:40:01Z"
 }
 ```
+> *Ghi chú `signals` chuẩn cho nhánh Hình ảnh:* `ocr_toxic_detected`, `ocr_caption_conflict`, `ocr_low_confidence`, `nsfw_detected`, `violence_detected`, `visual_safety_borderline`.
 
 ---
 

@@ -1,6 +1,6 @@
 # 07. Danh sách Task Thực hiện (Implementation Task List)
 
-Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (Phases)** rõ ràng. Trọng tâm kỹ thuật xuyên suốt là **3 nhánh AI kiểm duyệt — Văn bản (Text), Hình ảnh (OCR chữ trên ảnh/meme/ảnh chụp màn hình) và Ngữ cảnh hội thoại (Context & Repeated Harassment)** kết hợp **Kiểm duyệt viên người Việt 24/7** xử lý các ca mỉa mai, tiếng lóng và chuỗi hội thoại kéo dài, trên nền tảng mạng xã hội đầy đủ tính năng (**đăng bài, đăng ảnh, thả tim, bình luận, chia sẻ, kết bạn/chặn và nhắn tin 1–1**).
+Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (Phases)** rõ ràng. Trọng tâm kỹ thuật xuyên suốt là **3 nhánh AI kiểm duyệt — Văn bản (Text), Hình ảnh (OCR chữ trên ảnh/meme & Visual Safety nhận diện ảnh khiêu dâm/bạo lực) và Ngữ cảnh hội thoại (Context & Repeated Harassment)** kết hợp **Kiểm duyệt viên người Việt 24/7** xử lý các ca mỉa mai, tiếng lóng, ảnh vùng xám và chuỗi hội thoại kéo dài, trên nền tảng mạng xã hội đầy đủ tính năng (**đăng bài, đăng ảnh, thả tim, bình luận, chia sẻ, kết bạn/chặn và nhắn tin 1–1**).
 
 > **Quy tắc cập nhật bắt buộc (`RULE-W01`):** Sau khi hoàn thành và kiểm thử xanh bất kỳ task nào bên dưới, đánh dấu `[x]` tại đây **và ghi 1 mục nhật ký tương ứng vào [docs/08-progress-log.md](08-progress-log.md)**.
 
@@ -15,7 +15,7 @@ Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (P
 | **Chặng 3** | Async Moderation Worker, Policy Engine & SSE | Hàng đợi bền vững, chống ghi đè, Policy `v1.0`, SSE ticket & cập nhật realtime | ⏳ Chưa bắt đầu |
 | **Chặng 4** | AI Nhận diện Văn bản tiếng Việt & Ngữ cảnh/Bắt nạt | Baseline TF-IDF+SVM, ViSoBERT vs PhoBERT, từ cấm/tiếng lóng, Target & chuỗi hội thoại | ⏳ Chưa bắt đầu |
 | **Chặng 5** | Kiểm duyệt viên 24/7, Report, Appeal & Admin | Hàng chờ ưu tiên SLA, Claim chống đụng độ, `edge_case_tags` mỉa mai/tiếng lóng, Appeal & Admin | ⏳ Chưa bắt đầu |
-| **Chặng 6** | AI Đa phương thức Ảnh & Văn bản (OCR & Caption) | OCR chữ tiếng Việt trên ảnh/meme/ảnh chụp màn hình + Hợp nhất `caption_or_text` & `ocr` | ⏳ Chưa bắt đầu |
+| **Chặng 6** | AI Hình ảnh Đa tín hiệu (OCR, NSFW/Bạo lực & Caption) | OCR chữ tiếng Việt trên ảnh/meme + Visual Safety pretrained (NSFW/bạo lực) + Hợp nhất Caption & Blur UI Mod | ⏳ Chưa bắt đầu |
 | **Chặng 7** | Kiểm thử Toàn diện, Đóng gói & Báo cáo Đồ án | Test tự động toàn stack, Dockerize, báo cáo thực nghiệm & kịch bản demo bảo vệ | ⏳ Chưa bắt đầu |
 
 ---
@@ -39,7 +39,7 @@ Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (P
 - [ ] `P2-02` `[DB]` **(P0)** Viết Flyway `V2__social_moderation_core.sql`:
   - Mở rộng `users` (`display_name`, `bio`, `avatar_url`), `posts` (`shared_post_id`, versioning, idempotency), `comments` (`depth`, versioning, idempotency), `moderation_jobs` (`request_id`, `expected_decision_version`, `policy_version`, `outcome`, `claim_token`, `lease_until`, `next_retry_at`).
   - **Sửa constraint từ V1:** `DROP CONSTRAINT ck_jobs_status` và tạo lại hỗ trợ `'FAILED_PERMANENTLY'`; mở rộng `ck_jobs_entity` hỗ trợ `'DIRECT_MESSAGE'`.
-  - Tạo 5 bảng: `post_media` (`media_type` chỉ nhận `'IMAGE'`, kèm `storage_path`, `mime_type`, `file_size_bytes`, `sha256_checksum`, `ocr_text`, `ocr_boxes_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
+  - Tạo 5 bảng: `post_media` (`media_type` chỉ nhận `'IMAGE'`, kèm `storage_path`, `mime_type`, `file_size_bytes`, `sha256_checksum`, `ocr_text`, `ocr_boxes_json`, `visual_safety_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
 - [ ] `P2-03` `[DB]` **(P0)** Viết Flyway `V3__social_interactions_and_chat.sql`: tạo 6 bảng `post_likes`, `comment_likes`, `friendships` (`user_low_id < user_high_id`), `conversations`, `conversation_participants`, `direct_messages` kèm index.
 
 ### 2.2. Backend — Auth, RBAC & Profile
@@ -80,7 +80,7 @@ Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (P
   - Gọi `AiModerationClient` ngoài DB transaction (connect timeout `3s`, read timeout `15s–60s`).
   - Retry backoff (`5s → 15s → 30s`, tối đa 3 lần); hết lượt chuyển `FAILED_PERMANENTLY`, `risk_tier = UNKNOWN`, `review_status = QUEUED`.
 - [ ] `P3-04` `[BE]` **(P0)** Triển khai **Stale Revision & Human Decision Guard**: lệch `content_revision` hoặc `expected_decision_version` → đánh dấu `outcome = STALE_IGNORED`, tuyệt đối không ghi đè.
-- [ ] `P3-05` `[BE]` **(P0)** Xây dựng `PolicyEngine` (`policy_version = "v1.0"`) theo đúng ngưỡng định lượng tại [docs/02-business-flows.md](02-business-flows.md) (`< 0.35` LOW, `0.35–0.70` REVIEW, `>= 0.70` hoặc repeated harassment HIGH); lưu `ai_analyses` & `audit_logs`.
+- [ ] `P3-05` `[BE]` **(P0)** Xây dựng `PolicyEngine` (`policy_version = "v1.0"`) theo đúng ngưỡng định lượng tại [docs/02-business-flows.md](02-business-flows.md) (`< 0.35` LOW, `0.35–0.70` REVIEW, `>= 0.70` hoặc repeated harassment HIGH; riêng ảnh có `visual_nsfw >= 0.35` hoặc `visual_violence >= 0.35` luôn tạm giữ `HELD_FOR_REVIEW`); lưu `ai_analyses` & `audit_logs`.
 - [ ] `P3-06` `[BE]` **(P0)** Triển khai kênh Realtime SSE với **One-time SSE Ticket** (`POST /api/v1/events/ticket`, `GET /api/v1/events/stream?ticket=...`) phát các sự kiện `moderation.updated`, `queue.item_updated`, `dm.message_received`.
 - [ ] `P3-07` `[FE]` **(P1)** Tích hợp `useSseEvents` cập nhật realtime badge trạng thái trên Feed / `/me/moderation` và nhận tin nhắn chat mới không cần tải lại trang.
 
@@ -125,13 +125,13 @@ Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (P
   - `GET /api/v1/moderation/queue` (ưu tiên `APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, lâu nhất trước để đảm bảo SLA).
   - `GET /api/v1/moderation/{entityType}/{entityId}` (trả toàn văn + **toàn bộ chuỗi bình luận/hội thoại kéo dài** + ảnh/OCR + `aiAnalyses` + `attackEvents` + `reports` + `auditLogs`).
   - `POST`/`DELETE /claim` (`review_claims` lease 10 phút, trả `409 CLAIM_CONFLICT` khi đụng độ).
-  - `POST /decision` (bắt buộc `reason`, lưu `humanLabel` tách biệt `aiLabel`, lưu `edgeCaseTags`: 7 thẻ chuẩn `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `false_positive_ai`).
+  - `POST /decision` (bắt buộc `reason`, lưu `humanLabel` tách biệt `aiLabel` gồm cả `NSFW_SEXUAL`/`VIOLENCE_GORE`, lưu `edgeCaseTags`: 8 thẻ chuẩn `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`).
   - `GET /api/v1/moderation/queue/stats` (số tồn đọng, tỷ lệ lỗi AI, tuổi mục chờ lâu nhất).
 - [ ] `P5-04` `[BE]` **(P1)** Triển khai `AdminController`/`Service` (`/api/v1/admin/users`, cấp/thu hồi `MODERATOR`, khóa/mở tài khoản có lý do + `audit_logs`, xem/cập nhật cấu hình `policy_version`, tra cứu `audit-logs`).
 - [ ] `P5-05` `[FE]` **(P0)** Xây dựng `ReportModal` (trên bài viết, bình luận và tin nhắn chat) và `AppealModal` (trên `/me/moderation`).
 - [ ] `P5-06` `[FE]` **(P0)** Xây dựng **Bàn làm việc Kiểm duyệt viên 24/7** (`/moderation/queue`, `/moderation/items/[entityType]/[id]`, `/moderation/appeals`):
   - Bộ lọc rủi ro/trạng thái/loại nội dung + cập nhật realtime SSE + hiển thị thời gian chờ SLA và người đang Claim.
-  - Màn hình thẩm định toàn cảnh: chuỗi hội thoại kéo dài được highlight bằng chứng `evidence_comment_ids`, `AiEvidencePanel`, chọn `humanLabel`, tick nhanh 7 thẻ `edgeCaseTags`, ô nhập lý do bắt buộc và `AuditTimeline`.
+  - Màn hình thẩm định toàn cảnh: chuỗi hội thoại kéo dài được highlight bằng chứng `evidence_comment_ids`, `AiEvidencePanel`, `MediaEvidenceViewer` (làm mờ mặc định ảnh bị gắn cờ NSFW/bạo lực), chọn `humanLabel`, tick nhanh 8 thẻ `edgeCaseTags`, ô nhập lý do bắt buộc và `AuditTimeline`.
 - [ ] `P5-07` `[FE]` **(P1)** Xây dựng màn hình **Admin** (`/admin/users`, `/admin/system`) quản lý phân quyền, giám sát SLA/Queue Stats và cấu hình `policy_version`.
 
 **Tiêu chí nghiệm thu Chặng 5:**
@@ -142,25 +142,27 @@ Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (P
 
 ---
 
-## Chặng 6 — AI Đa phương thức Ảnh & Văn bản (OCR chữ trên ảnh/meme & Hợp nhất Caption)
+## Chặng 6 — AI Hình ảnh Đa tín hiệu (OCR chữ trên ảnh, Visual Safety NSFW/Bạo lực & Caption)
 
-> **Mục tiêu:** Phát hiện từ cấm, chửi thề và xúc phạm ẩn trong chữ trên ảnh, meme, ảnh chụp màn hình bằng OCR tiếng Việt (`PaddleOCR` / `VietOCR`) và hợp nhất tín hiệu với caption bài viết (`caption_or_text` + `ocr`).
+> **Mục tiêu:** Phát hiện đồng thời (1) từ cấm, chửi thề và xúc phạm ẩn trong chữ trên ảnh, meme, ảnh chụp màn hình bằng OCR tiếng Việt (`PaddleOCR` / `VietOCR`) và (2) hình ảnh vi phạm tiêu chuẩn cộng đồng gồm **khiêu dâm (NSFW)** và **bạo lực/máu me/vũ khí (Violence/Gore)** bằng mô hình pretrained (`CLIP`/`SigLIP` zero-shot hoặc kết hợp `Falconsai/nsfw_image_detection`/`NudeNet`, không cần tự train), rồi hợp nhất với caption bài viết.
 
 - [ ] `P6-01` `[AI]` **(P0)** Xây dựng `ocr_extractor.py` (`PaddleOCR` / `VietOCR`) trích xuất `ocr_text` + tọa độ `ocr_boxes_json` từ ảnh/meme/ảnh chụp màn hình.
-- [ ] `P6-02` `[AI]` **(P0)** Xây dựng `multimodal_fusion.py` và endpoint `POST /api/v1/moderate/multimodal`: chạy bộ kiểm duyệt tiếng Việt trên cả `caption_or_text` và `ocr`, trả `source_scores` (`caption_or_text`, `ocr`), đánh cờ `NEEDS_REVIEW` nếu hai nhánh mâu thuẫn hoặc độ tin cậy OCR thấp.
-- [ ] `P6-03` `[BE]` **(P0)** Cập nhật `ModerationWorker` gọi `/api/v1/moderate/multimodal` khi bài viết có ảnh `post_media`, lưu `ocr_text` & `ocr_boxes_json` vào bảng `post_media`.
-- [ ] `P6-04` `[FE]` **(P1)** Xây dựng `MediaEvidenceViewer` hiển thị ảnh kèm lớp phủ khung chữ OCR (`ocr_boxes_json`) và tô sáng đoạn văn bản OCR vi phạm trên màn hình Chi tiết Kiểm duyệt.
+- [ ] `P6-02` `[AI]` **(P0)** Xây dựng `visual_safety.py` dùng mô hình pretrained (`CLIP`/`SigLIP` zero-shot hoặc kết hợp `Falconsai/nsfw_image_detection`/`NudeNet`, có cờ `ENABLE_VISUAL_SAFETY` cho môi trường CPU/test) trả `nsfw_score`, `violence_score`, `labels` (`nsfw_detected`, `violence_detected`, `visual_safety_borderline`) và `model_version`.
+- [ ] `P6-03` `[AI]` **(P0)** Xây dựng `multimodal_fusion.py` và endpoint `POST /api/v1/moderate/multimodal`: kết hợp `caption_or_text`, `ocr`, `visual_nsfw` và `visual_violence` vào `source_scores` & `extracted_media`; gắn `NEEDS_REVIEW` khi các nhánh mâu thuẫn, OCR độ tin cậy thấp hoặc ảnh thuộc vùng xám NSFW/bạo lực.
+- [ ] `P6-04` `[BE]` **(P0)** Cập nhật `ModerationWorker` gọi `/api/v1/moderate/multimodal` khi bài viết có ảnh `post_media`, lưu `ocr_text`, `ocr_boxes_json` và `visual_safety_json` vào bảng `post_media`, và để `PolicyEngine` tự động giữ `HELD_FOR_REVIEW` khi có cảnh báo NSFW/bạo lực (`>= 0.35`).
+- [ ] `P6-05` `[FE]` **(P1)** Xây dựng `MediaEvidenceViewer` hiển thị ảnh kèm lớp phủ khung chữ OCR (`ocr_boxes_json`), tô sáng đoạn chữ OCR vi phạm, hiển thị điểm `visual_nsfw`/`visual_violence`, và **làm mờ mặc định (blur + nút "Nhấn để xem ảnh nhạy cảm")** khi ảnh bị gắn cờ NSFW/bạo lực.
 
 **Tiêu chí nghiệm thu Chặng 6:**
 - Đăng bài có caption sạch nhưng ảnh meme/ảnh chụp màn hình chứa chữ xúc phạm tiếng Việt → OCR trích xuất đúng `ocr_text` + `ocr_boxes_json`, AI phát hiện điểm độc hại ở nguồn `ocr`, gắn cờ rủi ro và hiển thị khung chữ OCR tô sáng cho Moderator thẩm định.
-- Khi caption và OCR mâu thuẫn hoặc ảnh mờ/độ tin cậy OCR thấp → hệ thống trả `NEEDS_REVIEW` thay vì kết luận cực đoan.
+- Đăng bài có ảnh bị nhánh `visual_safety` gắn cờ NSFW hoặc bạo lực (`>= 0.35`) → bài không lộ lên Feed công khai (`HELD_FOR_REVIEW`), được đẩy vào Hàng chờ Kiểm duyệt kèm `visual_safety_json` và hiển thị ở chế độ làm mờ mặc định trên `MediaEvidenceViewer`.
+- Khi caption và OCR mâu thuẫn, ảnh mờ/độ tin cậy OCR thấp hoặc ảnh thuộc vùng xám (`0.35–0.70`) → hệ thống trả `NEEDS_REVIEW` để kiểm duyệt viên người Việt quyết định.
 
 ---
 
 ## Chặng 7 — Kiểm thử Toàn diện, Đóng gói & Hoàn thiện Báo cáo Đồ án
 
 - [ ] `P7-01` `[BE]` **(P0)** Viết bộ Unit & Integration Tests (JUnit 5 + Testcontainers PostgreSQL + Mock AI): kiểm chứng RBAC leak, Idempotency, Stale Revision, Human Decision guard, Retry/Timeout, Review Claim 409, DM Privacy, Report/Appeal uniqueness.
-- [ ] `P7-02` `[AI]` **(P0)** Viết bộ `pytest`: xác thực token 401, schema contract `/text` & `/multimodal`, fallback `UNKNOWN` target, phát hiện chuỗi lặp lại và test nhánh Image OCR (`ocr_extractor` + `multimodal_fusion`) trên mẫu ảnh meme/ảnh chụp màn hình.
-- [ ] `P7-03` `[FE]` **(P1)** Kiểm thử E2E toàn luồng (đăng bài text + ảnh OCR, bình luận dài, chat 1–1, báo cáo → AI phân tích Text/OCR/Context → Moderator duyệt → Kháng nghị) và rà soát Responsive Desktop/Mobile.
+- [ ] `P7-02` `[AI]` **(P0)** Viết bộ `pytest`: xác thực token 401, schema contract `/text` & `/multimodal`, fallback `UNKNOWN` target, phát hiện chuỗi lặp lại, test nhánh Image OCR (`ocr_extractor`) và Visual Safety (`visual_safety` + `multimodal_fusion` dùng ảnh minh họa an toàn/mock, không lưu ảnh nhạy cảm thật trong repo).
+- [ ] `P7-03` `[FE]` **(P1)** Kiểm thử E2E toàn luồng (đăng bài text + ảnh OCR/Visual Safety, bình luận dài, chat 1–1, báo cáo → AI phân tích Text/Image/Context → Moderator duyệt & mở mờ ảnh nhạy cảm → Kháng nghị) và rà soát Responsive Desktop/Mobile.
 - [ ] `P7-04` `[OPS]` **(P1)** Viết `Dockerfile` cho `backend`, `ai-service`, `frontend`, hoàn thiện `docker-compose.yml` và `scripts/smoke-test.ps1`.
 - [ ] `P7-05` `[DOC]` **(P0)** Hoàn thiện báo cáo thực nghiệm (`docs/09-ml-evaluation-report.md`), tổng hợp tiến độ từ `docs/08-progress-log.md` và hoàn thiện kịch bản demo bảo vệ đồ án.

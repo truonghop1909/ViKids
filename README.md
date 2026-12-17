@@ -1,6 +1,6 @@
 # ShieldVI Platform
 
-Nền tảng mạng xã hội tiếng Việt tích hợp **AI kiểm duyệt nội dung độc hại & bắt nạt trực tuyến** tập trung vào 3 trọng tâm (**Văn bản**, **Hình ảnh — OCR chữ trên ảnh/meme/ảnh chụp màn hình**, và **Ngữ cảnh hội thoại & công kích lặp lại**) kết hợp **đội ngũ kiểm duyệt viên con người người Việt 24/7** xử lý các trường hợp ngữ cảnh phức tạp (mỉa mai, tiếng lóng, hội thoại kéo dài và chuỗi bình luận công kích).
+Nền tảng mạng xã hội tiếng Việt tích hợp **AI kiểm duyệt nội dung độc hại, hình ảnh vi phạm tiêu chuẩn cộng đồng & bắt nạt trực tuyến** tập trung vào 3 trọng tâm (**Văn bản**, **Hình ảnh — OCR chữ trên ảnh/meme & Visual Safety nhận diện ảnh khiêu dâm/bạo lực**, và **Ngữ cảnh hội thoại & công kích lặp lại**) kết hợp **đội ngũ kiểm duyệt viên con người người Việt 24/7** xử lý các trường hợp ngữ cảnh phức tạp (mỉa mai, tiếng lóng, ảnh vùng xám, hội thoại kéo dài và chuỗi bình luận công kích).
 
 > **Trạng thái hiện tại (Giai đoạn 1 — Base Project & Đồng bộ Tài liệu):** Đã khởi tạo kiến trúc khung 3 tầng (**Next.js 15**, **Java Spring Boot 3.4.5**, **Python FastAPI**, **PostgreSQL 16 Docker**) kèm bộ tài liệu thiết kế đồng bộ sẵn sàng triển khai từ Chặng 2. Xem chi tiết tiến độ tại [docs/08-progress-log.md](docs/08-progress-log.md).
 
@@ -18,14 +18,14 @@ Nền tảng mạng xã hội tiếng Việt tích hợp **AI kiểm duyệt n�
             ▼
 [ Python 3.12 + FastAPI AI Service (:8000) ]
   ├── Văn bản (Text): Baseline TF-IDF+SVM / ViSoBERT / PhoBERT + Lexicon từ cấm/tiếng lóng
-  ├── Hình ảnh (OCR): Trích xuất chữ tiếng Việt trên ảnh/meme/ảnh chụp màn hình (PaddleOCR / VietOCR)
+  ├── Hình ảnh (OCR & Visual Safety): OCR chữ tiếng Việt (PaddleOCR / VietOCR) + Kiểm duyệt ảnh khiêu dâm (NSFW) & bạo lực (CLIP / SigLIP / ViT pretrained)
   └── Ngữ cảnh & Bắt nạt (Context): Context-aware + Target Identification + Repeated Harassment
 ```
 
 ## 2. Bộ tài liệu Dự án (`docs/` & `AGENTS.md`)
 
 - [AGENTS.md](AGENTS.md) — Quy tắc bắt buộc cho lập trình viên & AI Coding Agent
-- [docs/architecture.md](docs/architecture.md) — Kiến trúc tổng thể, AI Text/OCR/Context & Kiểm duyệt viên 24/7
+- [docs/architecture.md](docs/architecture.md) — Kiến trúc tổng thể, AI Text / Image (OCR & Visual Safety) / Context & Kiểm duyệt viên 24/7
 - [docs/01-srs-and-use-cases.md](docs/01-srs-and-use-cases.md) — Đặc tả yêu cầu (SRS), Use Cases (Social + AI + Mod 24/7) & Ma trận RBAC
 - [docs/02-business-flows.md](docs/02-business-flows.md) — Luồng nghiệp vụ, State Machine, Policy `v1.0` & Quyết định kỹ thuật
 - [docs/03-database-design.md](docs/03-database-design.md) — Thiết kế cơ sở dữ liệu PostgreSQL 16 (18 bảng, ERD, Index & Flyway `V1`–`V4`)
