@@ -12,7 +12,7 @@ Tài liệu này quy định các nguyên tắc bắt buộc khi phát triển, 
 > - Kiến trúc & AI Text/OCR/Context: `docs/architecture.md`
 > - SRS, Use Cases & RBAC: `docs/01-srs-and-use-cases.md`
 > - Luồng nghiệp vụ, State Machine, Policy `v1.0` & Quyết định kỹ thuật: `docs/02-business-flows.md`
-> - Thiết kế CSDL (18 bảng, Flyway `V1`–`V4`): `docs/03-database-design.md`
+> - Thiết kế CSDL (18 bảng, Flyway `V1`–`V5`): `docs/03-database-design.md`
 > - Giao kèo API chi tiết (JSON, Admin, SSE, Internal AI): `docs/api-contracts.md`
 > - Quy tắc kỹ thuật & ML chi tiết: `docs/05-project-rules.md`
 > - Cây thư mục chuẩn: `docs/06-project-structure.md`
@@ -43,19 +43,19 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 ### 2.1. Advisory-Only AI (Text, Image OCR & Visual Safety, Context)
 - Python AI Service luôn trả `decision_authority = "advisory"` kèm `model_version`, `lexicon_version`, `threshold`, `toxicity_score`, `ai_label`, `suggested_action`, `source_scores` (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`), `signals` và `analyzed_at`.
 - Một bình luận độc hại đơn lẻ **không đủ** để kết luận bắt nạt trực tuyến; khi thiếu căn cứ về đối tượng (`target`) hoặc tín hiệu mâu thuẫn (mỉa mai, ngữ cảnh dài, OCR lệch caption, độ tin cậy OCR thấp hoặc ảnh vùng xám NSFW/bạo lực), phải trả `UNKNOWN` / `NEEDS_REVIEW` để kiểm duyệt viên người Việt quyết định.
-- Quyết định cuối cùng thuộc về **Policy Engine** (`policy_version = "v1.0"`) tại Spring Boot và **Moderator/Admin** (ảnh bị nghi ngờ NSFW/bạo lực luôn được tạm giữ `HELD_FOR_REVIEW` và mặc định làm mờ trên UI Moderator, không tự động xóa vĩnh viễn).
+- Quyết định cuối cùng thuộc về **Policy Engine** (`policy_version = "v1.0"`, 5 mức `risk_tier`: `LOW`, `REVIEW`, `HIGH`, `CRITICAL`, `UNKNOWN`) tại Spring Boot và **Moderator/Admin**: mức `REVIEW` giữ `PUBLISHED`, mức `HIGH` chuyển `PUBLISHED_FLAGGED` (AI không tự rút), chỉ mức **`CRITICAL`** (`toxicity_score >= 0.90` hoặc `visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`) mới tự động rút tạm sang `HELD_FOR_REVIEW` chờ Moderator xác nhận (ảnh bị nghi ngờ NSFW/bạo lực mặc định làm mờ trên UI Moderator, không tự động xóa vĩnh viễn hay khóa tài khoản).
 
 ### 2.2. Kiểm soát hiển thị, RBAC & Quyền riêng tư DM
 - Mọi kiểm tra xác thực, phân quyền (`USER`, `MODERATOR`, `ADMIN`) và trạng thái chặn (`BLOCKED`) phải thực hiện ở **Spring Boot Backend**.
 - Nội dung có `visibility_status` thuộc `PENDING_MODERATION`, `HELD_FOR_REVIEW`, `HIDDEN`, `DELETED_BY_AUTHOR` **tuyệt đối không trả về** cho `Guest` hoặc `User` khác (kể cả qua bài chia sẻ `sharedPost` hay endpoint media `GET /api/v1/media/{mediaId}`).
 - **Quyền riêng tư Tin nhắn (DM):** Tin nhắn 1–1 (`direct_messages`) chỉ 2 người tham gia xem được; Moderator chỉ được xem kèm cửa sổ 10 tin ngữ cảnh khi có người tham gia gửi `Report`.
 
-### 2.3. Kiểm duyệt bất đồng bộ & An toàn đồng thời
-- API tạo/sửa bài viết (kể cả bài share có caption) hoặc bình luận **không được block chờ AI**. Phải ghi nội dung (`PENDING_MODERATION`) + `moderation_jobs` (`QUEUED`) + `audit_logs` trong **cùng một `@Transactional`**.
+### 2.3. Kiểm duyệt bất đồng bộ (100% Publish-First) & An toàn đồng thời
+- **100% Publish-First:** API tạo/sửa bài viết (kể cả bài có ảnh, bài share) hoặc bình luận **không được block chờ AI** và **lưu ngay `visibility_status = 'PUBLISHED'`** (công khai lập tức, không treo ở `PENDING_MODERATION`; giữ `PENDING_MODERATION` trong enum/DB để tương thích ngược) + `moderation_jobs` (`QUEUED`) + `audit_logs` trong **cùng một `@Transactional`**.
 - **Chống tạo trùng:** `POST /api/v1/posts`, `POST /api/v1/posts/{id}/comments`, `POST /api/v1/conversations/{id}/messages` hỗ trợ `Idempotency-Key` + `request_hash` (SHA-256). Trùng key + hash trả bản ghi cũ (`200 OK`, header `Idempotency-Replayed: true`); trùng key khác hash trả `409 Conflict`.
 - **Chống ghi đè (Stale & Human Protection):** Sửa nội dung tăng `content_revision` và tạo job mới; quyết định Moderator/Admin tăng `decision_version`. Worker tuyệt đối không ghi đè khi revision hoặc `decision_version` đã thay đổi (`STALE_IGNORED`).
-- **Hàng đợi Worker:** Lấy job bằng `FOR UPDATE SKIP LOCKED`, cấp `claim_token` + `lease_until`, có timeout (connect `3s`, read `15s–60s`) và retry backoff (`5s → 15s → 30s`, tối đa 3 lần). Hết retry chuyển `FAILED_PERMANENTLY` và đưa vào hàng chờ Moderator (`risk_tier = UNKNOWN`), không làm mất nội dung.
-- **Chống duyệt trùng 24/7:** Moderator nhận duyệt phải lấy khóa mềm `review_claims` (`lease_until = +10m`); nếu người khác đang giữ lease còn hạn trả `409 CLAIM_CONFLICT`.
+- **Hàng đợi Worker:** Lấy job bằng `FOR UPDATE SKIP LOCKED`, cấp `claim_token` + `lease_until`, có timeout (connect `3s`, read `15s–60s`) và retry backoff (`5s → 15s → 30s`, tối đa 3 lần). Hết retry chuyển `FAILED_PERMANENTLY`, giữ nguyên `PUBLISHED` (không ẩn oan) và đưa vào hàng chờ Moderator (`risk_tier = UNKNOWN`), không làm mất nội dung.
+- **Chống duyệt trùng, Ưu tiên theo tác động (`priority_score`) & Tự động chia bài 24/7:** Hàng chờ Moderator (`queue`, `queue/next`, `ModerationAutoAssignService`) sắp xếp thống nhất theo **`ORDER BY priority_score DESC, created_at ASC`** (`priority_score = W_tier + 25*report_count + 10*log2(view_count + 1) + min(age_minutes*0.2, 20)` với `W_tier`: `CRITICAL=75`, `APPEALED=70`, `HIGH=60`, `REVIEW=25`, `UNKNOWN=15`). Moderator nhận duyệt (qua Auto-Dispatch `FOR UPDATE SKIP LOCKED` theo Least-Loaded/Round-Robin với `maxConcurrentClaims` mặc định `3`, `POST /api/v1/moderation/queue/next`, hoặc Claim thủ công) đều dùng khóa mềm `review_claims` (`lease_until = +10m`); nếu người khác đang giữ lease còn hạn trả `409 CLAIM_CONFLICT`. Khi Moderator tắt `OFF_DUTY`, đăng xuất, mất SSE quá `2–3 phút` hoặc bị Admin tắt cưỡng bức/khóa tài khoản, toàn bộ `review_claims` chưa hoàn thành được nhả ngay.
 
 ### 2.4. Minh bạch dữ liệu & Truy vết (Auditability)
 - `ai_analyses`, `moderation_decisions` và `audit_logs` là bảng **append-only** (không update/delete).
@@ -78,7 +78,7 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 
 ### 4.1. Backend (`backend/` — Java 21 / Spring Boot 3.4.5)
 - **Package-by-feature** dưới `com.vikids.social.<feature>`: `auth`, `user`, `post`, `comment`, `media`, `friendship`, `chat`, `moderation` (`entity`, `repository`, `worker`, `policy`), `report`, `appeal`, `audit`, `admin`, `realtime`, `health`, `common`, `config`.
-- Giữ `spring.jpa.hibernate.ddl-auto=validate` và `spring.jpa.open-in-view=false`. Không sửa `V1__init_schema.sql`; tạo mới `V2__...`, `V3__...`, `V4__...` (nhớ drop & tạo lại `ck_jobs_status` hỗ trợ `FAILED_PERMANENTLY` ở `V2`).
+- Giữ `spring.jpa.hibernate.ddl-auto=validate` và `spring.jpa.open-in-view=false`. Không sửa `V1__init_schema.sql`; tạo mới `V2__...`, `V3__...`, `V4__...`, `V5__...` (ở `V2`: drop & tạo lại `ck_jobs_status` hỗ trợ `FAILED_PERMANENTLY`, drop & tạo lại CHECK constraint `risk_tier` hỗ trợ `'CRITICAL'` trên `posts`/`comments`, thêm `view_count`, `report_count`, `priority_score`; ở `V5`: bổ sung `is_on_duty`, `duty_updated_at` trên `users` mà không tạo bảng mới).
 - Dùng Java `record` + Jakarta Validation cho DTO, Constructor Injection, `GlobalExceptionHandler` chuẩn `{ "error", "message", "timestamp" }` và phân trang chuẩn `PageResponse` (`items`, `page` bắt đầu từ `1`, `size`, `totalItems`, `totalPages`, `hasNext`).
 - Cây bình luận luôn kiểm tra `parent_id != id`, cùng `post_id`, `depth <= 32`. `friendships` luôn chuẩn hóa `user_low_id < user_high_id`.
 

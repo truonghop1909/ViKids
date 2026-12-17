@@ -2,6 +2,9 @@
 
 **ViKids** là **mạng xã hội an toàn dành cho trẻ em Việt Nam**, bảo vệ trẻ em khỏi ngôn từ độc hại, bắt nạt mạng lặp lại, hình ảnh/meme chứa chữ phản cảm, nội dung NSFW & bạo lực nhờ tích hợp **AI kiểm duyệt đa phương thức theo ngữ cảnh** tập trung vào 3 trọng tâm (**Văn bản**, **Hình ảnh — OCR chữ trên ảnh/meme & Visual Safety nhận diện ảnh khiêu dâm/bạo lực**, và **Ngữ cảnh hội thoại & công kích lặp lại**) kết hợp **đội ngũ kiểm duyệt viên con người người Việt 24/7** xử lý các trường hợp ngữ cảnh phức tạp (mỉa mai, tiếng lóng, ảnh vùng xám, hội thoại kéo dài và chuỗi bình luận công kích).
 
+- **Cơ chế 100% Publish-First & Policy Engine `v1.0` (5 mức):** Bài viết (kể cả bài có ảnh, bài chia sẻ) và bình luận được **hiển thị công khai ngay lập tức (`PUBLISHED`)**, AI hậu kiểm bất đồng bộ (`advisory-only`). Policy Engine chỉ **tự động rút tạm sang `HELD_FOR_REVIEW`** khi đạt ngưỡng **`CRITICAL`** (`toxicity_score >= 0.90` hoặc `visual_nsfw/violence >= 0.85`) hoặc nhận **`>= 3` báo cáo hợp lệ**, còn mức `HIGH` (`PUBLISHED_FLAGGED`) và `REVIEW` (`PUBLISHED`) vẫn hiển thị đợi Kiểm duyệt viên xác nhận.
+- **Hàng chờ Kiểm duyệt 24/7 ưu tiên theo tác động (`priority_score`):** Hàng chờ kiểm duyệt (`queue`, `queue/next`, Auto-Dispatch theo trạng thái trực `ON_DUTY`/`OFF_DUTY`) sắp xếp theo **`ORDER BY priority_score DESC, created_at ASC`** dựa trên mức rủi ro, **lượt báo cáo (`report_count`)**, **lượt xem (`view_count`)** và thời gian chờ, thay vì chỉ xếp thuần theo thứ tự thời gian.
+
 > **Trạng thái hiện tại (Giai đoạn 1 — Base Project & Đồng bộ Tài liệu):** Đã khởi tạo kiến trúc khung đa nền tảng (**Next.js 15 Web**, **Java Spring Boot 3.4.5**, **Python FastAPI**, **PostgreSQL 16 Docker**) cùng đặc tả đầy đủ cho **Ứng dụng Android (`mobile/`, React Native / Expo — Chặng 7)**, sẵn sàng triển khai từ Chặng 2. Xem chi tiết tiến độ tại [docs/08-progress-log.md](docs/08-progress-log.md).
 
 ## 1. Kiến trúc tổng thể
@@ -15,7 +18,8 @@
                                    │ REST API (JSON + JWT) & Realtime SSE (One-time Ticket)
                                    ▼
 [ Java 21 + Spring Boot 3.4.5 Social API (:8080) ] ──────► [ PostgreSQL 16 (:5432) ]
-  • Auth/RBAC, Social Core, Policy Engine v1.0, Moderation Worker, Audit Logs
+  • Auth/RBAC, Social Core (100% Publish-First), Policy Engine v1.0 (5 mức)
+  • Moderation Worker, PriorityScoreService (priority_score), Auto-Dispatch (ON_DUTY/OFF_DUTY), Audit Logs
             │ Internal REST (Bearer Token, Advisory-Only)
             ▼
 [ Python 3.12 + FastAPI AI Service (:8000) ]
@@ -29,8 +33,8 @@
 - [AGENTS.md](AGENTS.md) — Quy tắc bắt buộc cho lập trình viên & AI Coding Agent
 - [docs/architecture.md](docs/architecture.md) — Kiến trúc tổng thể, AI Text / Image (OCR & Visual Safety) / Context & Kiểm duyệt viên 24/7
 - [docs/01-srs-and-use-cases.md](docs/01-srs-and-use-cases.md) — Đặc tả yêu cầu (SRS), Use Cases (Social + AI + Mod 24/7) & Ma trận RBAC
-- [docs/02-business-flows.md](docs/02-business-flows.md) — Luồng nghiệp vụ, State Machine, Policy `v1.0` & Quyết định kỹ thuật
-- [docs/03-database-design.md](docs/03-database-design.md) — Thiết kế cơ sở dữ liệu PostgreSQL 16 (18 bảng, ERD, Index & Flyway `V1`–`V4`)
+- [docs/02-business-flows.md](docs/02-business-flows.md) — Luồng nghiệp vụ (100% Publish-First), State Machine, Policy `v1.0` (5 mức), `priority_score` & Auto-Dispatch 24/7
+- [docs/03-database-design.md](docs/03-database-design.md) — Thiết kế cơ sở dữ liệu PostgreSQL 16 (18 bảng, ERD, Index & Flyway `V1`–`V5`)
 - [docs/api-contracts.md](docs/api-contracts.md) — Đặc tả giao kèo REST API (đủ JSON), Admin, SSE & Internal AI Contract
 - [docs/05-project-rules.md](docs/05-project-rules.md) — Quy tắc kiến trúc, bảo mật, chuẩn code, thực nghiệm AI & DoD
 - [docs/06-project-structure.md](docs/06-project-structure.md) — Cây thư mục hiện tại và cấu trúc đích đầy đủ của dự án

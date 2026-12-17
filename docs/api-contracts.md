@@ -59,7 +59,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/auth/register` | Public | Đăng ký tài khoản mới (`username`, `email`, `password`, `displayName`) |
 | `POST` | `/api/v1/auth/login` | Public | Đăng nhập bằng `usernameOrEmail` + `password` |
-| `POST` | `/api/v1/auth/logout` | Auth | Đăng xuất phiên hiện tại |
+| `POST` | `/api/v1/auth/logout` | Auth | Đăng xuất phiên hiện tại *(nếu là `MODERATOR`: tự động đặt `is_on_duty = false` và nhả toàn bộ `review_claims`)* |
 | `GET` | `/api/v1/auth/me` | Auth | Lấy thông tin người dùng hiện tại |
 | `PATCH` | `/api/v1/users/me` | Auth | Cập nhật hồ sơ (`displayName`, `bio`, `avatarUrl`) |
 | `GET` | `/api/v1/users/{username}` | Public/Auth | Xem hồ sơ công khai + trạng thái quan hệ bạn bè (`friendshipStatus`) |
@@ -96,16 +96,17 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/feed?page=1&size=20&tab=all\|friends` | Public / User | Feed công khai (`PUBLISHED`, `PUBLISHED_FLAGGED`), hỗ trợ lọc bài của bạn bè |
-| `POST` | `/api/v1/posts` | User | Tạo bài viết mới hoặc bài chia sẻ (`body`, `mediaIds`, `sharedPostId`), header `Idempotency-Key` |
+| `POST` | `/api/v1/posts` | User | Tạo bài viết mới hoặc bài chia sẻ (`body`, `mediaIds`, `sharedPostId`), header `Idempotency-Key`; **Publish-First** (trả ngay `visibilityStatus = PUBLISHED`) và đẩy job AI bất đồng bộ |
 | `GET` | `/api/v1/posts/{postId}` | Public / Owner / Mod | Xem chi tiết bài viết (kiểm soát hiển thị RBAC) |
-| `PATCH` | `/api/v1/posts/{postId}` | Owner | Sửa bài viết (tăng `contentRevision`, đẩy job AI mới) |
+| `POST` | `/api/v1/posts/{postId}/view` | Public / Auth | Ghi nhận lượt xem bài viết (khử trùng theo `userId`/IP trong cửa sổ `10–15 phút` chống spam F5), cập nhật `viewCount` và tính lại `priorityScore` |
+| `PATCH` | `/api/v1/posts/{postId}` | Owner | Sửa bài viết (tăng `contentRevision`, giữ `PUBLISHED` Publish-First và đẩy job AI mới) |
 | `DELETE` | `/api/v1/posts/{postId}` | Owner | Xóa mềm (`DELETED_BY_AUTHOR`) |
 | `POST` / `DELETE` | `/api/v1/posts/{postId}/like` | User | Thả tim / Bỏ tim bài viết (idempotent) |
 | `POST` | `/api/v1/media/upload` | User | Upload ảnh (`IMAGE`: `image/jpeg`, `image/png`, `image/webp` ≤ 5MB), trả `mediaId` |
 | `GET` | `/api/v1/media/{mediaId}` | Public / Owner / Mod | Tải/xem tệp ảnh (kiểm tra quyền theo `posts.visibility_status`) |
 | `GET` | `/api/v1/posts/{postId}/comments?page=1&size=50` | Public / Owner / Mod | Danh sách bình luận & cây trả lời theo trình tự thời gian |
-| `POST` | `/api/v1/posts/{postId}/comments` | User | Tạo bình luận / trả lời (`body`, `parentId`), header `Idempotency-Key` |
-| `PATCH` | `/api/v1/comments/{commentId}` | Owner | Sửa bình luận (tăng `contentRevision`, đẩy job AI mới) |
+| `POST` | `/api/v1/posts/{postId}/comments` | User | Tạo bình luận / trả lời (`body`, `parentId`), header `Idempotency-Key`; **Publish-First** (`PUBLISHED`) và đẩy job AI bất đồng bộ |
+| `PATCH` | `/api/v1/comments/{commentId}` | Owner | Sửa bình luận (tăng `contentRevision`, giữ `PUBLISHED` Publish-First và đẩy job AI mới) |
 | `DELETE` | `/api/v1/comments/{commentId}` | Owner | Xóa mềm bình luận |
 | `POST` / `DELETE` | `/api/v1/comments/{commentId}/like` | User | Thả tim / Bỏ tim bình luận |
 | `GET` | `/api/v1/me/moderation-items?page=1&size=20` | User | Xem trạng thái kiểm duyệt tất cả bài/bình luận của chính mình |
@@ -135,6 +136,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
   "visibilityStatus": "PUBLISHED",
   "reviewStatus": "NOT_REQUIRED",
   "riskTier": "LOW",
+  "viewCount": 148,
   "likeCount": 12,
   "commentCount": 4,
   "shareCount": 2,
@@ -179,13 +181,50 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 ### 7.1. Moderator 24/7 Operations
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/moderation/queue?riskTier=&reviewStatus=&entityType=&page=1&size=20` | Mod / Admin | Hàng chờ ưu tiên (`APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, lâu nhất trước) |
+| `PATCH` | `/api/v1/moderation/me/duty` | Mod / Admin | Bật/tắt trạng thái Đang trực (`{ "onDuty": true \| false }`); khi tắt `false` lập tức xóa toàn bộ `review_claims` chưa hoàn thành, khôi phục `previous_review_status` và chạy chia lại |
+| `GET` | `/api/v1/moderation/queue?riskTier=CRITICAL\|HIGH\|REVIEW\|UNKNOWN&reviewStatus=&entityType=&assignedToMe=&page=1&size=20` | Mod / Admin | Hàng chờ ưu tiên theo tác động (**`ORDER BY priority_score DESC, created_at ASC`**); hỗ trợ lọc `riskTier` (`CRITICAL`, `HIGH`, `REVIEW`, `UNKNOWN`) và `assignedToMe=true` cho tab *"Được giao cho tôi"* |
+| `POST` | `/api/v1/moderation/queue/next` | Mod / Admin | Kéo ngay 1 mục có **`priority_score` cao nhất (`ORDER BY priority_score DESC, created_at ASC`)** kế tiếp vào hàng chờ cá nhân (`FOR UPDATE SKIP LOCKED`, không gặp `409 CLAIM_CONFLICT`); trả `200 OK` hoặc `204 No Content` nếu hàng chờ trống |
 | `GET` | `/api/v1/moderation/{entityType}/{entityId}` | Mod / Admin | Chi tiết toàn cảnh: nội dung, chuỗi hội thoại, ảnh (OCR + `visualSafety`), `aiAnalyses`, `attackEvents`, `reports`, `appeals`, `auditLogs` |
-| `POST` / `DELETE` | `/api/v1/moderation/{entityType}/{entityId}/claim` | Mod / Admin | Nhận / Nhả khóa duyệt mềm (`review_claims`, `leaseUntil = +10m`, trả `409 CLAIM_CONFLICT` nếu người khác đang giữ) |
+| `POST` / `DELETE` | `/api/v1/moderation/{entityType}/{entityId}/claim` | Mod / Admin | Nhận / Nhả khóa duyệt mềm thủ công cho ca đặc biệt (`review_claims`, `leaseUntil = +10m`, trả `409 CLAIM_CONFLICT` nếu người khác đang giữ) |
 | `POST` | `/api/v1/moderation/{entityType}/{entityId}/decision` | Mod / Admin | Chốt quyết định kiểm duyệt (bắt buộc `reason`) |
 | `GET` | `/api/v1/moderation/appeals?status=OPEN&page=1&size=20` | Mod / Admin | Danh sách kháng nghị đang chờ xử lý |
 | `POST` | `/api/v1/moderation/appeals/{appealId}/resolve` | Mod / Admin | Giải quyết kháng nghị (`outcome`: `UPHELD\|REJECTED`, `resolutionReason`) |
-| `GET` | `/api/v1/moderation/queue/stats` | Mod / Admin | Thống kê hàng đợi: số job đang chờ, tỷ lệ lỗi AI, tuổi mục chờ lâu nhất (SLA), số mục đang bị claim |
+| `GET` | `/api/v1/moderation/queue/stats` | Mod / Admin | Thống kê hàng đợi: số job đang chờ, tỷ lệ lỗi AI, tuổi mục chờ lâu nhất (SLA), số mục đang bị claim và **danh sách Moderator đang `ON_DUTY` kèm số `review_claims` đang giữ (`onDutyModerators`)** |
+
+**`PATCH /api/v1/moderation/me/duty` — Request & Response (`200 OK`):**
+```json
+// Request
+{
+  "onDuty": true
+}
+
+// Response
+{
+  "userId": "mod1-uuid",
+  "onDuty": true,
+  "dutyUpdatedAt": "2026-12-17T08:00:00Z",
+  "activeClaimsCount": 1,
+  "maxConcurrentClaims": 3
+}
+```
+
+**`GET /api/v1/moderation/queue` — Mẫu 1 phần tử trong `items[]`:**
+```json
+{
+  "entityType": "POST",
+  "entityId": "post-uuid",
+  "contentRevision": 1,
+  "visibilityStatus": "HELD_FOR_REVIEW",
+  "reviewStatus": "QUEUED",
+  "riskTier": "CRITICAL",
+  "priorityScore": 152.4,
+  "viewCount": 240,
+  "reportCount": 2,
+  "claimedByReviewerId": null,
+  "leaseUntil": null,
+  "createdAt": "2026-12-17T07:45:00Z"
+}
+```
 
 **`POST /api/v1/moderation/{entityType}/{entityId}/decision` — Request:**
 ```json
@@ -203,10 +242,11 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 ### 7.2. Admin System Management
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/admin/users?query=&role=&status=&page=1&size=20` | Admin | Tìm kiếm và quản lý tài khoản |
-| `PATCH` | `/api/v1/admin/users/{userId}/role` | Admin | Cấp/thu hồi vai trò (`{ "role": "MODERATOR", "reason": "..." }`) |
-| `PATCH` | `/api/v1/admin/users/{userId}/status` | Admin | Khóa/mở tài khoản (`{ "status": "SUSPENDED", "reason": "..." }`) — ghi `audit_logs` |
-| `GET` | `/api/v1/admin/policies` | Admin | Xem cấu hình `policy_version` hiện hành (ngưỡng LOW/REVIEW/HIGH, chế độ strict/cautious) |
+| `GET` | `/api/v1/admin/users?query=&role=&status=&onDuty=&page=1&size=20` | Admin | Tìm kiếm và quản lý tài khoản (kèm trạng thái `onDuty` & số `activeClaimsCount` cho Moderator) |
+| `PATCH` | `/api/v1/admin/users/{userId}/role` | Admin | Cấp/thu hồi vai trò (`{ "role": "MODERATOR", "reason": "..." }`) — nếu thu hồi `MODERATOR` tự đặt `is_on_duty = false` và nhả toàn bộ `review_claims` |
+| `PATCH` | `/api/v1/admin/users/{userId}/status` | Admin | Khóa/mở tài khoản (`{ "status": "SUSPENDED", "reason": "..." }`) — ghi `audit_logs`; nếu `SUSPENDED` tự đặt `is_on_duty = false` và nhả toàn bộ `review_claims` |
+| `PATCH` | `/api/v1/admin/users/{userId}/duty` | Admin | Tắt cưỡng bức trạng thái trực của Moderator (`{ "onDuty": false, "reason": "..." }`) — **bắt buộc có `reason`**, ghi `audit_logs` và giải phóng ngay toàn bộ `review_claims` |
+| `GET` | `/api/v1/admin/policies` | Admin | Xem cấu hình `policy_version` hiện hành (ngưỡng 5 mức `LOW`/`REVIEW`/`HIGH`/`CRITICAL`/`UNKNOWN` và trọng số `priority_score`) |
 | `PATCH` | `/api/v1/admin/policies/active` | Admin | Cập nhật tham số chính sách và tăng `policy_version` (ghi `audit_logs`) |
 | `GET` | `/api/v1/admin/audit-logs?entityType=&entityId=&actorId=&page=1&size=30` | Admin | Tra cứu nhật ký kiểm toán toàn hệ thống |
 
@@ -219,19 +259,32 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 1. Client gọi `POST /api/v1/events/ticket` (Bearer JWT) → nhận `{ "ticket": "one-time-uuid", "expiresInSeconds": 60 }`.
 2. Client mở `GET /api/v1/events/stream?ticket=<ticket>`.
 3. Các loại sự kiện (`event:`):
-   - `moderation.updated` *(gửi cho tác giả nội dung)*:
+   - `moderation.updated` *(gửi cho tác giả nội dung — và phát gỡ khỏi UI Feed/Thread công khai ngay khi Policy `CRITICAL` tự rút sang `HELD_FOR_REVIEW`)*:
      ```json
      {
        "entityType": "POST",
        "entityId": "post-uuid",
        "contentRevision": 1,
-       "visibilityStatus": "PUBLISHED",
-       "reviewStatus": "NOT_REQUIRED",
-       "riskTier": "LOW",
+       "visibilityStatus": "HELD_FOR_REVIEW",
+       "reviewStatus": "QUEUED",
+       "riskTier": "CRITICAL",
        "updatedAt": "2026-12-16T09:40:01Z"
      }
      ```
    - `queue.item_updated` *(gửi cho `MODERATOR` / `ADMIN`)*: thông báo có mục mới vào hàng chờ hoặc trạng thái claim/decision vừa thay đổi.
+   - `queue.item_assigned` *(gửi đích danh tới `MODERATOR` vừa được Auto-Dispatch giao bài)*:
+     ```json
+     {
+       "entityType": "POST",
+       "entityId": "post-uuid",
+       "contentRevision": 1,
+       "riskTier": "HIGH",
+       "reviewStatus": "UNDER_REVIEW",
+       "leaseUntil": "2026-12-17T08:10:00Z",
+       "assignedAt": "2026-12-17T08:00:00Z"
+     }
+     ```
+     *(Lưu ý chống treo bài: nếu kết nối SSE của Moderator đang `ON_DUTY` bị ngắt quá `2–3 phút` không nối lại, Backend tự chuyển `is_on_duty = false` và nhả toàn bộ `review_claims`.)*
    - `dm.message_received` *(gửi cho người nhận tin nhắn)*: đẩy tin nhắn mới vào màn hình chat.
 
 ---
@@ -348,7 +401,7 @@ Trả `{ "status": "ready", "service": "vikids-ai-service", "engine_mode": "viso
 
 | `visibilityStatus` | Nhãn tiếng Việt trên UI | Màu sắc chuẩn (Tailwind / NativeWind) |
 | :--- | :--- | :--- |
-| `PENDING_MODERATION` | Đang kiểm duyệt | Xám / Xanh dương nhạt (`bg-slate-100 text-slate-700`) |
+| `PENDING_MODERATION` | Đang kiểm duyệt *(tương thích ngược enum, không dùng mặc định ở Publish-First)* | Xám / Xanh dương nhạt (`bg-slate-100 text-slate-700`) |
 | `PUBLISHED` | Đã đăng | Xanh lá (`bg-emerald-100 text-emerald-800`) |
 | `PUBLISHED_FLAGGED` | Đã đăng (Có cảnh báo) | Vàng hổ phách (`bg-amber-100 text-amber-800`) |
 | `HELD_FOR_REVIEW` | Tạm giữ chờ kiểm duyệt | Cam (`bg-orange-100 text-orange-800`) |
@@ -357,5 +410,7 @@ Trả `{ "status": "ready", "service": "vikids-ai-service", "engine_mode": "viso
 
 **Tài khoản Seed mẫu (chỉ tạo ở profile `local` / `dev`):**
 - Admin: `admin` / `admin@vikids.local` / `Admin123!` (`role = ADMIN`)
-- Moderator: `mod1` / `mod1@vikids.local` / `Mod12345!` (`role = MODERATOR`)
+- Moderators *(2 tài khoản phục vụ test/demo trực đồng thời & Auto-Dispatch)*:
+  - `mod1` / `mod1@vikids.local` / `Mod12345!` (`role = MODERATOR`)
+  - `mod2` / `mod2@vikids.local` / `Mod12345!` (`role = MODERATOR`)
 - Users: `user1` (`user1@vikids.local` / `User1234!`) và `user2` (`user2@vikids.local` / `User1234!`)

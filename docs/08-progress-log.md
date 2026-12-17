@@ -26,6 +26,52 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-17 15:20] — `P1-05` — Chuyển sang mô hình 100% Publish-First, bổ sung mức `CRITICAL` & Ưu tiên Hàng chờ theo Tác động (`priority_score`)
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE`
+- **Đã hoàn thành:**
+  - Chuyển toàn bộ luồng tạo/sửa bài viết (kể cả có ảnh, bài chia sẻ) và bình luận sang **100% Publish-First**: lưu ngay `visibility_status = 'PUBLISHED'` (hiển thị công khai lập tức, giữ `PENDING_MODERATION` trong enum/DB để tương thích ngược `V1`), đồng thời đẩy `ModerationJob (QUEUED)` + `AuditLog` trong cùng `@Transactional`; cập nhật State Machine khởi đầu tại `PUBLISHED`.
+  - Mở rộng **Policy Engine (`policy_version = "v1.0"`)** thành **5 mức `risk_tier` (`LOW`, `REVIEW`, `HIGH`, `CRITICAL`, `UNKNOWN`)**: `LOW` giữ `PUBLISHED`/`NOT_REQUIRED`, `REVIEW` (`0.35–0.70` / mâu thuẫn ngữ cảnh / OCR) giữ `PUBLISHED`/`QUEUED`, `HIGH` (`0.70–0.90` text / `0.70–0.85` ảnh / repeated harassment) chuyển `PUBLISHED_FLAGGED`/`QUEUED` (AI không tự rút), **`CRITICAL`** (`toxicity_score >= 0.90` hoặc `visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`) tự động rút tạm sang `HELD_FOR_REVIEW` + `QUEUED` + SSE `moderation.updated` gỡ khỏi UI tức thì, `UNKNOWN` (lỗi AI) giữ `PUBLISHED`/`QUEUED`; giữ lưới an toàn `>= 3` báo cáo hợp lệ tự rút tạm sang `HELD_FOR_REVIEW`.
+  - Chuyển sắp xếp hàng chờ kiểm duyệt (`queue`, `queue/next`, `ModerationAutoAssignService`) sang **`ORDER BY priority_score DESC, created_at ASC`** với công thức chuẩn `W_tier + (25 * report_count) + (10 * log2(view_count + 1)) + min(age_minutes * 0.2, 20)` (`W_tier`: `CRITICAL=75`, `APPEALED=70`, `HIGH=60`, `REVIEW=25`, `UNKNOWN=15`; `comments` kế thừa `posts.view_count`; `direct_messages` dùng `view_count = 0`).
+  - Cập nhật thiết kế DB (giữ nguyên **18 bảng**, không sửa `V1`): ở `V2` drop & tạo lại CHECK constraint `risk_tier` chấp nhận `'CRITICAL'` trên `posts`/`comments`, thêm `view_count` (`posts`), `report_count`, `priority_score` và index `(review_status, priority_score DESC, created_at ASC)`; ở `V3` thêm `report_count`, `priority_score` và `risk_tier` có `'CRITICAL'` cho `direct_messages`.
+  - Bổ sung `POST /api/v1/posts/{postId}/view` (khử trùng `userId`/IP trong `10–15 phút`), trường `viewCount` ở `PostResponse`, các trường `priorityScore`/`viewCount`/`reportCount` ở `GET /api/v1/moderation/queue`, thêm `PriorityScoreService.java` vào `docs/06-project-structure.md` và đồng bộ các task Chặng 2, 3, 5, 6, 7.
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`
+  - `README.md`
+  - `docs/architecture.md`
+  - `docs/01-srs-and-use-cases.md`
+  - `docs/02-business-flows.md`
+  - `docs/03-database-design.md`
+  - `docs/api-contracts.md`
+  - `docs/05-project-rules.md`
+  - `docs/06-project-structure.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Quét toàn văn 11 tệp (gồm cả `README.md`): không còn đoạn nào mô tả bài/bình luận mới treo ở `PENDING_MODERATION` hay bị rút ngay ở ngưỡng `>= 0.35`, và mọi chỗ nói về thứ tự hàng chờ đều thống nhất theo `priority_score DESC, created_at ASC`; giữ nguyên 18 bảng CSDL (`V1`–`V5`), `ViKids`, `com.vikids.social` và 8 Chặng.
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2: `P2-01` (kiểm tra/cài skill `ui-ux-pro-max`, cài Tailwind CSS & `StatusBadge` theo định vị ViKids) và `P2-02` / `P2-03` (viết Flyway `V2` & `V3` có `CRITICAL`, `view_count`, `report_count`, `priority_score`).
+
+### [2026-12-17 15:00] — `P1-05` — Bổ sung cơ chế Trạng thái Đang trực (`ON_DUTY` / `OFF_DUTY`) & Tự động Chia bài Kiểm duyệt (Auto-Dispatch) ở Chặng 5
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE`
+- **Đã hoàn thành:**
+  - Thiết kế gọn nhẹ không tạo thêm bảng lịch trực (giữ nguyên **18 bảng CSDL**, không sửa `V1`–`V4`): bổ sung Flyway **`V5__moderator_duty_status.sql`** thêm 2 cột `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE`, `duty_updated_at TIMESTAMPTZ` và partial index `(is_on_duty, duty_updated_at) WHERE role = 'MODERATOR' AND status = 'ACTIVE'` trên bảng `users`; lưu giới hạn `maxConcurrentClaims` (mặc định `3`) qua properties Backend.
+  - Đặc tả **cơ chế kiểm soát trạng thái Đang trực 3 lớp (chống treo bài)**: (1) Moderator chủ động bật/tắt `PATCH /api/v1/moderation/me/duty` (tắt nhả ngay toàn bộ `review_claims`, khôi phục `previous_review_status` và chia lại); (2) tự động đặt `is_on_duty = false` + nhả `review_claims` khi `POST /api/v1/auth/logout` hoặc mất kết nối SSE quá `2–3 phút`, kết hợp `lease_until = +10 phút`; (3) Admin giám sát danh sách đang trực qua `queue/stats` & `/admin/users`, tắt cưỡng bức qua `PATCH /api/v1/admin/users/{userId}/duty` (bắt buộc `reason`, ghi `audit_logs`) và tự tắt trực khi `SUSPENDED` hoặc thu hồi vai trò `MODERATOR`.
+  - Đặc tả thuật toán Auto-Dispatch (`ModerationAutoAssignService.java`): chạy `@Scheduled` mỗi `10–15 giây` + kích hoạt ngay khi có mục mới vào `QUEUED`/`APPEALED` hoặc Moderator bật `ON_DUTY`, chọn **Least-Loaded / Round-Robin**, khóa bằng `FOR UPDATE SKIP LOCKED`, tái sử dụng `review_claims` và phát sự kiện SSE **`queue.item_assigned`**; bổ sung `POST /api/v1/moderation/queue/next` kéo mục kế tiếp không bị `409 CLAIM_CONFLICT`.
+  - Cập nhật UI Moderator (`DutyToggle.tsx`, tab *"Được giao cho tôi"*, nút *"Nhận mục tiếp theo"*) và bổ sung tài khoản seed mẫu **`mod2`** (`mod2@vikids.local`) song song `mod1` trong `docs/api-contracts.md` và `DevDataSeeder` (`P2-05`).
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`
+  - `docs/01-srs-and-use-cases.md`
+  - `docs/02-business-flows.md`
+  - `docs/03-database-design.md`
+  - `docs/api-contracts.md`
+  - `docs/06-project-structure.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Đối chiếu chéo toàn bộ 8 tệp: khớp 100% tên cột (`is_on_duty`, `duty_updated_at`), 3 endpoint mới (`PATCH /api/v1/moderation/me/duty`, `POST /api/v1/moderation/queue/next`, `PATCH /api/v1/admin/users/{userId}/duty`), sự kiện SSE `queue.item_assigned`, `ModerationAutoAssignService.java`, `DutyToggle.tsx`, `mod2`, tổng số **18 bảng** và Flyway `V5__moderator_duty_status.sql`; giữ nguyên thương hiệu `ViKids` và `com.vikids.social`.
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2: `P2-01` (kiểm tra/cài skill `ui-ux-pro-max`, cài Tailwind CSS & `StatusBadge` theo định vị ViKids) và `P2-02` / `P2-03` (viết Flyway `V2__social_moderation_core.sql` & `V3__social_interactions_and_chat.sql`).
+
 ### [2026-12-17 11:42] — `P1-05` — Đổi tên thương hiệu sang **ViKids** (Mạng xã hội an toàn dành cho trẻ em Việt Nam) & Đồng bộ toàn bộ tài liệu, Base Project
 - **Phạm vi / Tầng:** `DOC` / `BE` / `AI` / `FE` / `OPS`
 - **Đã hoàn thành:**

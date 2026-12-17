@@ -15,8 +15,8 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
    - AI chỉ trả tín hiệu tham khảo (`decision_authority = "advisory"`), **không truy cập PostgreSQL** và **không tự động xóa bài hay khóa tài khoản**.
 3. **Kiểm duyệt viên con người người Việt 24/7 xử lý ca ngữ cảnh phức tạp:**
    - Hỗ trợ kiểm duyệt viên người Việt giải quyết nhanh các ca AI dễ nhầm: **mỉa mai (sarcasm), tiếng lóng/teencode, chơi chữ, ảnh meme chứa chữ ẩn ý, ảnh vùng xám nhạy cảm/bạo lực (nghệ thuật, y tế, phim/game), cuộc hội thoại kéo dài hoặc chuỗi bình luận công kích có hệ thống**.
-4. **Không chặn trải nghiệm người dùng (Async Moderation):**
-   - Đăng bài, bình luận, chia sẻ bài viết phản hồi ngay; quá trình AI chạy bất đồng bộ qua hàng đợi có timeout, retry, idempotency và chống ghi đè kết quả cũ.
+4. **Trải nghiệm mượt mà 100% Publish-First (Async Moderation):**
+   - Thao tác đăng/sửa bài viết (kể cả bài có ảnh, bài chia sẻ) và bình luận **hiển thị công khai ngay (`PUBLISHED`)** mà không treo chờ duyệt; AI chạy bất đồng bộ qua hàng đợi có timeout, retry, idempotency và chống ghi đè kết quả cũ. Chỉ trường hợp vi phạm cực cao (`CRITICAL`) hoặc nhận `>= 3` báo cáo hợp lệ mới tự động rút tạm sang `HELD_FOR_REVIEW`.
 
 ---
 
@@ -30,13 +30,13 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 | Bình luận đa cấp (`parent_id`), thả tim bài viết/bình luận, chia sẻ bài viết | ✗ | ✓ | ✓ | ✓ |
 | Gửi/chấp nhận lời mời kết bạn, hủy kết bạn, chặn người dùng (`Block`) | ✗ | ✓ | ✓ | ✓ |
 | Nhắn tin riêng tư 1–1 (`Direct Message`) với người không bị chặn | ✗ | ✓ | ✓ | ✓ |
-| Xem trạng thái kiểm duyệt nội dung **của chính mình** (`PENDING`, `HELD`, `HIDDEN`) | ✗ | ✓ | ✓ | ✓ |
+| Xem trạng thái kiểm duyệt nội dung **của chính mình** (`PUBLISHED`, `PUBLISHED_FLAGGED`, `HELD_FOR_REVIEW`, `HIDDEN`) | ✗ | ✓ | ✓ | ✓ |
 | Báo cáo (`Report`) bài viết, bình luận hoặc tin nhắn vi phạm | ✗ | ✓ | ✓ | ✓ |
 | Gửi kháng nghị (`Appeal`) đối với nội dung của mình bị ẩn/tạm giữ | ✗ | ✓ | ✓ | ✓ |
 | Xem hàng chờ kiểm duyệt 24/7, xem toàn cảnh chuỗi hội thoại, ảnh/OCR & bằng chứng AI | ✗ | ✗ | ✓ | ✓ |
-| Nhận duyệt (`Claim`), gắn nhãn người duyệt & `edge_case_tags`, quyết định Ẩn/Khôi phục, giải quyết Kháng nghị | ✗ | ✗ | ✓ | ✓ |
+| Bật/tắt trạng thái Đang trực (`ON_DUTY`/`OFF_DUTY`), nhận chia bài tự động (Auto-Dispatch), kéo nhanh mục kế tiếp (`queue/next`), nhận duyệt (`Claim`), gắn nhãn & `edge_case_tags`, quyết định Ẩn/Khôi phục, giải quyết Kháng nghị | ✗ | ✗ | ✓ | ✓ |
 | Xem lịch sử kiểm toán (`Audit Logs`) | ✗ | ✗ | ✓ (phạm vi duyệt) | ✓ |
-| Quản lý tài khoản, phân quyền (`MODERATOR`), khóa/mở tài khoản, cấu hình `policy_version` | ✗ | ✗ | ✗ | ✓ |
+| Quản lý tài khoản, phân quyền (`MODERATOR`), khóa/mở tài khoản, giám sát & tắt cưỡng bức trạng thái trực, cấu hình `policy_version` | ✗ | ✗ | ✗ | ✓ |
 
 > **Quy tắc kiểm soát hiển thị tại API (Bắt buộc):**
 > - Mọi nội dung ở trạng thái `PENDING_MODERATION`, `HELD_FOR_REVIEW`, `HIDDEN`, `DELETED_BY_AUTHOR` **không bao giờ được trả về** cho Guest hoặc User khác (kể cả qua API chia sẻ hay tải ảnh).
@@ -73,18 +73,19 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 - **UC-08 — Kiểm duyệt Hình ảnh (Image OCR & Visual Safety: Khiêu dâm / Bạo lực):**
   - **OCR tiếng Việt:** Trích xuất `ocr_text` + tọa độ `ocr_boxes_json` từ ảnh đính kèm bài viết bằng `PaddleOCR` / `VietOCR`, đưa `ocr_text` qua cùng bộ nhận diện văn bản độc hại.
   - **Visual Safety (Pretrained):** Chấm điểm `visual_nsfw` (khiêu dâm/khỏa thân) và `visual_violence` (bạo lực/máu me/vũ khí) lưu vào `visual_safety_json`.
-  - **Hợp nhất:** Ghi rõ điểm từng nguồn (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`); nếu nghi ngờ NSFW/bạo lực (`>= 0.35`) luôn đẩy `HELD_FOR_REVIEW` chờ kiểm duyệt viên người Việt thẩm định (làm mờ ảnh mặc định); nếu caption và OCR mâu thuẫn hoặc độ tin cậy OCR thấp → đánh cờ `NEEDS_REVIEW`.
-- **UC-09 — Policy Engine & Cập nhật Realtime:** Backend áp dụng `policy_version = "v1.0"`, cập nhật `risk_tier`, `visibility_status`, `review_status`, lưu `ai_analyses` + `attack_events` + `audit_logs`, và phát sự kiện SSE.
+  - **Hợp nhất theo Policy 5 mức (`LOW`, `REVIEW`, `HIGH`, `CRITICAL`, `UNKNOWN`):** Ghi rõ điểm từng nguồn (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`); ở mức `REVIEW` (`0.35–0.70`, hoặc caption–OCR mâu thuẫn / độ tin cậy OCR thấp) giữ `PUBLISHED` + `QUEUED`, mức `HIGH` (`0.70–0.85` ảnh / `0.70–0.90` văn bản) chuyển `PUBLISHED_FLAGGED` + `QUEUED`, chỉ khi chạm ngưỡng **`CRITICAL`** (`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85` hoặc `toxicity_score >= 0.90`) Policy Engine mới tự động rút tạm sang `HELD_FOR_REVIEW` + `QUEUED` (làm mờ ảnh mặc định trên UI Moderator).
+- **UC-09 — Policy Engine, Tính điểm Ưu tiên (`priority_score`) & Cập nhật Realtime:** Backend áp dụng `policy_version = "v1.0"` (5 mức `risk_tier`), tính `priority_score` theo tác động (`W_tier`, `report_count`, `view_count`, `age_minutes`), lưu `ai_analyses` + `attack_events` + `audit_logs`, và phát sự kiện SSE (gỡ bài ngay trên UI nếu rút tạm do `CRITICAL`).
 
 ### 3.3. Phân hệ Kiểm duyệt viên người Việt 24/7 & Quản trị (Moderator / Admin)
-- **UC-10 — Hàng chờ ưu tiên 24/7 & Claim chống đụng độ:**
-  - Lọc hàng chờ theo `risk_tier` (`HIGH`, `REVIEW`, `UNKNOWN`), `review_status` (`APPEALED`, `QUEUED`, `UNDER_REVIEW`), loại nội dung (`POST`, `COMMENT`, `DIRECT_MESSAGE`), và sắp xếp theo mức độ khẩn cấp + thời gian chờ (SLA).
-  - Nhận khóa mềm `review_claims` (`lease_until = 10 phút`) để nhiều kiểm duyệt viên trực ca cùng lúc không xử lý đè nhau.
+- **UC-10 — Hàng chờ ưu tiên theo tác động (`priority_score`), Trạng thái Đang trực (`ON_DUTY`/`OFF_DUTY`) & Tự động Chia bài / Claim chống đụng độ:**
+  - Lọc hàng chờ theo `risk_tier` (`CRITICAL`, `HIGH`, `REVIEW`, `UNKNOWN`), `review_status` (`APPEALED`, `QUEUED`, `UNDER_REVIEW`), loại nội dung (`POST`, `COMMENT`, `DIRECT_MESSAGE`), bộ lọc *"Được giao cho tôi"* (`assignedToMe`), và sắp xếp thống nhất theo **`ORDER BY priority_score DESC, created_at ASC`** dựa trên mức độ rủi ro, số lượt báo cáo, lượt xem và thời gian chờ.
+  - **Quản lý trạng thái Đang trực 3 lớp (chống treo bài):** Kiểm duyệt viên chủ động bật/tắt `ON_DUTY`/`OFF_DUTY` (`PATCH /api/v1/moderation/me/duty`); hệ thống tự động tắt trực và nhả toàn bộ `review_claims` khi đăng xuất (`POST /api/v1/auth/logout`) hoặc mất kết nối SSE quá `2–3 phút`, đồng thời giữ khóa mềm `lease_until = 10 phút` để thu hồi bài mở nhưng không thao tác.
+  - **Tự động Chia bài (Auto-Dispatch) & Kéo mục kế tiếp:** Backend tự động phân phối mục có `priority_score` cao nhất bằng `FOR UPDATE SKIP LOCKED` theo thuật toán **Least-Loaded / Round-Robin** (tối đa `maxConcurrentClaims`, mặc định `3` mục/người) tới các Moderator đang `ON_DUTY` và đẩy thông báo realtime qua SSE `queue.item_assigned`; hỗ trợ nút *"Nhận mục tiếp theo"* (`POST /api/v1/moderation/queue/next`) không gặp `409 CLAIM_CONFLICT`, song song vẫn giữ `POST /claim` thủ công cho ca đặc biệt.
 - **UC-11 — Xem toàn cảnh chuỗi hội thoại, OCR, Ảnh nhạy cảm & Ra quyết định chuyên sâu:**
   - Xem đầy đủ: nội dung gốc, **toàn bộ chuỗi hội thoại kéo dài / cây bình luận**, ảnh kèm lớp phủ khung chữ OCR (`ocr_text`, `ocr_boxes_json`) và **lớp làm mờ mặc định (blur) kèm nút mở xem** nếu bị gắn cờ NSFW/bạo lực (`visual_safety_json`), điểm AI, danh sách `attack_events` lặp lại và các `reports`.
   - Chọn quyết định (`APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`), chọn nhãn chuẩn người duyệt (`human_label`: `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`), gắn thẻ ca khó (`edge_case_tags`: `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`) và **bắt buộc nhập lý do**.
 - **UC-12 — Giải quyết Kháng nghị (`Appeals`):** Xem lại quyết định cũ, lý do tác giả và bằng chứng mới, chấp nhận (`UPHELD` → khôi phục `PUBLISHED`) hoặc bác bỏ (`REJECTED`) kèm `resolution_reason`.
-- **UC-13 — Quản trị Hệ thống (`Admin`):** Quản lý người dùng, cấp/thu hồi vai trò `MODERATOR`, khóa/mở tài khoản vi phạm lặp lại có xác nhận + lý do, giám sát sức khỏe hàng đợi (`queue/stats`, SLA chờ duyệt, tỷ lệ lỗi AI) và quản lý cấu hình `policy_version`.
+- **UC-13 — Quản trị Hệ thống (`Admin`):** Quản lý người dùng, cấp/thu hồi vai trò `MODERATOR`, khóa/mở tài khoản vi phạm lặp lại có xác nhận + lý do; **giám sát danh sách Moderator đang `ON_DUTY` & số mục đang giữ** trong `queue/stats` và trang quản trị; **tắt cưỡng bức trạng thái trực** (`PATCH /api/v1/admin/users/{userId}/duty`, bắt buộc `reason`, ghi `audit_logs`, nhả ngay toàn bộ `review_claims`; tự động tắt trực & nhả `review_claims` khi khóa tài khoản `SUSPENDED` hoặc thu hồi vai trò `MODERATOR`); giám sát sức khỏe hàng đợi (SLA, tỷ lệ lỗi AI) và quản lý cấu hình `policy_version`.
 
 ---
 

@@ -45,6 +45,8 @@ erDiagram
         varchar password_hash
         varchar role
         varchar status
+        boolean is_on_duty
+        timestamptz duty_updated_at
         timestamptz created_at
     }
 
@@ -59,6 +61,9 @@ erDiagram
         varchar review_status
         varchar risk_tier
         varchar policy_version
+        bigint view_count
+        int report_count
+        double priority_score
         varchar create_key
         varchar request_hash
         timestamptz created_at
@@ -93,6 +98,8 @@ erDiagram
         varchar review_status
         varchar risk_tier
         varchar policy_version
+        int report_count
+        double priority_score
         varchar create_key
         varchar request_hash
         timestamptz created_at
@@ -145,6 +152,8 @@ erDiagram
         varchar visibility_status
         varchar review_status
         varchar risk_tier
+        int report_count
+        double priority_score
         varchar create_key
         varchar request_hash
         timestamptz created_at
@@ -276,20 +285,22 @@ erDiagram
 ## 2. Đặc tả chi tiết các nhóm bảng
 
 ### 2.1. Nhóm Tài khoản, Nội dung & Hình ảnh (OCR + Visual Safety) (4 bảng)
-1. **`users`**: Tài khoản, hồ sơ (`display_name`, `bio`, `avatar_url`) và phân quyền.
-   - Ràng buộc: `username` (`UNIQUE`, 3–30 ký tự), `email` (`UNIQUE`), `role IN ('USER','MODERATOR','ADMIN')`, `status IN ('ACTIVE','SUSPENDED')`.
+1. **`users`**: Tài khoản, hồ sơ (`display_name`, `bio`, `avatar_url`), phân quyền và trạng thái trực kiểm duyệt (`is_on_duty`, `duty_updated_at`).
+   - Ràng buộc: `username` (`UNIQUE`, 3–30 ký tự), `email` (`UNIQUE`), `role IN ('USER','MODERATOR','ADMIN')`, `status IN ('ACTIVE','SUSPENDED')`, `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE`, `duty_updated_at TIMESTAMPTZ`.
+   - *(Ghi chú gọn nhẹ: không tạo thêm bảng lịch trực mới — giữ nguyên tổng số **18 bảng**; giới hạn số mục tối đa mỗi kiểm duyệt viên giữ cùng lúc `maxConcurrentClaims` mặc định `3` lưu ở cấu hình ứng dụng Backend properties.)*
 2. **`posts`**: Bài đăng chính và bài chia sẻ (`shared_post_id NULL REFERENCES posts(id)`, `CHECK (shared_post_id <> id)`).
    - Phiên bản hóa: `content_revision`, `decision_version`, `policy_version`.
+   - Tác động & Ưu tiên hàng chờ: `view_count BIGINT NOT NULL DEFAULT 0`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`.
    - Idempotency: `UNIQUE (author_id, create_key)` (khi `create_key IS NOT NULL`) + `request_hash`.
-   - Trạng thái:
+   - Trạng thái (100% Publish-First — tạo mới/sửa bài đặt ngay `visibility_status = 'PUBLISHED'`; giữ `'PENDING_MODERATION'` trong CHECK constraint để tương thích ngược `V1`):
      - `visibility_status IN ('PENDING_MODERATION','PUBLISHED','PUBLISHED_FLAGGED','HELD_FOR_REVIEW','HIDDEN','DELETED_BY_AUTHOR')`
      - `review_status IN ('NOT_REQUIRED','QUEUED','UNDER_REVIEW','APPROVED','REJECTED','APPEALED','RESOLVED')`
-     - `risk_tier IN ('LOW','REVIEW','HIGH','UNKNOWN')`
+     - `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` *(5 mức — bắt buộc drop & tạo lại CHECK constraint ở `V2` để hỗ trợ `'CRITICAL'`)*
 3. **`post_media`**: Lưu tệp ảnh đính kèm bài viết, dữ liệu chữ trích xuất bằng OCR và điểm an toàn thị giác (NSFW/bạo lực).
    - Các cột chuẩn (12 cột): `id`, `post_id`, `uploader_id`, `media_type` (`CHECK (media_type IN ('IMAGE'))`, mặc định `'IMAGE'`), `storage_path`, `mime_type` (`image/jpeg`, `image/png`, `image/webp`), `file_size_bytes` (`<= 5MB`), `sha256_checksum`, `ocr_text`, `ocr_boxes_json` (tọa độ vùng chữ trên ảnh/meme/ảnh chụp màn hình), `visual_safety_json` (điểm `nsfw_score`, `violence_score`, `labels`, `model_version` từ nhánh Visual Safety), `created_at`.
    - Quyền xem tệp luôn kiểm tra theo `posts.visibility_status`.
 4. **`comments`**: Bình luận & cây trả lời nhiều cấp.
-   - `post_id FK`, `parent_id FK` (`parent_id <> id`, cùng `post_id`, `depth BETWEEN 0 AND 32`), versioning & idempotency tương tự `posts`.
+   - `post_id FK`, `parent_id FK` (`parent_id <> id`, cùng `post_id`, `depth BETWEEN 0 AND 32`), versioning, idempotency, 5 mức `risk_tier` (`'CRITICAL'` ở `V2`) và cột ưu tiên `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0` (kế thừa `posts.view_count` khi tính `priority_score`).
 
 ### 2.2. Nhóm Tương tác Mạng xã hội & Nhắn tin (6 bảng)
 5. **`post_likes`** & 6. **`comment_likes`**: Khóa chính tổng hợp `(post_id, user_id)` và `(comment_id, user_id)` — đảm bảo mỗi người thả tim tối đa 1 lần, toggle idempotent.
@@ -298,7 +309,7 @@ erDiagram
    - `requester_id`: người gửi lời mời hoặc người thực hiện chặn; `status IN ('PENDING','ACCEPTED','BLOCKED')`.
 8. **`conversations`** & 9. **`conversation_participants`**: Hội thoại 1–1 (`type = 'DIRECT'`), theo dõi `last_message_at` và `last_read_at` của từng thành viên.
 10. **`direct_messages`**: Tin nhắn riêng tư 1–1.
-    - Mặc định `visibility_status = 'PUBLISHED'`, `review_status = 'NOT_REQUIRED'` (riêng tư giữa 2 bên). Chỉ khi bị báo cáo (`reports`), `review_status` chuyển sang `QUEUED` và AI phân tích ngữ cảnh hội thoại (10 tin gần nhất) để Moderator 24/7 xem xét.
+    - Mặc định `visibility_status = 'PUBLISHED'`, `review_status = 'NOT_REQUIRED'` (riêng tư giữa 2 bên), hỗ trợ 5 mức `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` cùng `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0` (`view_count = 0` khi tính điểm ưu tiên). Chỉ khi bị báo cáo (`reports`), `review_status` chuyển sang `QUEUED` và AI phân tích ngữ cảnh hội thoại (10 tin gần nhất) để Moderator 24/7 xem xét.
 
 ### 2.3. Nhóm Hàng đợi & Phân tích AI (3 bảng)
 11. **`moderation_jobs`**: Hàng đợi bền vững (`FOR UPDATE SKIP LOCKED`).
@@ -321,9 +332,10 @@ erDiagram
 
 | Bảng | Chỉ mục đề xuất | Mục đích truy vấn |
 | :--- | :--- | :--- |
-| `posts` | `(visibility_status, created_at DESC, id DESC)` | Tải Social Feed chỉ lấy bài công khai, phân trang ổn định |
-| `comments` | `(post_id, created_at ASC, id ASC)` và `(parent_id)` | Tải luồng hội thoại kéo dài đúng thứ tự thời gian & dựng cây reply |
-| `direct_messages` | `(conversation_id, created_at DESC, id DESC)` | Tải lịch sử tin nhắn 1–1 & gom ngữ cảnh khi bị báo cáo |
+| `users` | Partial index `(is_on_duty, duty_updated_at) WHERE role = 'MODERATOR' AND status = 'ACTIVE'` | Lọc nhanh danh sách kiểm duyệt viên đang trực (`ON_DUTY`) cho Auto-Dispatch |
+| `posts` | `(visibility_status, created_at DESC, id DESC)` và `(review_status, priority_score DESC, created_at ASC)` | Tải Social Feed công khai & sắp xếp hàng chờ kiểm duyệt theo tác động `priority_score` |
+| `comments` | `(post_id, created_at ASC, id ASC)`, `(parent_id)` và `(review_status, priority_score DESC, created_at ASC)` | Tải luồng hội thoại, dựng cây reply & sắp xếp hàng chờ kiểm duyệt theo `priority_score` |
+| `direct_messages` | `(conversation_id, created_at DESC, id DESC)` và `(review_status, priority_score DESC, created_at ASC)` | Tải lịch sử tin nhắn 1–1, gom ngữ cảnh & ưu tiên tin nhắn bị báo cáo theo `priority_score` |
 | `friendships` | `(user_low_id, status)` và `(user_high_id, status)` | Tra cứu danh sách bạn bè và kiểm tra trạng thái chặn nhanh |
 | `moderation_jobs` | `(status, next_retry_at, created_at)` | Worker lấy job sẵn sàng nhanh với `FOR UPDATE SKIP LOCKED` |
 | `attack_events` | `(post_id, actor_user_id, target_user_id, event_timestamp)` | Gom bằng chứng công kích lặp lại trong chuỗi comment |
@@ -336,9 +348,15 @@ erDiagram
 - **`V1__init_schema.sql` (Đã tạo ở Base Project — KHÔNG CHỈNH SỬA):** 6 bảng nền (`users`, `posts`, `comments`, `moderation_jobs`, `ai_analyses`, `audit_logs`).
 - **`V2__social_moderation_core.sql` (Chặng 2):**
   - Bổ sung hồ sơ cho `users` (`display_name`, `bio`, `avatar_url`).
-  - Nâng cấp `posts`, `comments` (`shared_post_id`, `depth`, `decision_version`, `policy_version`, `create_key`, `request_hash`, unique index idempotency).
+  - Nâng cấp `posts` (`shared_post_id`, `decision_version`, `policy_version`, `view_count BIGINT NOT NULL DEFAULT 0`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `create_key`, `request_hash`, unique index idempotency) và `comments` (`depth`, `decision_version`, `policy_version`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `create_key`, `request_hash`, unique index idempotency).
+  - **Bắt buộc cập nhật CHECK constraints (không sửa `V1`):**
+    - `ALTER TABLE moderation_jobs DROP CONSTRAINT ck_jobs_status;` và tạo lại chấp nhận `'FAILED_PERMANENTLY'` (thay `'FAILED'`), đồng thời mở rộng `ck_jobs_entity` hỗ trợ `'DIRECT_MESSAGE'`.
+    - **DROP (nếu tồn tại) và tạo lại CHECK constraint `risk_tier`** trên `posts` và `comments` để chấp nhận 5 mức `IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')`.
+  - Tạo index hàng chờ ưu tiên `(review_status, priority_score DESC, created_at ASC)` trên cả `posts` và `comments`.
   - Nâng cấp `moderation_jobs` (`request_id`, `expected_decision_version`, `policy_version`, `outcome`, `claim_token`, `lease_until`, `next_retry_at`).
-  - **Lưu ý quan trọng:** Phải `ALTER TABLE moderation_jobs DROP CONSTRAINT ck_jobs_status;` và tạo lại constraint chấp nhận `'FAILED_PERMANENTLY'` (thay cho `'FAILED'` ở `V1`), đồng thời mở rộng `ck_jobs_entity` hỗ trợ `'DIRECT_MESSAGE'`.
   - Tạo mới 5 bảng: `post_media` (`media_type` chỉ nhận `'IMAGE'`, kèm `ocr_text`, `ocr_boxes_json`, `visual_safety_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
-- **`V3__social_interactions_and_chat.sql` (Chặng 2):** Tạo 6 bảng mạng xã hội: `post_likes`, `comment_likes`, `friendships`, `conversations`, `conversation_participants`, `direct_messages`.
+- **`V3__social_interactions_and_chat.sql` (Chặng 2):** Tạo 6 bảng mạng xã hội: `post_likes`, `comment_likes`, `friendships`, `conversations`, `conversation_participants`, `direct_messages` (bổ sung `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` và index `(review_status, priority_score DESC, created_at ASC)`).
 - **`V4__harassment_events.sql` (Chặng 4):** Tạo bảng `attack_events` và các chỉ mục cho phân tích lặp lại & chuỗi hội thoại dài.
+- **`V5__moderator_duty_status.sql` (Chặng 5 — KHÔNG sửa `V1`–`V4`, KHÔNG tạo bảng mới, giữ nguyên 18 bảng):**
+  - `ALTER TABLE users` bổ sung 2 cột: `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE` và `duty_updated_at TIMESTAMPTZ`.
+  - Tạo partial index trên `users (is_on_duty, duty_updated_at) WHERE role = 'MODERATOR' AND status = 'ACTIVE'` để Backend lọc nhanh danh sách kiểm duyệt viên đang trực cho Auto-Dispatch.

@@ -27,7 +27,7 @@ lamDoAnBanMoi/
 │   ├── architecture.md                         # Kiến trúc 3 tầng, AI Text / Image (OCR & Visual Safety) / Context & Mod 24/7
 │   ├── 01-srs-and-use-cases.md                 # SRS, Use Cases (Social + AI + Mod 24/7) & RBAC
 │   ├── 02-business-flows.md                    # Luồng nghiệp vụ, State Machine, Policy v1.0 & Quyết định KT
-│   ├── 03-database-design.md                   # CSDL 18 bảng PostgreSQL 16, ERD & Flyway V1–V4
+│   ├── 03-database-design.md                   # CSDL 18 bảng PostgreSQL 16, ERD & Flyway V1–V5
 │   ├── api-contracts.md                        # Giao kèo REST API (đủ JSON), Admin, SSE & Internal AI
 │   ├── 05-project-rules.md                     # Quy tắc kỹ thuật, bảo mật, ML & DoD
 │   ├── 06-project-structure.md                 # Cây thư mục dự án (tài liệu này)
@@ -127,7 +127,7 @@ backend/
     │   │   │   ├── SecurityConfig.java
     │   │   │   ├── ViKidsProperties.java
     │   │   │   ├── AsyncSchedulingConfig.java
-    │   │   │   ├── DevDataSeeder.java          # Seed admin, mod1, user1, user2 ở profile local/dev
+    │   │   │   ├── DevDataSeeder.java          # Seed admin, mod1, mod2, user1, user2 ở profile local/dev
     │   │   │   └── WebConfig.java
     │   │   ├── health/
     │   │   │   └── HealthController.java
@@ -199,10 +199,12 @@ backend/
     │   │   │   │   └── AiModerationClient.java
     │   │   │   ├── policy/
     │   │   │   │   ├── PolicyEngine.java
-    │   │   │   │   └── PolicyConfig.java
+    │   │   │   │   ├── PolicyConfig.java
+    │   │   │   │   └── PriorityScoreService.java   # Tính & cập nhật priority_score theo W_tier, report_count, view_count & age_minutes
     │   │   │   ├── ModerationQueueController.java
     │   │   │   ├── ModerationPreviewController.java
     │   │   │   ├── ModerationWorkflowService.java
+    │   │   │   ├── ModerationAutoAssignService.java # (Chặng 5) Trạng thái ON_DUTY/OFF_DUTY 3 lớp, Auto-Dispatch theo priority_score DESC & SSE queue.item_assigned
     │   │   │   └── ModerationDtos.java
     │   │   ├── report/                         # UC-05: Báo cáo POST / COMMENT / DIRECT_MESSAGE
     │   │   │   ├── ReportEntity.java
@@ -236,7 +238,8 @@ backend/
     │           ├── V1__init_schema.sql
     │           ├── V2__social_moderation_core.sql
     │           ├── V3__social_interactions_and_chat.sql
-    │           └── V4__harassment_events.sql
+    │           ├── V4__harassment_events.sql
+    │           └── V5__moderator_duty_status.sql # (Chặng 5) Bổ sung is_on_duty, duty_updated_at & partial index trên users (giữ nguyên 18 bảng)
     └── test/
         ├── java/com/vikids/social/
         │   ├── ViKidsApplicationTests.java
@@ -337,8 +340,8 @@ frontend/
     │   ├── messages/page.tsx                   # Nhắn tin riêng tư 1–1 realtime + nút Báo cáo tin nhắn
     │   ├── me/moderation/page.tsx              # Theo dõi trạng thái kiểm duyệt & kháng nghị cá nhân
     │   ├── moderation/                         # Khu vực Kiểm duyệt viên người Việt 24/7
-    │   │   ├── layout.tsx                      # Sidebar + thanh SLA / Queue Stats
-    │   │   ├── queue/page.tsx                  # Hàng chờ ưu tiên (lọc riskTier/reviewStatus/entityType)
+    │   │   ├── layout.tsx                      # Sidebar + nút gạt DutyToggle (ON_DUTY/OFF_DUTY) + thanh SLA / Queue Stats
+    │   │   ├── queue/page.tsx                  # Hàng chờ ưu tiên theo priority_score DESC (tab "Được giao cho tôi", nút "Nhận mục tiếp theo", lọc riskTier=CRITICAL|HIGH|REVIEW|UNKNOWN)
     │   │   ├── items/[entityType]/[id]/page.tsx# Chi tiết kiểm duyệt toàn cảnh (chuỗi cmt, ảnh/OCR, AI, Claim, Decision)
     │   │   └── appeals/page.tsx                # Xử lý kháng nghị
     │   └── admin/
@@ -356,6 +359,7 @@ frontend/
     │   ├── reports/ReportModal.tsx
     │   ├── appeals/AppealModal.tsx
     │   └── moderation/
+    │       ├── DutyToggle.tsx                  # (Chặng 5) Nút gạt Đang trực (ON_DUTY) / Nghỉ trực (OFF_DUTY) gọi PATCH /moderation/me/duty
     │       ├── QueueTable.tsx
     │       ├── AiEvidencePanel.tsx             # Điểm AI, nguồn caption_or_text/ocr/visual_nsfw/visual_violence, target, repeated evidence
     │       ├── MediaEvidenceViewer.tsx         # (Chặng 6) Hiển thị ảnh kèm khung chữ OCR, điểm Visual Safety & làm mờ mặc định ảnh NSFW/bạo lực (click to reveal)
