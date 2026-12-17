@@ -29,7 +29,7 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 | Đăng bài (văn bản + ảnh), sửa/xóa mềm nội dung của mình | ✗ | ✓ | ✓ | ✓ |
 | Bình luận đa cấp (`parent_id`), thả tim bài viết/bình luận, chia sẻ bài viết | ✗ | ✓ | ✓ | ✓ |
 | Gửi/chấp nhận lời mời kết bạn, hủy kết bạn, chặn người dùng (`Block`) | ✗ | ✓ | ✓ | ✓ |
-| Nhắn tin riêng tư 1–1 (`Direct Message`) với người không bị chặn | ✗ | ✓ | ✓ | ✓ |
+| Nhắn tin riêng tư 1–1 (`Direct Message`: văn bản & ảnh `IMAGE` ≤ 5MB) với người không bị chặn | ✗ | ✓ | ✓ | ✓ |
 | Xem trạng thái kiểm duyệt nội dung **của chính mình** (`PUBLISHED`, `PUBLISHED_FLAGGED`, `HELD_FOR_REVIEW`, `HIDDEN`) | ✗ | ✓ | ✓ | ✓ |
 | Báo cáo (`Report`) bài viết, bình luận hoặc tin nhắn vi phạm | ✗ | ✓ | ✓ | ✓ |
 | Gửi kháng nghị (`Appeal`) đối với nội dung của mình bị ẩn/tạm giữ | ✗ | ✓ | ✓ | ✓ |
@@ -40,7 +40,7 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 
 > **Quy tắc kiểm soát hiển thị tại API (Bắt buộc):**
 > - Mọi nội dung ở trạng thái `PENDING_MODERATION`, `HELD_FOR_REVIEW`, `HIDDEN`, `DELETED_BY_AUTHOR` **không bao giờ được trả về** cho Guest hoặc User khác (kể cả qua API chia sẻ hay tải ảnh).
-> - Tin nhắn riêng tư (`direct_messages`) chỉ 2 người tham gia hội thoại xem được; Moderator chỉ được phép xem đoạn tin nhắn **kèm ngữ cảnh tối thiểu (10 tin gần nhất) khi có người tham gia chủ động gửi `Report`** (bảo vệ quyền riêng tư).
+> - Tin nhắn riêng tư (`direct_messages`, gồm cả ảnh đính kèm `media_id`) chỉ 2 người tham gia hội thoại xem được; ảnh trong DM có lá chắn **Zero-Human-Eyes Shield** (AI tự làm mờ khi `HIGH`, tự ẩn khi `CRITICAL`, nhưng luôn giữ `review_status = NOT_REQUIRED` — **không bao giờ tự đẩy lên hàng chờ Moderator**). Moderator chỉ được phép xem đoạn tin nhắn + ảnh (làm mờ mặc định) **kèm ngữ cảnh tối thiểu (10 tin gần nhất) khi có người tham gia chủ động gửi `Report` hoặc người gửi gửi `Appeal`** (`RULE-S07`).
 
 ---
 
@@ -59,14 +59,14 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 - **UC-04 — Kết bạn, Chặn & Nhắn tin riêng tư (Friendship & Direct Messaging):**
   - Gửi lời mời kết bạn, chấp nhận, từ chối, hủy kết bạn, xem danh sách bạn bè & lời mời đang chờ.
   - **Chặn người dùng (`BLOCKED`):** Khi A chặn B, hai bên không thể nhắn tin, không thể gửi lời mời kết bạn, và B không thể bình luận/trả lời vào bài của A (biện pháp bảo vệ chủ động chống quấy rối).
-  - Nhắn tin 1–1 realtime (SSE): tạo/mở cuộc hội thoại giữa 2 người dùng, gửi/nhận tin nhắn văn bản, đánh dấu đã đọc, và cho phép **Báo cáo tin nhắn quấy rối** (khi đó cửa sổ 10 tin nhắn gần nhất được đưa vào hàng chờ Moderator kèm phân tích AI).
+  - Nhắn tin 1–1 realtime (SSE): tạo/mở cuộc hội thoại giữa 2 người dùng, gửi/nhận **tin nhắn văn bản và/hoặc hình ảnh (`IMAGE` ≤ `5MB` dùng chung `POST /api/v1/media/upload`)**, đánh dấu đã đọc, và cho phép **Báo cáo tin nhắn quấy rối** (khi đó cửa sổ 10 tin nhắn gần nhất + ảnh nếu có được đưa vào hàng chờ Moderator kèm phân tích AI). Riêng tin nhắn có đính kèm ảnh được kích hoạt tự động **Zero-Human-Eyes Shield** (AI quét OCR + Visual Safety để tự làm mờ cảnh báo `HIGH` hoặc tự rút `CRITICAL` bảo vệ trẻ em mà vẫn giữ `review_status = NOT_REQUIRED`, tuyệt đối không mở cho Moderator khi chưa có `Report`/`Appeal`).
 - **UC-05 — Theo dõi kiểm duyệt cá nhân, Báo cáo & Kháng nghị:**
   - Xem bảng trạng thái kiểm duyệt nội dung của chính mình (`/me/moderation`).
   - Gửi `Report` cho bài viết, bình luận hoặc tin nhắn (chống báo cáo trùng trên cùng `content_revision`).
   - Gửi `Appeal` kèm lý do đối với nội dung của mình bị `HIDDEN` hoặc `HELD_FOR_REVIEW`.
 
 ### 3.2. Phân hệ AI Kiểm duyệt Text, Image (OCR & Visual Safety) & Context (Worker + Python AI Service)
-- **UC-06 — Lập lịch & Gom ngữ cảnh hội thoại kéo dài:** Mỗi lần tạo/sửa bài viết (kể cả bài share có caption), bình luận hoặc tin nhắn bị báo cáo, Backend tạo 1 `ModerationJob` gắn `(entity_type, entity_id, content_revision, expected_decision_version)`. Worker gom ngữ cảnh gồm bài đăng gốc, bình luận cha và cửa sổ tối đa `N` (mặc định 15 bình luận hoặc 10 tin nhắn) gần nhất.
+- **UC-06 — Lập lịch & Gom ngữ cảnh hội thoại kéo dài:** Mỗi lần tạo/sửa bài viết (kể cả bài share có caption), bình luận, **tin nhắn 1–1 có đính kèm ảnh** (chế độ Zero-Human-Eyes) hoặc tin nhắn bị báo cáo, Backend tạo 1 `ModerationJob` gắn `(entity_type, entity_id, content_revision, expected_decision_version)`. Worker gom ngữ cảnh gồm bài đăng gốc, bình luận cha và cửa sổ tối đa `N` (mặc định 15 bình luận hoặc 10 tin nhắn) gần nhất.
 - **UC-07 — AI Nhận diện Văn bản, Tiếng lóng & Bắt nạt lặp lại:**
   - Chấm điểm `toxicity_score` (ViSoBERT / PhoBERT / Baseline TF-IDF+SVM), quét từ điển từ cấm/chửi thề/teencode có phiên bản (`lexicon_version`).
   - Xác định `target_user_id` (hoặc `UNKNOWN`), đánh giá tín hiệu ngữ cảnh giảm nhẹ (trích dẫn/can ngăn/xin lỗi) và phát hiện `repeated_harassment` trên chuỗi bình luận kéo dài kèm `evidence_comment_ids`.
@@ -102,5 +102,5 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 ---
 
 ## 5. Ngoài phạm vi / Hướng phát triển tương lai
-- Kiểm duyệt tệp **Audio, Video, Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** nằm ngoài phạm vi triển khai hiện tại và là hướng mở rộng cho các phiên bản sau của hệ thống.
+- Kiểm duyệt và gửi tệp **Audio, Video (kể cả trong tin nhắn 1–1), Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** nằm ngoài phạm vi triển khai hiện tại và là hướng mở rộng cho các phiên bản sau của hệ thống.
 - **Push Notification chạy nền (FCM)**, phiên bản ứng dụng **iOS** và màn hình **Moderator/Admin trên thiết bị di động** nằm ngoài phạm vi hiện tại (ứng dụng `mobile/` tập trung Android với SSE foreground cho người dùng cuối `USER`; Moderator 24/7 & Admin vận hành trên Web Desktop).
