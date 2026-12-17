@@ -1,8 +1,8 @@
-package com.shieldvi.social.moderation;
+package com.vikids.social.moderation;
 
-import com.shieldvi.social.config.ShieldViProperties;
-import com.shieldvi.social.moderation.ModerationDtos.AiModerationRequest;
-import com.shieldvi.social.moderation.ModerationDtos.AiModerationResponse;
+import com.vikids.social.config.ViKidsProperties;
+import com.vikids.social.moderation.ModerationDtos.AiModerationRequest;
+import com.vikids.social.moderation.ModerationDtos.AiModerationResponse;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -14,9 +14,9 @@ import java.util.Map;
 public class AiModerationClient {
 
     private final RestClient aiRestClient;
-    private final ShieldViProperties properties;
+    private final ViKidsProperties properties;
 
-    public AiModerationClient(RestClient aiRestClient, ShieldViProperties properties) {
+    public AiModerationClient(RestClient aiRestClient, ViKidsProperties properties) {
         this.aiRestClient = aiRestClient;
         this.properties = properties;
     }

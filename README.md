@@ -1,6 +1,6 @@
-# ShieldVI Platform
+# ViKids Platform
 
-Nền tảng mạng xã hội tiếng Việt tích hợp **AI kiểm duyệt nội dung độc hại, hình ảnh vi phạm tiêu chuẩn cộng đồng & bắt nạt trực tuyến** tập trung vào 3 trọng tâm (**Văn bản**, **Hình ảnh — OCR chữ trên ảnh/meme & Visual Safety nhận diện ảnh khiêu dâm/bạo lực**, và **Ngữ cảnh hội thoại & công kích lặp lại**) kết hợp **đội ngũ kiểm duyệt viên con người người Việt 24/7** xử lý các trường hợp ngữ cảnh phức tạp (mỉa mai, tiếng lóng, ảnh vùng xám, hội thoại kéo dài và chuỗi bình luận công kích).
+**ViKids** là **mạng xã hội an toàn dành cho trẻ em Việt Nam**, bảo vệ trẻ em khỏi ngôn từ độc hại, bắt nạt mạng lặp lại, hình ảnh/meme chứa chữ phản cảm, nội dung NSFW & bạo lực nhờ tích hợp **AI kiểm duyệt đa phương thức theo ngữ cảnh** tập trung vào 3 trọng tâm (**Văn bản**, **Hình ảnh — OCR chữ trên ảnh/meme & Visual Safety nhận diện ảnh khiêu dâm/bạo lực**, và **Ngữ cảnh hội thoại & công kích lặp lại**) kết hợp **đội ngũ kiểm duyệt viên con người người Việt 24/7** xử lý các trường hợp ngữ cảnh phức tạp (mỉa mai, tiếng lóng, ảnh vùng xám, hội thoại kéo dài và chuỗi bình luận công kích).
 
 > **Trạng thái hiện tại (Giai đoạn 1 — Base Project & Đồng bộ Tài liệu):** Đã khởi tạo kiến trúc khung đa nền tảng (**Next.js 15 Web**, **Java Spring Boot 3.4.5**, **Python FastAPI**, **PostgreSQL 16 Docker**) cùng đặc tả đầy đủ cho **Ứng dụng Android (`mobile/`, React Native / Expo — Chặng 7)**, sẵn sàng triển khai từ Chặng 2. Xem chi tiết tiến độ tại [docs/08-progress-log.md](docs/08-progress-log.md).
 

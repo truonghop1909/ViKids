@@ -1,8 +1,8 @@
-# Kiến trúc hệ thống & Lựa chọn công nghệ — ShieldVI
+# Kiến trúc hệ thống & Lựa chọn công nghệ — ViKids
 
 ## 1. Tầm nhìn & Trọng tâm cốt lõi
 
-**ShieldVI** là nền tảng mạng xã hội tiếng Việt đầy đủ tính năng tương tác cơ bản (**đăng bài, đăng ảnh, thả tim, bình luận đa cấp, chia sẻ bài viết, kết bạn/chặn và nhắn tin riêng tư 1–1**), với **trọng tâm nghiên cứu và kỹ thuật** đặt vào **3 nhánh AI kiểm duyệt** kết hợp **Đội ngũ Kiểm duyệt viên con người người Việt 24/7**:
+**ViKids** là **mạng xã hội an toàn dành cho trẻ em Việt Nam** với đầy đủ tính năng tương tác quen thuộc (**đăng bài, đăng ảnh, thả tim, bình luận đa cấp, chia sẻ bài viết, kết bạn/chặn và nhắn tin riêng tư 1–1**), tập trung bảo vệ trẻ em khỏi ngôn từ độc hại, bắt nạt mạng lặp lại, hình ảnh/meme chứa chữ phản cảm, nội dung NSFW & bạo lực. **Trọng tâm nghiên cứu và kỹ thuật** của nền tảng đặt vào **3 nhánh AI kiểm duyệt đa phương thức theo ngữ cảnh** kết hợp **Đội ngũ Kiểm duyệt viên con người người Việt 24/7**:
 
 1. **Văn bản (Text):** Quét caption bài viết, caption bài chia sẻ, bình luận và tin nhắn bị báo cáo bằng mô hình ngôn ngữ tiếng Việt (`ViSoBERT` / `PhoBERT` đối chứng với `TF-IDF+SVM`) và từ điển từ cấm/chửi thề/teencode có phiên bản.
 2. **Hình ảnh (OCR chữ trên ảnh/meme & Visual Safety phát hiện khiêu dâm/bạo lực):**
@@ -15,7 +15,7 @@
 
 ## 2. Kiến trúc 3 tầng tách biệt (Decoupled Architecture)
 
-Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào chung một tiến trình, ShieldVI tách rõ **Tầng Client (gồm 2 ứng dụng song song: Web & Android)**, **Core Backend**, **AI Service** và **Database**:
+Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào chung một tiến trình, ViKids tách rõ **Tầng Client (gồm 2 ứng dụng song song: Web & Android)**, **Core Backend**, **AI Service** và **Database**:
 
 | Tầng | Công nghệ lựa chọn | Trách nhiệm chính |
 | :--- | :--- | :--- |

@@ -1,6 +1,6 @@
 # 07. Danh sách Task Thực hiện (Implementation Task List)
 
-Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **8 Chặng (Phases)** rõ ràng. Trọng tâm kỹ thuật xuyên suốt là **3 nhánh AI kiểm duyệt — Văn bản (Text), Hình ảnh (OCR chữ trên ảnh/meme & Visual Safety nhận diện ảnh khiêu dâm/bạo lực) và Ngữ cảnh hội thoại (Context & Repeated Harassment)** kết hợp **Kiểm duyệt viên người Việt 24/7** xử lý các ca mỉa mai, tiếng lóng, ảnh vùng xám và chuỗi hội thoại kéo dài, trên nền tảng mạng xã hội đa nền tảng (**Web Next.js + Ứng dụng Android React Native/Expo**: đăng bài, đăng ảnh, thả tim, bình luận, chia sẻ, kết bạn/chặn và nhắn tin 1–1).
+Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội an toàn dành cho trẻ em Việt Nam** — thành **8 Chặng (Phases)** rõ ràng. Trọng tâm kỹ thuật xuyên suốt là **3 nhánh AI kiểm duyệt — Văn bản (Text), Hình ảnh (OCR chữ trên ảnh/meme & Visual Safety nhận diện ảnh khiêu dâm/bạo lực) và Ngữ cảnh hội thoại (Context & Repeated Harassment)** kết hợp **Kiểm duyệt viên người Việt 24/7** xử lý các ca mỉa mai, tiếng lóng, ảnh vùng xám và chuỗi hội thoại kéo dài, bảo vệ trẻ em Việt Nam trên nền tảng mạng xã hội đa nền tảng (**Web Next.js + Ứng dụng Android React Native/Expo**: đăng bài, đăng ảnh, thả tim, bình luận, chia sẻ, kết bạn/chặn và nhắn tin 1–1).
 
 > **Quy tắc cập nhật bắt buộc (`RULE-W01`):** Sau khi hoàn thành và kiểm thử xanh bất kỳ task nào bên dưới, đánh dấu `[x]` tại đây **và ghi 1 mục nhật ký tương ứng vào [docs/08-progress-log.md](08-progress-log.md)**.
 

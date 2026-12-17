@@ -1,6 +1,6 @@
 # Quy trình Git, Phát hành & Backup/Rollback (Git Workflow Handbook)
 
-Tài liệu này quy định **quy trình sử dụng Git chuẩn công ty phần mềm** áp dụng xuyên suốt dự án **ShieldVI Platform**, đồng bộ trực tiếp với [05-project-rules.md](05-project-rules.md), [07-implementation-tasks.md](07-implementation-tasks.md) và [08-progress-log.md](08-progress-log.md).
+Tài liệu này quy định **quy trình sử dụng Git chuẩn công ty phần mềm** áp dụng xuyên suốt dự án **ViKids Platform** (Mạng xã hội an toàn dành cho trẻ em Việt Nam), đồng bộ trực tiếp với [05-project-rules.md](05-project-rules.md), [07-implementation-tasks.md](07-implementation-tasks.md) và [08-progress-log.md](08-progress-log.md).
 
 ---
 
@@ -233,7 +233,7 @@ git checkout -b rescue/khoi-phuc <ma-commit-trong-reflog>
 
 ---
 
-### 4.3. Lưu ý đặc biệt riêng cho ShieldVI (Code + PostgreSQL / Flyway)
+### 4.3. Lưu ý đặc biệt riêng cho ViKids (Code + PostgreSQL / Flyway)
 
 Git chỉ quay lui **mã nguồn**, **không tự quay lui bảng/dữ liệu trong PostgreSQL**:
 - Không bao giờ chỉnh sửa file Flyway đã merge (`V1__init_schema.sql`, `V2__...`) vì sẽ gây lỗi lệch checksum (`RULE-D02`).

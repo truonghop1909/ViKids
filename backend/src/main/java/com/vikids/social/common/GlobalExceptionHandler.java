@@ -1,4 +1,4 @@
-package com.shieldvi.social.common;
+package com.vikids.social.common;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

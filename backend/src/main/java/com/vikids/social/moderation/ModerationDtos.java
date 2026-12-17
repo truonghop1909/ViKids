@@ -1,4 +1,4 @@
-package com.shieldvi.social.moderation;
+package com.vikids.social.moderation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotBlank;

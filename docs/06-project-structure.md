@@ -1,6 +1,6 @@
 # 06. Cây Thư mục Dự án (Project Directory Structure)
 
-Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mục cho toàn bộ dự án **ShieldVI** (đồng bộ 100% với [AGENTS.md](../AGENTS.md)). Khi thêm module mới, cập nhật lại tài liệu này.
+Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mục cho toàn bộ dự án **ViKids** — Mạng xã hội an toàn dành cho trẻ em Việt Nam (đồng bộ 100% với [AGENTS.md](../AGENTS.md)). Khi thêm module mới, cập nhật lại tài liệu này.
 
 ---
 
@@ -19,7 +19,7 @@ lamDoAnBanMoi/
 │       ├── slides/                             # Sub-skill trình chiếu HTML
 │       └── ui-styling/                         # Sub-skill Tailwind CSS & shadcn/ui styling
 ├── .github/
-│   └── pull_request_template.md                # Mẫu Pull Request kèm checklist DoD của ShieldVI
+│   └── pull_request_template.md                # Mẫu Pull Request kèm checklist DoD của ViKids
 ├── docker-compose.yml                          # PostgreSQL 16 + Adminer
 ├── README.md                                   # Tổng quan dự án & hướng dẫn chạy nhanh
 ├── .gitignore
@@ -40,10 +40,10 @@ lamDoAnBanMoi/
 │   ├── .env.example
 │   └── src/
 │       ├── main/
-│       │   ├── java/com/shieldvi/social/
-│       │   │   ├── ShieldViApplication.java
+│       │   ├── java/com/vikids/social/
+│       │   │   ├── ViKidsApplication.java
 │       │   │   ├── common/GlobalExceptionHandler.java
-│       │   │   ├── config/{ShieldViProperties.java, WebConfig.java}
+│       │   │   ├── config/{ViKidsProperties.java, WebConfig.java}
 │       │   │   ├── domain/{PostEntity.java, UserEntity.java}
 │       │   │   ├── health/HealthController.java
 │       │   │   └── moderation/{AiModerationClient.java, ModerationDtos.java, ModerationPreviewController.java}
@@ -51,7 +51,7 @@ lamDoAnBanMoi/
 │       │       ├── application.yml
 │       │       ├── application-local.yml
 │       │       └── db/migration/V1__init_schema.sql
-│       └── test/java/com/shieldvi/social/ShieldViApplicationTests.java
+│       └── test/java/com/vikids/social/ViKidsApplicationTests.java
 ├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
 │   ├── requirements.txt
 │   ├── .env.example
@@ -115,8 +115,8 @@ backend/
 ├── .env.example
 └── src/
     ├── main/
-    │   ├── java/com/shieldvi/social/
-    │   │   ├── ShieldViApplication.java
+    │   ├── java/com/vikids/social/
+    │   │   ├── ViKidsApplication.java
     │   │   ├── common/                         # Thành phần dùng chung
     │   │   │   ├── enums/                      # Role, UserStatus, VisibilityStatus, ReviewStatus, RiskTier, EntityType, MediaType...
     │   │   │   ├── exception/                  # ResourceNotFoundException, ForbiddenException, ConflictException...
@@ -125,7 +125,7 @@ backend/
     │   │   │   └── HashUtils.java              # SHA-256 request_hash & file checksum
     │   │   ├── config/
     │   │   │   ├── SecurityConfig.java
-    │   │   │   ├── ShieldViProperties.java
+    │   │   │   ├── ViKidsProperties.java
     │   │   │   ├── AsyncSchedulingConfig.java
     │   │   │   ├── DevDataSeeder.java          # Seed admin, mod1, user1, user2 ở profile local/dev
     │   │   │   └── WebConfig.java
@@ -238,8 +238,8 @@ backend/
     │           ├── V3__social_interactions_and_chat.sql
     │           └── V4__harassment_events.sql
     └── test/
-        ├── java/com/shieldvi/social/
-        │   ├── ShieldViApplicationTests.java
+        ├── java/com/vikids/social/
+        │   ├── ViKidsApplicationTests.java
         │   ├── auth/AuthIntegrationTest.java
         │   ├── post/PostIdempotencyAndVisibilityTest.java
         │   ├── social/FriendshipAndChatPrivacyTest.java
@@ -441,8 +441,8 @@ mobile/
 | Cần thêm gì? | Đặt tại đâu? |
 | :--- | :--- |
 | Thay đổi bảng/cột/index DB | `backend/src/main/resources/db/migration/V{n}__{mo_ta}.sql` |
-| API nghiệp vụ mới (post, chat, friendship...) | `backend/src/main/java/com/shieldvi/social/<feature>/` |
-| Luật ánh xạ điểm AI sang trạng thái | `backend/src/main/java/com/shieldvi/social/moderation/policy/` |
+| API nghiệp vụ mới (post, chat, friendship...) | `backend/src/main/java/com/vikids/social/<feature>/` |
+| Luật ánh xạ điểm AI sang trạng thái | `backend/src/main/java/com/vikids/social/moderation/policy/` |
 | Pipeline AI runtime (text, context, image OCR & Visual Safety) | `ai-service/app/pipelines/{text,context,multimodal}/` |
 | Script huấn luyện / đánh giá thực nghiệm | `ai-service/training/` hoặc `ai-service/evaluation/` |
 | Trang (route) mới trên Web Next.js | `frontend/src/app/<route>/page.tsx` |

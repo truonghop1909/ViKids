@@ -1,6 +1,6 @@
 # 08. Nhật ký Tiến độ Dự án (Progress Log)
 
-Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hiện qua từng phiên làm việc của dự án **ShieldVI**.
+Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hiện qua từng phiên làm việc của dự án **ViKids** (Mạng xã hội an toàn dành cho trẻ em Việt Nam).
 
 > **Quy tắc bắt buộc (`RULE-W01`):** Sau mỗi task / tính năng / bản sửa lỗi / thí nghiệm AI hoàn tất và kiểm thử xanh, **bắt buộc** thêm một mục mới lên đầu phần **Lịch sử Cập nhật** theo đúng mẫu chuẩn bên dưới (mới nhất ở trên cùng).
 
@@ -25,6 +25,25 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 ---
 
 ## Lịch sử Cập nhật
+
+### [2026-12-17 11:42] — `P1-05` — Đổi tên thương hiệu sang **ViKids** (Mạng xã hội an toàn dành cho trẻ em Việt Nam) & Đồng bộ toàn bộ tài liệu, Base Project
+- **Phạm vi / Tầng:** `DOC` / `BE` / `AI` / `FE` / `OPS`
+- **Đã hoàn thành:**
+  - Chuyển đổi toàn bộ tên thương hiệu dự án từ `ShieldVI` (`ShieldVI Platform`) sang **`ViKids`** (`ViKids Platform`), cập nhật nhất quán định vị sản phẩm là **Mạng xã hội an toàn dành cho trẻ em Việt Nam** (bảo vệ trẻ em khỏi ngôn từ độc hại, bắt nạt mạng lặp lại, hình ảnh/meme chứa chữ phản cảm, nội dung NSFW & bạo lực nhờ AI đa phương thức theo ngữ cảnh và đội ngũ Kiểm duyệt viên người Việt 24/7).
+  - Đồng bộ toàn bộ **13 tệp tài liệu & quy trình** (`AGENTS.md`, `README.md`, `.github/pull_request_template.md`, `docs/architecture.md`, `docs/01`–`08`, `docs/api-contracts.md`, `docs/git-workflow.md`), cập nhật email seed dev sang `@vikids.local`, biến thư mục lưu ảnh sang `VIKIDS_STORAGE_DIR`, giữ nguyên 100% kiến trúc 4 khối, 18 bảng CSDL, 8 Chặng, 13 Use Cases, 4 nguồn `source_scores`, 8 thẻ `edge_case_tags`, 6 màu `StatusBadge`, mọi endpoint API và `RULE-W02`.
+  - Di chuyển toàn bộ mã nguồn Java Backend từ `com.shieldvi.social` sang `com.vikids.social` (`ViKidsApplication`, `ViKidsProperties`, `ViKidsApplicationTests`, cập nhật `pom.xml`, `application*.yml`, `.env.example`, xóa thư mục cũ `com/shieldvi/`), **giữ nguyên tuyệt đối `V1__init_schema.sql`** để không lệch checksum Flyway.
+  - Cập nhật đồng bộ cấu hình & định danh `vikids` / `ViKids` cho `docker-compose.yml` (`vikids-postgres`, `vikids-adminer`, `POSTGRES_DB/USER=vikids`), `ai-service/` (`app/main.py`, `app/config.py`, `.env.example`), và `frontend/` (`package.json`, `package-lock.json`, `src/app/layout.tsx`, `src/app/page.tsx`).
+- **Tệp thay đổi chính:**
+  - Nhóm tài liệu & quy trình (13 tệp): `AGENTS.md`, `README.md`, `.github/pull_request_template.md`, `docs/architecture.md`, `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/api-contracts.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`, `docs/git-workflow.md`.
+  - Backend: `backend/pom.xml`, `backend/.env.example`, `backend/src/main/resources/application.yml`, `backend/src/main/resources/application-local.yml`, di chuyển 10 tệp Java sang `backend/src/main/java/com/vikids/social/**` và 1 tệp test sang `backend/src/test/java/com/vikids/social/ViKidsApplicationTests.java` (xóa thư mục `com/shieldvi/`).
+  - AI Service, Frontend & Hạ tầng: `docker-compose.yml`, `ai-service/.env.example`, `ai-service/app/config.py`, `ai-service/app/main.py`, `frontend/package.json`, `frontend/package-lock.json`, `frontend/src/app/layout.tsx`, `frontend/src/app/page.tsx`.
+- **Kết quả kiểm thử / xác minh:**
+  - Quét toàn bộ workspace (trừ `.git/`, `node_modules/`, `target/`, `.venv/`): không còn sót `shieldvi` trong mã nguồn/cấu hình hiện hành; chỉ còn 1 dòng comment nguyên bản trong `V1__init_schema.sql` (giữ nguyên tránh lệch checksum Flyway) và lịch sử cũ của `docs/08-progress-log.md`.
+  - Backend (`backend/`): `.\mvnw.cmd clean test` (chạy `com.vikids.social.ViKidsApplicationTests` với Flyway V1 + H2 `vikids` + Hibernate `ddl-auto=validate`) — **PASS** (`Tests run: 1, Failures: 0, Errors: 0`).
+  - Frontend (`frontend/`): `npm run build` (`vikids-frontend@0.1.0`, Next.js 15.2.4) — **PASS**.
+  - AI Service (`ai-service/`): môi trường `.venv` giai đoạn Base chưa cài `pytest` và chưa có thư mục `tests/` (kế hoạch `P8-02`); đã xác minh bằng `unittest` smoke test trên `.venv` kiểm tra `app.title`, `/health` (`service="vikids-ai-service"`), `verify_internal_token` (`vikids-...` & 401) và `moderate()` — **PASS**.
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2: `P2-01` (kiểm tra/cài skill `ui-ux-pro-max`, cài Tailwind CSS & `StatusBadge` theo định vị ViKids) và `P2-02` / `P2-03` (viết Flyway `V2__social_moderation_core.sql` & `V3__social_interactions_and_chat.sql`).
 
 ### [2026-12-17 10:50] — `P1-05` — Bổ sung quy tắc `RULE-W02` (Just-in-Time Agent Skill Installation theo mốc Task)
 - **Phạm vi / Tầng:** `DOC` / `OPS`
