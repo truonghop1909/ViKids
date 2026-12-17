@@ -18,7 +18,7 @@ Tài liệu này mô tả chi tiết các luồng xử lý cốt lõi, State Mac
 
 ---
 
-## 2. Luồng 1 — Đăng bài / Chia sẻ / Bình luận & Kiểm duyệt AI bất đồng bộ
+## 2. Luồng 1 — Đăng bài / Chia sẻ / Bình luận (100% Publish-First) & Kiểm duyệt AI bất đồng bộ
 
 ```mermaid
 sequenceDiagram
@@ -31,9 +31,9 @@ sequenceDiagram
     participant Mod as Moderator 24/7 (Web Desktop)
 
     User->>API: POST /api/v1/posts (hoặc /comments) + Idempotency-Key
-    API->>DB: BEGIN TX: Insert Post/Comment (PENDING_MODERATION)<br/>+ Insert ModerationJob (QUEUED)<br/>+ Insert AuditLog (CREATE)
+    API->>DB: BEGIN TX: Insert Post/Comment (PUBLISHED — Publish-First)<br/>+ Insert ModerationJob (QUEUED)<br/>+ Insert AuditLog (CREATE)
     DB-->>API: COMMIT OK
-    API-->>User: 201 Created (ID + visibility_status=PENDING_MODERATION)
+    API-->>User: 201 Created (ID + visibility_status=PUBLISHED — hiển thị ngay)
 
     loop Poll hàng đợi định kỳ
         Worker->>DB: SELECT ... FROM moderation_jobs WHERE status IN (QUEUED, RETRY_WAIT)<br/>FOR UPDATE SKIP LOCKED
@@ -42,17 +42,17 @@ sequenceDiagram
         Worker->>AI: POST /api/v1/moderate/text (hoặc /multimodal) + Bearer Token
         AI-->>Worker: 200 OK (advisory: toxicity_score, ai_label, target, repeated_evidence, ocr, visual_safety)
         Worker->>DB: Kiểm tra khớp content_revision & expected_decision_version
-        Worker->>DB: Áp dụng Policy Engine v1.0 -> Update visibility/review/risk_tier<br/>+ Insert ai_analyses + attack_events<br/>+ Update job -> SUCCEEDED + Insert AuditLog (AI_APPLIED)
-        Worker-->>User: Đẩy SSE event moderation.updated
-        Worker-->>Mod: Đẩy SSE event queue.item_updated (nếu REVIEW / HIGH / UNKNOWN)
+        Worker->>DB: Policy Engine v1.0 (5 mức) + PriorityScoreService<br/>-> Update visibility/review/risk_tier/priority_score<br/>+ Insert ai_analyses + attack_events + AuditLog (AI_APPLIED)
+        Worker-->>User: Đẩy SSE event moderation.updated (gỡ khỏi UI ngay nếu CRITICAL -> HELD_FOR_REVIEW)
+        Worker-->>Mod: Đẩy SSE queue.item_updated / Auto-Dispatch (nếu REVIEW / HIGH / CRITICAL / UNKNOWN)
     end
 ```
 
 ### Quy tắc xử lý bất thường trong Luồng 1
 1. **Chống tạo trùng (`Idempotency-Key`):** Cùng `(author_id, create_key)` và cùng `request_hash` → trả `200 OK` + header `Idempotency-Replayed: true`; cùng key nhưng khác `request_hash` → trả `409 Conflict`.
-2. **Stale Revision Protection:** Tác giả sửa bài trong lúc AI đang chạy (`content_revision` tăng) → job revision cũ đánh dấu `SUCCEEDED` với `outcome = 'STALE_IGNORED'`, **tuyệt đối không ghi đè**.
+2. **Stale Revision Protection:** Tác giả sửa bài trong lúc AI đang chạy (`content_revision` tăng, vẫn giữ `PUBLISHED` khi lưu bản sửa) → job revision cũ đánh dấu `SUCCEEDED` với `outcome = 'STALE_IGNORED'`, **tuyệt đối không ghi đè**.
 3. **Human Decision Protection:** Moderator đã chốt quyết định trước khi AI trả về (`decision_version` tăng) → Worker bỏ qua kết quả AI (`STALE_IGNORED`).
-4. **Lỗi AI / Timeout:** Không làm mất nội dung; job chuyển `RETRY_WAIT` với backoff `5s → 15s → 30s` (tối đa 3 lần). Hết retry → `FAILED_PERMANENTLY`, cập nhật `risk_tier = UNKNOWN`, `review_status = QUEUED` để Moderator 24/7 xử lý thủ công.
+4. **Lỗi AI / Timeout:** Không làm mất nội dung và **không ẩn oan**; nội dung giữ `PUBLISHED`, job chuyển `RETRY_WAIT` với backoff `5s → 15s → 30s` (tối đa 3 lần). Hết retry → `FAILED_PERMANENTLY`, cập nhật `risk_tier = UNKNOWN`, `review_status = QUEUED`, tính lại `priority_score` để Moderator 24/7 xử lý thủ công.
 
 ---
 
@@ -60,11 +60,14 @@ sequenceDiagram
 
 1. Người dùng tải ảnh lên `POST /api/v1/media/upload` (chỉ chấp nhận `IMAGE`: `image/jpeg`, `image/png`, `image/webp` ≤ `5MB`).
 2. Spring Boot kiểm tra magic bytes MIME thực tế, dung lượng, tính `sha256_checksum`, lưu cục bộ theo UUID và tạo bản ghi `post_media`.
-3. Khi tạo bài viết gắn `mediaIds`, Worker gọi `POST /api/v1/moderate/multimodal` (connect timeout `3s`, read timeout `15s–60s`) chạy song song 3 phân tích:
+3. Khi tạo bài viết gắn `mediaIds`, bài được **hiển thị công khai ngay (`PUBLISHED`, 100% Publish-First)** và đẩy job bất đồng bộ. Worker gọi `POST /api/v1/moderate/multimodal` (connect timeout `3s`, read timeout `15s–60s`) chạy song song 3 phân tích:
    - **Nhánh Caption (`caption_or_text`):** Phân tích văn bản caption bài viết bằng bộ nhận diện văn bản tiếng Việt.
    - **Nhánh Chữ trên Ảnh (`ocr`):** Chạy `PaddleOCR` / `VietOCR` trên ảnh/meme/ảnh chụp màn hình → thu `ocr_text` + `ocr_boxes_json` → đưa `ocr_text` qua cùng bộ nhận diện văn bản độc hại tiếng Việt.
    - **Nhánh An toàn Thị giác (`visual_nsfw`, `visual_violence`):** Chạy mô hình pretrained (`CLIP`/`SigLIP` zero-shot hoặc kết hợp `Falconsai/nsfw_image_detection`/`NudeNet`) chấm điểm khả năng chứa nội dung **khiêu dâm (NSFW)** hoặc **bạo lực/máu me/vũ khí (Violence/Gore)**, lưu metadata vào `post_media.visual_safety_json`.
-   - **Hợp nhất mức bài đăng:** Tổng hợp điểm và bằng chứng từ 4 nguồn (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`). Nếu `visual_nsfw >= 0.35` hoặc `visual_violence >= 0.35` → gắn tín hiệu cảnh báo để Policy Engine **luôn tạm giữ `HELD_FOR_REVIEW`** (không lộ lên Feed công khai) và làm mờ mặc định trên UI Moderator. Nếu caption và OCR mâu thuẫn hoặc độ tin cậy OCR thấp → đặt `suggested_action = NEEDS_REVIEW` cho kiểm duyệt viên người Việt thẩm định.
+   - **Hợp nhất mức bài đăng theo 5 mức Policy `v1.0`:** Tổng hợp điểm và bằng chứng từ 4 nguồn (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`):
+     - `0.35 <= score < 0.70` (hoặc caption–OCR mâu thuẫn / độ tin cậy OCR thấp) → `REVIEW`, giữ `PUBLISHED` + `QUEUED`.
+     - `0.70 <= visual_nsfw/visual_violence < 0.85` (hoặc `0.70 <= toxicity_score < 0.90`) → `HIGH`, chuyển `PUBLISHED_FLAGGED` (vẫn hiển thị kèm cảnh báo nhẹ, AI không tự rút) + `QUEUED`.
+     - **`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85` hoặc `toxicity_score >= 0.90`** → **`CRITICAL`**, Policy Engine **tự động rút ngay** sang `HELD_FOR_REVIEW` (ẩn khỏi Feed công khai tức thì qua SSE `moderation.updated`) + `QUEUED` chờ Moderator xác nhận. Ảnh bị gắn cờ NSFW/bạo lực luôn được **làm mờ mặc định (blur)** trên UI Moderator.
 
 ---
 
@@ -74,7 +77,7 @@ sequenceDiagram
 - **Thả tim (`POST`/`DELETE /api/v1/posts/{id}/like` và `/comments/{id}/like`):** Chỉ thao tác được trên nội dung mà người dùng có quyền xem (`PUBLISHED`, `PUBLISHED_FLAGGED`); thao tác idempotent (bấm like lại không lỗi).
 - **Chia sẻ (`POST /api/v1/posts` có `sharedPostId`):**
   - Chỉ cho phép chia sẻ bài gốc ở trạng thái `PUBLISHED` hoặc `PUBLISHED_FLAGGED` (và không cho share vòng tròn).
-  - Nếu bài chia sẻ **có caption** → đi qua luồng kiểm duyệt AI bất đồng bộ (`PENDING_MODERATION` → Worker → Policy). Nếu bài gốc về sau bị ẩn (`HIDDEN`), phần khung nhúng bài gốc trên bài chia sẻ hiển thị thông báo *"Nội dung gốc hiện không khả dụng"* (không rò rỉ nội dung bị ẩn).
+  - Nếu bài chia sẻ **có caption** → lưu ngay `PUBLISHED` (Publish-First) và đi qua luồng kiểm duyệt AI bất đồng bộ (`Worker` → `Policy Engine v1.0`). Nếu bài gốc về sau bị ẩn (`HIDDEN`), phần khung nhúng bài gốc trên bài chia sẻ hiển thị thông báo *"Nội dung gốc hiện không khả dụng"* (không rò rỉ nội dung bị ẩn).
 
 ### 4.2. Kết bạn & Chặn người dùng (Friendship & Block)
 - Trạng thái quan hệ trong `friendships`: `PENDING` → `ACCEPTED` (hoặc hủy/từ chối xóa bản ghi), và trạng thái bảo vệ `BLOCKED`.
@@ -89,35 +92,53 @@ sequenceDiagram
 
 ---
 
-## 5. Vòng đời Trạng thái Nội dung & Tham số Policy Engine (`v1.0`)
+## 5. Vòng đời Trạng thái Nội dung (100% Publish-First), Policy Engine (`v1.0`) & Điểm Ưu tiên (`priority_score`)
+
+> *Tương thích ngược DB:* Giá trị `PENDING_MODERATION` vẫn được giữ trong enum và `V1__init_schema.sql` (không sửa `V1`), nhưng **không còn dùng làm trạng thái mặc định** khi người dùng đăng mới hoặc sửa bài/bình luận.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING_MODERATION : User tạo mới / Sửa nội dung
-    PENDING_MODERATION --> PUBLISHED : Policy LOW risk / Moderator APPROVE
-    PENDING_MODERATION --> PUBLISHED_FLAGGED : Policy REVIEW (cảnh báo nhẹ)
-    PENDING_MODERATION --> HELD_FOR_REVIEW : Policy HIGH risk / Cần duyệt trước
-    PUBLISHED --> HELD_FOR_REVIEW : Nhiều Report (>=3) / Moderator tạm giữ
-    PUBLISHED_FLAGGED --> PUBLISHED : Moderator xác nhận sạch
-    PUBLISHED_FLAGGED --> HIDDEN : Moderator quyết định ẩn
+    [*] --> PUBLISHED : User tạo mới / Sửa nội dung (100% Publish-First)
+    PUBLISHED --> PUBLISHED_FLAGGED : Policy HIGH (cảnh báo nhẹ, AI không tự rút)
+    PUBLISHED --> HELD_FOR_REVIEW : Policy CRITICAL / >=3 Report / Moderator tạm giữ
+    PUBLISHED --> HIDDEN : Moderator HIDE (vi phạm)
+    PUBLISHED --> DELETED_BY_AUTHOR : Tác giả xóa mềm
+    PUBLISHED_FLAGGED --> PUBLISHED : Moderator APPROVE (xác nhận sạch)
+    PUBLISHED_FLAGGED --> HELD_FOR_REVIEW : Policy CRITICAL / >=3 Report / Moderator tạm giữ
+    PUBLISHED_FLAGGED --> HIDDEN : Moderator HIDE (vi phạm)
+    PUBLISHED_FLAGGED --> DELETED_BY_AUTHOR : Tác giả xóa mềm
     HELD_FOR_REVIEW --> PUBLISHED : Moderator APPROVE
     HELD_FOR_REVIEW --> HIDDEN : Moderator HIDE (vi phạm)
-    HIDDEN --> PUBLISHED : Appeal được chấp nhận (RESTORE)
-    PUBLISHED --> DELETED_BY_AUTHOR : Tác giả xóa mềm
     HELD_FOR_REVIEW --> DELETED_BY_AUTHOR : Tác giả xóa mềm
+    HIDDEN --> PUBLISHED : Appeal được chấp nhận (RESTORE)
     HIDDEN --> DELETED_BY_AUTHOR : Tác giả xóa mềm
 ```
 
-### Bảng tham số mặc định của Policy Engine (`policy_version = "v1.0"`)
+### 5.1. Bảng tham số mặc định của Policy Engine (`policy_version = "v1.0"` — 5 mức `risk_tier`)
 
 | Mức rủi ro (`risk_tier`) | Điều kiện kích hoạt cụ thể (từ Advisory AI Output) | `visibility_status` | `review_status` | Ghi chú vận hành |
 | :--- | :--- | :--- | :--- | :--- |
-| **`LOW`** | `toxicity_score < 0.35` **và** `visual_nsfw < 0.35` **và** `visual_violence < 0.35` **và** `ai_label = CLEAN` **và** không có `lexicon_hit` mức nặng **và** `suspected_repeated_harassment = false` | `PUBLISHED` | `NOT_REQUIRED` | Hiển thị ngay lên Feed / Thread |
-| **`REVIEW`** | `0.35 <= toxicity_score < 0.70` **hoặc** `0.35 <= visual_nsfw < 0.70` **hoặc** `0.35 <= visual_violence < 0.70` **hoặc** có tín hiệu mỉa mai/ngữ cảnh mâu thuẫn (`context_conflict`) **hoặc** có `lexicon_hit` nhưng `target = UNKNOWN` **hoặc** caption/OCR mâu thuẫn hay độ tin cậy OCR thấp | `PUBLISHED_FLAGGED` *(riêng ảnh nghi NSFW/bạo lực hoặc chế độ nghiêm ngặt luôn dùng `HELD_FOR_REVIEW`)* | `QUEUED` | Đưa vào hàng chờ kiểm duyệt viên người Việt kiểm tra ngữ cảnh / ảnh vùng xám |
-| **`HIGH`** | `toxicity_score >= 0.70` **hoặc** `visual_nsfw >= 0.70` **hoặc** `visual_violence >= 0.70` **hoặc** `suspected_repeated_harassment = true` **hoặc** phát hiện chửi thề/xúc phạm hướng đối tượng rõ ràng (`target_confidence = high`) | `HELD_FOR_REVIEW` | `QUEUED` | Tạm giữ chờ Moderator xác nhận (ảnh NSFW/bạo lực mặc định làm mờ trên UI Mod) — **không tự động xóa vĩnh viễn** |
-| **`UNKNOWN`** | AI lỗi / hết 3 lần retry (`FAILED_PERMANENTLY`) | `HELD_FOR_REVIEW` | `QUEUED` | Không bỏ lọt nội dung chưa quét |
+| **`LOW`** | `toxicity_score < 0.35` **và** `visual_nsfw < 0.35` **và** `visual_violence < 0.35` **và** `ai_label = CLEAN` **và** không có `lexicon_hit` mức nặng **và** `suspected_repeated_harassment = false` | `PUBLISHED` *(giữ nguyên)* | `NOT_REQUIRED` | Công khai bình thường trên Feed / Thread |
+| **`REVIEW`** *(Trung bình)* | `0.35 <= toxicity_score < 0.70` **hoặc** `0.35 <= visual_nsfw < 0.70` **hoặc** `0.35 <= visual_violence < 0.70` **hoặc** `context_conflict` (mỉa mai/ngữ cảnh mâu thuẫn) **hoặc** mâu thuẫn caption–OCR / độ tin cậy OCR thấp | `PUBLISHED` *(giữ nguyên — AI không rút)* | `QUEUED` | Vẫn hiển thị, đợi Kiểm duyệt viên người Việt thẩm định theo `priority_score` |
+| **`HIGH`** *(Cao)* | `0.70 <= toxicity_score < 0.90` **hoặc** `0.70 <= visual_nsfw < 0.85` **hoặc** `0.70 <= visual_violence < 0.85` **hoặc** `suspected_repeated_harassment = true` **hoặc** xúc phạm hướng đối tượng rõ ràng chưa tới ngưỡng cực đoan | `PUBLISHED_FLAGGED` *(vẫn công khai kèm cảnh báo nhẹ — AI không tự rút)* | `QUEUED` | Đợi Kiểm duyệt viên kiểm tra; ảnh có điểm NSFW/bạo lực mặc định làm mờ trên UI Mod |
+| **`CRITICAL`** *(Cực cao)* | `toxicity_score >= 0.90` **hoặc** `visual_nsfw >= 0.85` **hoặc** `visual_violence >= 0.85` | `HELD_FOR_REVIEW` *(Policy Engine tự động rút tạm tức thì)* | `QUEUED` | Ẩn ngay khỏi Feed/Thread công khai, phát SSE `moderation.updated` gỡ khỏi UI, ghi `audit_logs`, chờ Moderator xác nhận (không tự xóa vĩnh viễn hay khóa tài khoản) |
+| **`UNKNOWN`** | AI lỗi / hết 3 lần retry (`FAILED_PERMANENTLY`) | `PUBLISHED` *(giữ nguyên — không ẩn oan)* | `QUEUED` | Đưa vào hàng chờ Moderator xử lý thủ công |
 
-> **Chống lọt nội dung từ cộng đồng:** Khi một bài viết/bình luận `PUBLISHED` nhận từ **`>= 3` báo cáo hợp lệ khác người dùng** trên cùng `content_revision`, Policy tự động nâng lên `HELD_FOR_REVIEW` + `review_status = QUEUED` và ghi `audit_logs`.
+> **Lưới an toàn cộng đồng:** Khi một bài viết/bình luận đang `PUBLISHED` hoặc `PUBLISHED_FLAGGED` nhận từ **`>= 3` báo cáo hợp lệ khác người dùng** trên cùng `content_revision`, Policy tự động rút tạm sang `HELD_FOR_REVIEW` + `review_status = QUEUED`, tính lại `priority_score` và ghi `audit_logs`.
+
+### 5.2. Chấm điểm Ưu tiên Hàng chờ theo Tác động (`priority_score` — `PriorityScoreService`)
+Thay cho việc sắp xếp thuần theo thời gian, mọi truy vấn hàng chờ (`GET /api/v1/moderation/queue`, `POST /api/v1/moderation/queue/next` và `ModerationAutoAssignService`) dùng thống nhất **`ORDER BY priority_score DESC, created_at ASC`**:
+
+```text
+priority_score = W_tier + (25 * report_count) + (10 * log2(view_count + 1)) + min(age_minutes * 0.2, 20)
+```
+
+- **Trọng số nền `W_tier`:** `CRITICAL = 75`, `APPEALED = 70`, `HIGH = 60`, `REVIEW = 25`, `UNKNOWN = 15` *(khi một mục vừa có `review_status = APPEALED` vừa có `risk_tier`, lấy trọng số `W_tier` cao hơn)*.
+- **Nguồn `view_count`:**
+  - `posts`: dùng `posts.view_count` (tăng qua `POST /api/v1/posts/{postId}/view`, khử trùng theo `userId`/IP trong cửa sổ 10–15 phút chống spam F5).
+  - `comments`: kế thừa `view_count` của bài viết cha (`posts.view_count`).
+  - `direct_messages` bị báo cáo: dùng `view_count = 0` (`W_tier + 25 * report_count + min(age_minutes * 0.2, 20)`).
+- **Thời điểm tính lại (`PriorityScoreService`):** Mỗi khi cập nhật kết quả AI, nhận thêm báo cáo (`Report`), có kháng nghị (`Appeal`), hoặc `view_count` của bài viết tăng qua các ngưỡng mới.
 
 ---
 
@@ -138,14 +159,14 @@ stateDiagram-v2
    - Khi Admin khóa tài khoản (`SUSPENDED`) hoặc thu hồi vai trò `MODERATOR` → tự động đặt `is_on_duty = false` và nhả toàn bộ `review_claims`.
 
 ### 6.2. Thuật toán Tự động Chia bài (`ModerationAutoAssignService`) & Kéo nhanh (`queue/next`)
-1. **Hàng chờ Ưu tiên (`GET /api/v1/moderation/queue`):** Sắp xếp ưu tiên mặc định: `APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, trong cùng mức sắp theo thời gian chờ lâu nhất (`created_at ASC`) để đảm bảo SLA trực ca 24/7; hỗ trợ lọc *"Được giao cho tôi"* (`assignedToMe=true`).
+1. **Hàng chờ Ưu tiên theo Tác động (`GET /api/v1/moderation/queue`):** Sắp xếp thống nhất theo **`ORDER BY priority_score DESC, created_at ASC`** (ưu tiên bài có mức rủi ro cao, nhiều báo cáo, độ lan tỏa lượt xem lớn và chờ lâu); hỗ trợ lọc *"Được giao cho tôi"* (`assignedToMe=true`) và lọc `riskTier` (`CRITICAL`, `HIGH`, `REVIEW`, `UNKNOWN`).
 2. **Auto-Dispatch (`ModerationAutoAssignService`):** Tái sử dụng hoàn toàn bảng `review_claims` (`lease_until = +10 phút`), chạy định kỳ (`@Scheduled` mỗi **`10–15 giây`**) và kích hoạt ngay khi có mục mới vào `QUEUED` / `APPEALED` hoặc khi có Moderator mới bật `ON_DUTY`:
    - Lọc danh sách `MODERATOR` đang `ACTIVE`, `is_on_duty = true`, có số `review_claims` còn hạn **`< maxConcurrentClaims`** (mặc định `3`).
    - Chọn kiểm duyệt viên có số `review_claims` đang giữ ít nhất (**Least-Loaded**; nếu bằng nhau chọn người có mốc hoàn thành quyết định gần nhất lâu hơn — **Round-Robin**).
-   - Khóa mục ưu tiên cao nhất trong hàng chờ bằng **`FOR UPDATE SKIP LOCKED`** (tránh 2 luồng chia trùng cùng 1 bài), ghi bản ghi vào `review_claims`, chuyển `review_status = UNDER_REVIEW` và phát sự kiện SSE **`queue.item_assigned`** tới đích danh Moderator vừa được giao.
+   - Khóa mục có **`priority_score` cao nhất (`ORDER BY priority_score DESC, created_at ASC`)** trong hàng chờ bằng **`FOR UPDATE SKIP LOCKED`** (tránh 2 luồng chia trùng cùng 1 bài), ghi bản ghi vào `review_claims`, chuyển `review_status = UNDER_REVIEW` và phát sự kiện SSE **`queue.item_assigned`** tới đích danh Moderator vừa được giao.
    - Nếu hệ thống tạm không có Moderator nào đang `ON_DUTY`, các mục vẫn nằm an toàn ở trạng thái `QUEUED` / `APPEALED` và tự được chia ngay khi có người bật trực.
 3. **Kéo nhanh mục kế tiếp & Claim thủ công:**
-   - **`POST /api/v1/moderation/queue/next`:** Cho phép Moderator kéo ngay 1 mục ưu tiên cao nhất kế tiếp vào hàng chờ cá nhân (dùng `FOR UPDATE SKIP LOCKED`, không gặp lỗi `409 CLAIM_CONFLICT`).
+   - **`POST /api/v1/moderation/queue/next`:** Cho phép Moderator kéo ngay 1 mục có **`priority_score` cao nhất (`ORDER BY priority_score DESC, created_at ASC`)** kế tiếp vào hàng chờ cá nhân (dùng `FOR UPDATE SKIP LOCKED`, không gặp lỗi `409 CLAIM_CONFLICT`).
    - **`POST /api/v1/moderation/{entityType}/{id}/claim`:** Vẫn giữ nguyên cơ chế claim thủ công (`lease_until = now + 10 phút`, trả `409 CLAIM_CONFLICT` nếu người khác đang giữ lease còn hạn) cho Admin/Moderator xử lý ca đặc biệt.
 
 ### 6.3. Thẩm định ngữ cảnh & Ra quyết định chuẩn hóa
