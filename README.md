@@ -2,16 +2,18 @@
 
 Nền tảng mạng xã hội tiếng Việt tích hợp **AI kiểm duyệt nội dung độc hại, hình ảnh vi phạm tiêu chuẩn cộng đồng & bắt nạt trực tuyến** tập trung vào 3 trọng tâm (**Văn bản**, **Hình ảnh — OCR chữ trên ảnh/meme & Visual Safety nhận diện ảnh khiêu dâm/bạo lực**, và **Ngữ cảnh hội thoại & công kích lặp lại**) kết hợp **đội ngũ kiểm duyệt viên con người người Việt 24/7** xử lý các trường hợp ngữ cảnh phức tạp (mỉa mai, tiếng lóng, ảnh vùng xám, hội thoại kéo dài và chuỗi bình luận công kích).
 
-> **Trạng thái hiện tại (Giai đoạn 1 — Base Project & Đồng bộ Tài liệu):** Đã khởi tạo kiến trúc khung 3 tầng (**Next.js 15**, **Java Spring Boot 3.4.5**, **Python FastAPI**, **PostgreSQL 16 Docker**) kèm bộ tài liệu thiết kế đồng bộ sẵn sàng triển khai từ Chặng 2. Xem chi tiết tiến độ tại [docs/08-progress-log.md](docs/08-progress-log.md).
+> **Trạng thái hiện tại (Giai đoạn 1 — Base Project & Đồng bộ Tài liệu):** Đã khởi tạo kiến trúc khung đa nền tảng (**Next.js 15 Web**, **Java Spring Boot 3.4.5**, **Python FastAPI**, **PostgreSQL 16 Docker**) cùng đặc tả đầy đủ cho **Ứng dụng Android (`mobile/`, React Native / Expo — Chặng 7)**, sẵn sàng triển khai từ Chặng 2. Xem chi tiết tiến độ tại [docs/08-progress-log.md](docs/08-progress-log.md).
 
 ## 1. Kiến trúc tổng thể
 
 ```text
-[ Next.js 15 + Tailwind CSS Frontend (:3000) ]
-  • Social Web: Feed, Post + Ảnh, Like, Comment Tree, Share, Friends/Block, Chat 1–1
-  • Moderation 24/7 Dashboard & Admin Panel
-            │ REST API (JSON + JWT) & Realtime SSE (One-time Ticket)
-            ▼
+[ Web: Next.js 15 + Tailwind CSS (:3000) ]       [ Android: React Native / Expo (mobile/) ]
+  • Social Web (Feed, Post, Chat, Friends)         • Social Mobile App (USER role only)
+  • Moderation 24/7 Dashboard & Admin Panel        • Feed, Post + Ảnh, Chat, Friends, Report/Appeal
+                       │                                            │
+                       └───────────┬────────────────────────────────┘
+                                   │ REST API (JSON + JWT) & Realtime SSE (One-time Ticket)
+                                   ▼
 [ Java 21 + Spring Boot 3.4.5 Social API (:8080) ] ──────► [ PostgreSQL 16 (:5432) ]
   • Auth/RBAC, Social Core, Policy Engine v1.0, Moderation Worker, Audit Logs
             │ Internal REST (Bearer Token, Advisory-Only)
@@ -32,7 +34,7 @@ Nền tảng mạng xã hội tiếng Việt tích hợp **AI kiểm duyệt n�
 - [docs/api-contracts.md](docs/api-contracts.md) — Đặc tả giao kèo REST API (đủ JSON), Admin, SSE & Internal AI Contract
 - [docs/05-project-rules.md](docs/05-project-rules.md) — Quy tắc kiến trúc, bảo mật, chuẩn code, thực nghiệm AI & DoD
 - [docs/06-project-structure.md](docs/06-project-structure.md) — Cây thư mục hiện tại và cấu trúc đích đầy đủ của dự án
-- [docs/07-implementation-tasks.md](docs/07-implementation-tasks.md) — Danh sách task triển khai chi tiết theo 7 chặng & tiêu chí nghiệm thu
+- [docs/07-implementation-tasks.md](docs/07-implementation-tasks.md) — Danh sách task triển khai chi tiết theo 8 chặng & tiêu chí nghiệm thu
 - [docs/08-progress-log.md](docs/08-progress-log.md) — Nhật ký tiến độ tích lũy (cập nhật sau mỗi task hoàn thành)
 - [docs/git-workflow.md](docs/git-workflow.md) — Quy trình Git chuẩn công ty (3 nhịp độ làm việc, PR, Release & Backup/Rollback)
 
@@ -40,7 +42,8 @@ Nền tảng mạng xã hội tiếng Việt tích hợp **AI kiểm duyệt n�
 
 - `backend/` — Dịch vụ nghiệp vụ mạng xã hội & kiểm duyệt (Java 21, Spring Boot 3.4.5, JPA, Flyway, PostgreSQL).
 - `ai-service/` — Dịch vụ suy luận AI độc lập `advisory-only` và mã nguồn huấn luyện/đánh giá (Python 3.12, FastAPI, Pydantic v2).
-- `frontend/` — Giao diện Social Web & Bàn làm việc Kiểm duyệt viên 24/7 (Next.js 15 App Router, TypeScript, Tailwind CSS).
+- `frontend/` — Giao diện Social Web & Bàn làm việc Kiểm duyệt viên 24/7 / Admin (Next.js 15 App Router, TypeScript, Tailwind CSS).
+- `mobile/` — Ứng dụng di động Android cho người dùng cuối (React Native, Expo, Expo Router, TypeScript, NativeWind — triển khai ở Chặng 7).
 - `docs/` — Toàn bộ tài liệu thiết kế, quy chuẩn, kế hoạch triển khai và nhật ký tiến độ.
 - `docker-compose.yml` — Khởi chạy PostgreSQL 16 và Adminer (quản trị DB qua web tại cổng `8081`).
 
@@ -81,3 +84,11 @@ npm run dev
 ```
 
 Mở trình duyệt tại `http://localhost:3000`.
+
+### Bước 5: Chạy Ứng dụng Android — Mobile (`mobile/`, từ Chặng 7)
+```powershell
+cd mobile
+npm install
+npx expo start --android
+```
+*(Cấu hình `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8080/api/v1` cho Android Emulator hoặc `http://<LAN_IP>:8080/api/v1` cho máy Android thật cùng mạng Wi-Fi.)*

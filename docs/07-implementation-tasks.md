@@ -1,6 +1,6 @@
 # 07. Danh sách Task Thực hiện (Implementation Task List)
 
-Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (Phases)** rõ ràng. Trọng tâm kỹ thuật xuyên suốt là **3 nhánh AI kiểm duyệt — Văn bản (Text), Hình ảnh (OCR chữ trên ảnh/meme & Visual Safety nhận diện ảnh khiêu dâm/bạo lực) và Ngữ cảnh hội thoại (Context & Repeated Harassment)** kết hợp **Kiểm duyệt viên người Việt 24/7** xử lý các ca mỉa mai, tiếng lóng, ảnh vùng xám và chuỗi hội thoại kéo dài, trên nền tảng mạng xã hội đầy đủ tính năng (**đăng bài, đăng ảnh, thả tim, bình luận, chia sẻ, kết bạn/chặn và nhắn tin 1–1**).
+Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **8 Chặng (Phases)** rõ ràng. Trọng tâm kỹ thuật xuyên suốt là **3 nhánh AI kiểm duyệt — Văn bản (Text), Hình ảnh (OCR chữ trên ảnh/meme & Visual Safety nhận diện ảnh khiêu dâm/bạo lực) và Ngữ cảnh hội thoại (Context & Repeated Harassment)** kết hợp **Kiểm duyệt viên người Việt 24/7** xử lý các ca mỉa mai, tiếng lóng, ảnh vùng xám và chuỗi hội thoại kéo dài, trên nền tảng mạng xã hội đa nền tảng (**Web Next.js + Ứng dụng Android React Native/Expo**: đăng bài, đăng ảnh, thả tim, bình luận, chia sẻ, kết bạn/chặn và nhắn tin 1–1).
 
 > **Quy tắc cập nhật bắt buộc (`RULE-W01`):** Sau khi hoàn thành và kiểm thử xanh bất kỳ task nào bên dưới, đánh dấu `[x]` tại đây **và ghi 1 mục nhật ký tương ứng vào [docs/08-progress-log.md](08-progress-log.md)**.
 
@@ -10,13 +10,28 @@ Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (P
 
 | Chặng | Tên chặng | Mục tiêu chính | Trạng thái |
 | :--- | :--- | :--- | :---: |
-| **Chặng 1** | Base Project & Bộ tài liệu đồng bộ | Khung Next.js + Spring Boot + FastAPI + PostgreSQL + Bộ docs đồng bộ | ✅ Hoàn thành |
+| **Chặng 1** | Base Project & Bộ tài liệu đồng bộ | Khung Next.js + Spring Boot + FastAPI + PostgreSQL + Bộ docs đồng bộ (gồm đặc tả Android `mobile/`) | ✅ Hoàn thành |
 | **Chặng 2** | Auth, RBAC, Mạng xã hội Lõi & Tương tác | Auth/JWT, Bài viết + Ảnh, Bình luận đa cấp, Like, Share, Kết bạn/Chặn & Chat 1–1 | ⏳ Chưa bắt đầu |
 | **Chặng 3** | Async Moderation Worker, Policy Engine & SSE | Hàng đợi bền vững, chống ghi đè, Policy `v1.0`, SSE ticket & cập nhật realtime | ⏳ Chưa bắt đầu |
 | **Chặng 4** | AI Nhận diện Văn bản tiếng Việt & Ngữ cảnh/Bắt nạt | Baseline TF-IDF+SVM, ViSoBERT vs PhoBERT, từ cấm/tiếng lóng, Target & chuỗi hội thoại | ⏳ Chưa bắt đầu |
 | **Chặng 5** | Kiểm duyệt viên 24/7, Report, Appeal & Admin | Hàng chờ ưu tiên SLA, Claim chống đụng độ, `edge_case_tags` mỉa mai/tiếng lóng, Appeal & Admin | ⏳ Chưa bắt đầu |
 | **Chặng 6** | AI Hình ảnh Đa tín hiệu (OCR, NSFW/Bạo lực & Caption) | OCR chữ tiếng Việt trên ảnh/meme + Visual Safety pretrained (NSFW/bạo lực) + Hợp nhất Caption & Blur UI Mod | ⏳ Chưa bắt đầu |
-| **Chặng 7** | Kiểm thử Toàn diện, Đóng gói & Báo cáo Đồ án | Test tự động toàn stack, Dockerize, báo cáo thực nghiệm & kịch bản demo bảo vệ | ⏳ Chưa bắt đầu |
+| **Chặng 7** | Ứng dụng Di động Android (React Native / Expo) | Client Android (`mobile/`) ngang hàng Web cho người dùng cuối (`USER` role): Feed, Post + Ảnh, Chat, Friends, Report/Appeal & SSE foreground | ⏳ Chưa bắt đầu |
+| **Chặng 8** | Kiểm thử Toàn diện, Đóng gói & Báo cáo Đồ án | Test tự động toàn stack (BE, AI, Web, Android), Dockerize, báo cáo thực nghiệm & kịch bản demo bảo vệ | ⏳ Chưa bắt đầu |
+
+---
+
+## Bảng ánh xạ Mốc Task → Agent Skill bắt buộc (`RULE-W02` — Just-in-Time Skill Installation)
+
+> Trước khi code các task kích hoạt bên dưới, AI Agent kiểm tra `.agent/skills/<tên-skill>/SKILL.md`: nếu chưa có thì tự động cài đúng thư mục skill (không tải thừa cả kho chứa), nếu đã có thì nạp và áp dụng ngay. Mọi quy chuẩn trong `AGENTS.md` và `docs/*` luôn ưu tiên cao hơn skill bên ngoài.
+
+| Mốc Task kích hoạt | Tầng áp dụng | Tên thư mục đích (`.agent/skills/...`) | Nguồn GitHub & Phạm vi cài đặt |
+| :--- | :--- | :--- | :--- |
+| **`P2-01`** (Tailwind CSS & UI nền) | Frontend (`frontend/`) | `.agent/skills/ui-ux-pro-max/` | `nextlevelbuilder/ui-ux-pro-max-skill` (cài theo hướng dẫn Antigravity trong README) |
+| **`P2-02`** (Flyway `V2` & `V3`) | Database (`db/`) | `.agent/skills/postgres-best-practices/` | `neondatabase/postgres-skills` — chỉ lấy đúng thư mục `skills/postgres-best-practices` |
+| **`P2-04`** (Spring Security, JWT & API lõi) | Backend (`backend/`) | `.agent/skills/java-springboot/` | `github/awesome-copilot` — chỉ lấy đúng thư mục `skills/java-springboot` |
+| **`P4-06`** (FastAPI AI Runtime) | AI Service (`ai-service/`) | `.agent/skills/fastapi/` | `fastapi/fastapi` — chỉ lấy đúng thư mục `fastapi/.agents/skills/fastapi` |
+| **`P7-01`** (Khởi tạo Android `mobile/`) | Mobile (`mobile/`) | `.agent/skills/expo/` & `.agent/skills/react-native-skills/` | `expo/skills` (`plugins/expo` theo hướng dẫn Antigravity) và `vercel-labs/agent-skills` (chỉ lấy `skills/react-native-skills`) |
 
 ---
 
@@ -26,7 +41,7 @@ Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (P
 - [x] `P1-02` `[BE]` Khởi tạo Spring Boot 3.4.5 (Java 21), JPA, Flyway (`V1__init_schema.sql`), `GET /api/v1/health`, `POST /api/v1/moderation/preview`.
 - [x] `P1-03` `[AI]` Khởi tạo FastAPI (`ai-service`), xác thực Bearer Token constant-time, `GET /health`, `POST /api/v1/moderate` mẫu.
 - [x] `P1-04` `[FE]` Khởi tạo Next.js 15 App Router + TypeScript, trang kiểm thử kết nối 3 tầng.
-- [x] `P1-05` `[DOC]` Đồng bộ hóa toàn bộ bộ tài liệu (`AGENTS.md`, `README.md`, `architecture.md`, `01`–`08`, `api-contracts.md`) theo phạm vi 3 trọng tâm AI (Text + Image OCR + Context) & Mod 24/7.
+- [x] `P1-05` `[DOC]` Đồng bộ hóa toàn bộ bộ tài liệu (`AGENTS.md`, `README.md`, `architecture.md`, `01`–`08`, `api-contracts.md`, `git-workflow.md`) theo phạm vi 3 trọng tâm AI (Text + Image OCR & Visual Safety + Context), Mod 24/7 và Client đa nền tảng (Web + Android `mobile/`).
 
 ---
 
@@ -35,15 +50,15 @@ Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (P
 > **Mục tiêu:** Xây dựng nền tảng mạng xã hội hoàn chỉnh (đăng nhập, đăng bài/ảnh, thả tim, bình luận đa cấp, chia sẻ, kết bạn/chặn, nhắn tin 1–1) tuân thủ tuyệt đối RBAC và chuẩn hóa Tailwind CSS ở Frontend.
 
 ### 2.1. Hạ tầng Frontend & Cơ sở dữ liệu
-- [ ] `P2-01` `[FE]` **(P0)** Cài đặt và cấu hình **Tailwind CSS** vào `frontend/` (`package.json`, `globals.css`) cùng bộ `StatusBadge` màu chuẩn theo [docs/api-contracts.md](api-contracts.md).
-- [ ] `P2-02` `[DB]` **(P0)** Viết Flyway `V2__social_moderation_core.sql`:
+- [ ] `P2-01` `[FE]` **(P0)** Cài đặt và cấu hình **Tailwind CSS** vào `frontend/` (`package.json`, `globals.css`) cùng bộ `StatusBadge` màu chuẩn theo [docs/api-contracts.md](api-contracts.md). *(Auto-install skill nếu chưa có: `ui-ux-pro-max` tại `.agent/skills/ui-ux-pro-max/`)*
+- [ ] `P2-02` `[DB]` **(P0)** Viết Flyway `V2__social_moderation_core.sql` *(Auto-install skill nếu chưa có: `postgres-best-practices` tại `.agent/skills/postgres-best-practices/`)*:
   - Mở rộng `users` (`display_name`, `bio`, `avatar_url`), `posts` (`shared_post_id`, versioning, idempotency), `comments` (`depth`, versioning, idempotency), `moderation_jobs` (`request_id`, `expected_decision_version`, `policy_version`, `outcome`, `claim_token`, `lease_until`, `next_retry_at`).
   - **Sửa constraint từ V1:** `DROP CONSTRAINT ck_jobs_status` và tạo lại hỗ trợ `'FAILED_PERMANENTLY'`; mở rộng `ck_jobs_entity` hỗ trợ `'DIRECT_MESSAGE'`.
   - Tạo 5 bảng: `post_media` (`media_type` chỉ nhận `'IMAGE'`, kèm `storage_path`, `mime_type`, `file_size_bytes`, `sha256_checksum`, `ocr_text`, `ocr_boxes_json`, `visual_safety_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
 - [ ] `P2-03` `[DB]` **(P0)** Viết Flyway `V3__social_interactions_and_chat.sql`: tạo 6 bảng `post_likes`, `comment_likes`, `friendships` (`user_low_id < user_high_id`), `conversations`, `conversation_participants`, `direct_messages` kèm index.
 
 ### 2.2. Backend — Auth, RBAC & Profile
-- [ ] `P2-04` `[BE]` **(P0)** Tích hợp Spring Security + JWT (HS256, `BCryptPasswordEncoder`, `JwtAuthenticationFilter`), triển khai `register`, `login`, `logout`, `me`, cập nhật hồ sơ (`PATCH /users/me`) và xem hồ sơ (`GET /users/{username}`).
+- [ ] `P2-04` `[BE]` **(P0)** Tích hợp Spring Security + JWT (HS256, `BCryptPasswordEncoder`, `JwtAuthenticationFilter`), triển khai `register`, `login`, `logout`, `me`, cập nhật hồ sơ (`PATCH /users/me`) và xem hồ sơ (`GET /users/{username}`). *(Auto-install skill nếu chưa có: `java-springboot` tại `.agent/skills/java-springboot/`)*
 - [ ] `P2-05` `[BE]` **(P0)** Cấu hình RBAC (`Guest`, `USER`, `MODERATOR`, `ADMIN`), chặn tài khoản `SUSPENDED`, và viết `DevDataSeeder` tạo sẵn 4 tài khoản mẫu (`admin`, `mod1`, `user1`, `user2`) ở profile `local/dev`.
 
 ### 2.3. Backend — Bài viết, Ảnh, Bình luận, Like, Share
@@ -103,7 +118,7 @@ Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (P
 - [ ] `P4-05` `[ML]` **(P0)** Chạy `tune_threshold.py`, `evaluate_models.py`, `benchmark_latency.py` và `error_analysis.py` (phân tích nhóm lỗi teencode, mỉa mai, trích dẫn, phủ định); xuất báo cáo vào `docs/09-ml-evaluation-report.md`.
 
 ### 4.2. Tích hợp Suy luận, Ngữ cảnh kéo dài, Target & Repeated Harassment
-- [ ] `P4-06` `[AI]` **(P0)** Tái cấu trúc `ai-service/app/` theo [docs/06-project-structure.md](06-project-structure.md); nạp model 1 lần trong `lifespan`, hỗ trợ chuyển `AI_ENGINE_MODE` (`rule_baseline` / `tfidf_svm` / `visobert`), triển khai `POST /api/v1/moderate/text`.
+- [ ] `P4-06` `[AI]` **(P0)** Tái cấu trúc `ai-service/app/` theo [docs/06-project-structure.md](06-project-structure.md); nạp model 1 lần trong `lifespan`, hỗ trợ chuyển `AI_ENGINE_MODE` (`rule_baseline` / `tfidf_svm` / `visobert`), triển khai `POST /api/v1/moderate/text`. *(Auto-install skill nếu chưa có: `fastapi` tại `.agent/skills/fastapi/`)*
 - [ ] `P4-07` `[AI]` **(P0)** Xây dựng `target_resolver.py` (`platform_mention` → `reply_parent_author` → `context_inferred` → `undetermined`/`UNKNOWN`) và `context_analyzer.py` (nhận diện trích dẫn, can ngăn, xin lỗi và cờ nghi ngờ mỉa mai/mâu thuẫn ngữ cảnh để chuyển kiểm duyệt viên người Việt).
 - [ ] `P4-08` `[AI]` **(P0)** Xây dựng `harassment_detector.py`: quét chuỗi bình luận kéo dài theo cặp `(actor -> target)` và công kích tập thể nhiều người vào 1 mục tiêu, trả `suspected_repeated_harassment` + `evidence_comment_ids`.
 - [ ] `P4-09` `[DB]` **(P0)** Viết Flyway `V4__harassment_events.sql` tạo bảng `attack_events` và các index truy vấn lịch sử cặp `(post_id, actor_user_id, target_user_id, event_timestamp)`.
@@ -159,10 +174,27 @@ Tài liệu này chia lộ trình xây dựng **ShieldVI** thành **7 Chặng (P
 
 ---
 
-## Chặng 7 — Kiểm thử Toàn diện, Đóng gói & Hoàn thiện Báo cáo Đồ án
+## Chặng 7 — Ứng dụng Di động Android (React Native / Expo)
 
-- [ ] `P7-01` `[BE]` **(P0)** Viết bộ Unit & Integration Tests (JUnit 5 + Testcontainers PostgreSQL + Mock AI): kiểm chứng RBAC leak, Idempotency, Stale Revision, Human Decision guard, Retry/Timeout, Review Claim 409, DM Privacy, Report/Appeal uniqueness.
-- [ ] `P7-02` `[AI]` **(P0)** Viết bộ `pytest`: xác thực token 401, schema contract `/text` & `/multimodal`, fallback `UNKNOWN` target, phát hiện chuỗi lặp lại, test nhánh Image OCR (`ocr_extractor`) và Visual Safety (`visual_safety` + `multimodal_fusion` dùng ảnh minh họa an toàn/mock, không lưu ảnh nhạy cảm thật trong repo).
-- [ ] `P7-03` `[FE]` **(P1)** Kiểm thử E2E toàn luồng (đăng bài text + ảnh OCR/Visual Safety, bình luận dài, chat 1–1, báo cáo → AI phân tích Text/Image/Context → Moderator duyệt & mở mờ ảnh nhạy cảm → Kháng nghị) và rà soát Responsive Desktop/Mobile.
-- [ ] `P7-04` `[OPS]` **(P1)** Viết `Dockerfile` cho `backend`, `ai-service`, `frontend`, hoàn thiện `docker-compose.yml` và `scripts/smoke-test.ps1`.
-- [ ] `P7-05` `[DOC]` **(P0)** Hoàn thiện báo cáo thực nghiệm (`docs/09-ml-evaluation-report.md`), tổng hợp tiến độ từ `docs/08-progress-log.md` và hoàn thiện kịch bản demo bảo vệ đồ án.
+> **Mục tiêu:** Xây dựng ứng dụng di động Android (`mobile/`) ngang hàng với Web Next.js, kết nối chung vào **Spring Boot Social API (`:8080`)**, chuyên trải nghiệm mạng xã hội cho người dùng cuối (`USER` role — không xây Moderator/Admin Dashboard trên Android).
+
+- [ ] `P7-01` `[MOB]` **(P0)** Khởi tạo dự án **Expo + Expo Router + TypeScript (`strict: true`) + NativeWind** tại `mobile/`, cấu hình `EXPO_PUBLIC_API_BASE_URL` (`10.0.2.2:8080` cho Emulator / `<LAN_IP>:8080` cho máy thật), xây dựng `api-client.ts`, `endpoints.ts`, `types/*` khớp 100% `docs/api-contracts.md`, lưu JWT an toàn qua `expo-secure-store` (`storage.ts`) và bộ `StatusBadge` 6 màu đồng bộ. *(Auto-install skill nếu chưa có: `expo` tại `.agent/skills/expo/` & `react-native-skills` tại `.agent/skills/react-native-skills/`)*
+- [ ] `P7-02` `[MOB]` **(P0)** Xây dựng luồng Auth (Đăng nhập / Đăng ký / Đăng xuất), Hồ sơ cá nhân (`(tabs)/profile.tsx`, `profile/[username].tsx`) và Social Feed (`(tabs)/index.tsx` hỗ trợ tab `Tất cả` / `Bạn bè`).
+- [ ] `P7-03` `[MOB]` **(P0)** Xây dựng Đăng bài (văn bản + chọn/chụp ảnh qua `expo-image-picker` ≤ `5MB` + `Idempotency-Key`), Chi tiết bài viết (`posts/[postId].tsx`), Bình luận đa cấp (`depth <= 32`), Thả tim bài viết/bình luận & Chia sẻ bài viết.
+- [ ] `P7-04` `[MOB]` **(P1)** Xây dựng Kết bạn & Chặn (`(tabs)/friends.tsx`), Nhắn tin riêng tư 1–1 (`(tabs)/messages.tsx`, `chat/[conversationId].tsx` kèm nút Báo cáo tin nhắn) và kết nối SSE foreground (`useSseEvents.ts` dùng `/api/v1/events/ticket`) cập nhật realtime tin nhắn & trạng thái kiểm duyệt.
+- [ ] `P7-05` `[MOB]` **(P1)** Xây dựng màn hình Theo dõi kiểm duyệt cá nhân (`me/moderation.tsx`), gửi Báo cáo (`ReportModal`) và Kháng nghị (`AppealModal`); chạy `npx tsc --noEmit`, `npx expo export --platform android` và kiểm thử end-to-end trên Android Emulator / máy thật.
+
+**Tiêu chí nghiệm thu Chặng 7:**
+- Đăng ký/đăng nhập (lưu JWT trong `expo-secure-store`), đăng bài kèm ảnh ≤ `5MB`, bình luận đa cấp, thả tim, chia sẻ, kết bạn/chặn, nhắn tin 1–1, báo cáo và kháng nghị hoạt động thông suốt trên Android Emulator / máy Android thật.
+- Cập nhật realtime trạng thái bài viết (`Đang kiểm duyệt` → `Đã đăng` / `Tạm giữ`) và tin nhắn chat mới khi ứng dụng đang mở (foreground) qua SSE.
+- `mobile/` tuyệt đối không gọi trực tiếp Python AI (`:8000`) hay PostgreSQL (`:5432`), không chứa `AI_SERVICE_TOKEN` và không có màn hình Moderator/Admin.
+
+---
+
+## Chặng 8 — Kiểm thử Toàn diện, Đóng gói & Hoàn thiện Báo cáo Đồ án
+
+- [ ] `P8-01` `[BE]` **(P0)** Viết bộ Unit & Integration Tests (JUnit 5 + Testcontainers PostgreSQL + Mock AI): kiểm chứng RBAC leak, Idempotency, Stale Revision, Human Decision guard, Retry/Timeout, Review Claim 409, DM Privacy, Report/Appeal uniqueness.
+- [ ] `P8-02` `[AI]` **(P0)** Viết bộ `pytest`: xác thực token 401, schema contract `/text` & `/multimodal`, fallback `UNKNOWN` target, phát hiện chuỗi lặp lại, test nhánh Image OCR (`ocr_extractor`) và Visual Safety (`visual_safety` + `multimodal_fusion` dùng ảnh minh họa an toàn/mock, không lưu ảnh nhạy cảm thật trong repo).
+- [ ] `P8-03` `[FE]` `[MOB]` **(P1)** Kiểm thử E2E toàn luồng đa nền tảng: (1) Web Responsive Desktop/Mobile (đăng bài text + ảnh OCR/Visual Safety, bình luận dài, chat 1–1, báo cáo → AI phân tích Text/Image/Context → Moderator duyệt & mở mờ ảnh nhạy cảm → Kháng nghị) và (2) luồng **Android (`mobile/`) ↔ Spring Boot Backend** đồng bộ realtime với Web & Moderator Dashboard.
+- [ ] `P8-04` `[OPS]` **(P1)** Viết `Dockerfile` cho `backend`, `ai-service`, `frontend`, hoàn thiện `docker-compose.yml` và `scripts/smoke-test.ps1`.
+- [ ] `P8-05` `[DOC]` **(P0)** Hoàn thiện báo cáo thực nghiệm (`docs/09-ml-evaluation-report.md`), tổng hợp tiến độ từ `docs/08-progress-log.md` và hoàn thiện kịch bản demo bảo vệ đồ án (gồm demo Web + Moderator 24/7 + Android App).

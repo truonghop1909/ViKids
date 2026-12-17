@@ -15,13 +15,14 @@
 
 ## 2. Kiến trúc 3 tầng tách biệt (Decoupled Architecture)
 
-Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào chung một tiến trình, ShieldVI tách rõ hai dịch vụ backend và một frontend:
+Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào chung một tiến trình, ShieldVI tách rõ **Tầng Client (gồm 2 ứng dụng song song: Web & Android)**, **Core Backend**, **AI Service** và **Database**:
 
 | Tầng | Công nghệ lựa chọn | Trách nhiệm chính |
 | :--- | :--- | :--- |
-| **Frontend (`:3000`)** | Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS | Giao diện Social Web (Feed, Post + Ảnh, Like, Comment Tree, Share, Friends, Chat) và Moderator/Admin Dashboard 24/7. Chỉ gọi Spring Boot (`:8080`). |
-| **Core Backend (`:8080`)** | Java 21 + Spring Boot 3.4.5 + Spring Security (JWT) + Spring Data JPA + Flyway | Sở hữu duy nhất PostgreSQL (`:5432`), nghiệp vụ mạng xã hội, Auth/RBAC, Policy Engine (`policy_version`), Moderation Worker, Audit Logs và kênh Realtime SSE. |
-| **AI Service (`:8000`)** | Python 3.12 + FastAPI + Pydantic v2 + PyTorch / Transformers / OCR / CLIP | Dịch vụ suy luận AI độc lập (`advisory-only`): phân loại văn bản độc hại tiếng Việt, phân tích ngữ cảnh/target/lặp lại, OCR chữ tiếng Việt trên ảnh/meme và phân loại an toàn thị giác (NSFW/bạo lực). **Không truy cập PostgreSQL.** |
+| **Web Frontend (`frontend/`, `:3000`)** | Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS | Giao diện Social Web (Feed, Post + Ảnh, Like, Comment Tree, Share, Friends, Chat) và toàn bộ **Moderator 24/7 Dashboard & Admin Panel**. Chỉ gọi Spring Boot (`:8080`). |
+| **Android Mobile (`mobile/`)** | React Native + Expo (Expo Router) + TypeScript + NativeWind | Ứng dụng di động Android ngang hàng với Web, chuyên trải nghiệm **Social người dùng cuối (`USER` role)**. Không xây Moderator/Admin Dashboard. Chỉ gọi Spring Boot (`:8080`), **cấm** kết nối PostgreSQL (`:5432`) hoặc gọi Python AI (`:8000`) hay chứa `AI_SERVICE_TOKEN`. |
+| **Core Backend (`backend/`, `:8080`)** | Java 21 + Spring Boot 3.4.5 + Spring Security (JWT) + Spring Data JPA + Flyway | Sở hữu duy nhất PostgreSQL (`:5432`), nghiệp vụ mạng xã hội, Auth/RBAC, Policy Engine (`policy_version`), Moderation Worker, Audit Logs và kênh Realtime SSE dùng chung cho cả Web và Android. |
+| **AI Service (`ai-service/`, `:8000`)** | Python 3.12 + FastAPI + Pydantic v2 + PyTorch / Transformers / OCR / CLIP | Dịch vụ suy luận AI độc lập (`advisory-only`): phân loại văn bản độc hại tiếng Việt, phân tích ngữ cảnh/target/lặp lại, OCR chữ tiếng Việt trên ảnh/meme và phân loại an toàn thị giác (NSFW/bạo lực). **Không truy cập PostgreSQL.** |
 | **Database (`:5432`)** | PostgreSQL 16 | Lưu trữ ACID cho nghiệp vụ mạng xã hội, cây bình luận, `JSONB` cho tín hiệu AI/OCR và hàng đợi bền vững (`FOR UPDATE SKIP LOCKED`). |
 
 ---
@@ -91,3 +92,4 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 
 ## 5. Ngoài phạm vi / Hướng phát triển tương lai
 - Mở rộng kiểm duyệt đa phương tiện cho **Audio, Video, Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** không nằm trong phạm vi triển khai hiện tại và được định hướng cho các phiên bản phát triển tiếp theo sau đồ án.
+- Mở rộng ứng dụng di động sang **Push Notification chạy nền (FCM)** và **phiên bản iOS** (hiện tại `mobile/` tập trung Android và nhận cập nhật realtime qua SSE khi ứng dụng đang mở — foreground; bàn làm việc Moderator 24/7 & Admin giữ tập trung trên Web Desktop).

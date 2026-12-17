@@ -1,6 +1,6 @@
 # 02. Mô tả Luồng Nghiệp vụ, Vòng đời Nội dung & Quyết định Kỹ thuật
 
-Tài liệu này mô tả chi tiết các luồng xử lý cốt lõi, State Machine, tham số cụ thể của **Policy Engine (`v1.0`)** và các quyết định kỹ thuật đã chốt (Auth, SSE, Media Storage, DM Privacy) để triển khai đồng nhất giữa **Backend, AI Service và Frontend**.
+Tài liệu này mô tả chi tiết các luồng xử lý cốt lõi, State Machine, tham số cụ thể của **Policy Engine (`v1.0`)** và các quyết định kỹ thuật đã chốt (Auth, SSE, Media Storage, DM Privacy, Mobile Network) để triển khai đồng nhất giữa **Backend, AI Service, Web Frontend (`frontend/`) và Android Mobile App (`mobile/`)**.
 
 ---
 
@@ -8,8 +8,9 @@ Tài liệu này mô tả chi tiết các luồng xử lý cốt lõi, State Mac
 
 | Hạng mục | Quyết định đã chốt | Lý do & Cách triển khai |
 | :--- | :--- | :--- |
-| **Xác thực (Auth)** | **JWT Access Token** (HS256, thời hạn `24h` ở dev) trả về qua JSON khi đăng nhập, gửi qua header `Authorization: Bearer <token>`. | Đơn giản, stateless, dễ kiểm thử bằng Postman/Swagger/curl và khớp tốt giữa Next.js (`:3000`) ↔ Spring Boot (`:8080`). |
-| **Xác thực SSE (`/events/stream`)** | **Short-lived SSE Ticket:** Client gọi `POST /api/v1/events/ticket` (dùng JWT Bearer) để nhận `ticket` dùng 1 lần (hết hạn sau `60 giây`), sau đó mở `EventSource("/api/v1/events/stream?ticket=...")`. | Trình duyệt `EventSource` chuẩn không hỗ trợ gửi header `Authorization`, đồng thời tránh đưa JWT dài hạn lên URL query log. |
+| **Xác thực (Auth)** | **JWT Access Token** (HS256, thời hạn `24h` ở dev) trả về qua JSON khi đăng nhập, gửi qua header `Authorization: Bearer <token>`. Trên Android (`mobile/`), JWT bắt buộc lưu bằng `expo-secure-store` (không dùng plain `AsyncStorage`). | Đơn giản, stateless, dùng chung 100% giữa Web Next.js (`:3000`) và Android (`mobile/`) ↔ Spring Boot (`:8080`), dễ kiểm thử qua Postman/curl. |
+| **Xác thực SSE (`/events/stream`)** | **Short-lived SSE Ticket:** Client gọi `POST /api/v1/events/ticket` (dùng JWT Bearer) để nhận `ticket` dùng 1 lần (hết hạn sau `60 giây`), sau đó mở `GET /api/v1/events/stream?ticket=...`. Trên Android, SSE chỉ chạy khi ứng dụng đang mở (foreground). | Trình duyệt `EventSource` chuẩn không hỗ trợ gửi header `Authorization`, đồng thời tránh đưa JWT dài hạn lên URL query log; tái sử dụng thống nhất trên cả Web và Android. |
+| **Cấu hình mạng Mobile Android (`mobile/`)** | Dùng biến môi trường `EXPO_PUBLIC_API_BASE_URL`: `http://10.0.2.2:8080/api/v1` cho Android Emulator và `http://<LAN_IP>:8080/api/v1` cho máy Android thật cùng mạng. | Cho phép `mobile/` kết nối trực tiếp Spring Boot (`:8080`) dùng chung bộ REST API với Web; tuyệt đối không kết nối PostgreSQL (`:5432`) hay Python AI (`:8000`). |
 | **Lưu trữ Ảnh cục bộ** | Lưu ảnh tại `${SHIELDVI_STORAGE_DIR:../storage/uploads}` với tên file `<uuid>.<ext>`, phục vụ qua `GET /api/v1/media/{mediaId}` (kiểm tra RBAC của bài viết cha). Chỉ hỗ trợ `IMAGE` (`image/jpeg`, `image/png`, `image/webp` ≤ `5MB`). | Không lộ đường dẫn vật lý, không dùng tên file gốc từ client, dễ thay bằng S3/MinIO sau này. |
 | **Quyền riêng tư Tin nhắn (DM)** | Tin nhắn 1–1 được gửi và hiển thị ngay cho 2 bên (không treo `PENDING`). **Chỉ khi 1 bên gửi `Report` tin nhắn**, Backend mới tạo `ModerationJob` (kèm cửa sổ 10 tin nhắn gần nhất làm ngữ cảnh) đưa qua AI và hàng chờ Moderator. | Vừa tôn trọng quyền riêng tư tin nhắn cá nhân, vừa cho phép xử lý dứt điểm hành vi quấy rối/chửi bới kéo dài qua DM. |
 | **Chế độ chạy AI ở môi trường dev** | Cấu hình qua `AI_ENGINE_MODE` (`rule_baseline` / `tfidf_svm` / `visobert`). Mặc định khi dev/CI trên máy CPU chưa tải weights nặng có thể dùng `rule_baseline` hoặc `tfidf_svm`; khi chạy thực nghiệm/demo đầy đủ bật `visobert`. | Tránh làm treo máy khi chạy test tự động Chặng 2–3, vẫn giữ nguyên 100% schema JSON đầu ra. |
@@ -21,12 +22,12 @@ Tài liệu này mô tả chi tiết các luồng xử lý cốt lõi, State Mac
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Người dùng (Next.js)
+    actor User as Người dùng (Web / Android)
     participant API as Social API (Spring Boot)
     participant DB as PostgreSQL
     participant Worker as Moderation Worker (Spring)
     participant AI as AI Service (Python FastAPI)
-    participant Mod as Moderator 24/7 Dashboard
+    participant Mod as Moderator 24/7 (Web Desktop)
 
     User->>API: POST /api/v1/posts (hoặc /comments) + Idempotency-Key
     API->>DB: BEGIN TX: Insert Post/Comment (PENDING_MODERATION)<br/>+ Insert ModerationJob (QUEUED)<br/>+ Insert AuditLog (CREATE)
