@@ -105,16 +105,16 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 1.5. **Kiểm tra & Cài đặt Skill trước khi code (`RULE-W02` — Just-in-Time Skill Installation):**
    - Đối chiếu **Bảng ánh xạ Mốc Task → Skill bắt buộc** bên dưới trước khi bắt tay viết code:
 
-   | Mốc Task kích hoạt | Tầng áp dụng | Tên thư mục đích (`.agent/skills/...`) | Nguồn GitHub & Phạm vi cài đặt |
+   | Mốc Task kích hoạt | Tầng áp dụng | Tên thư mục đích (`.agents/skills/...`) | Nguồn GitHub & Phạm vi cài đặt |
    | :--- | :--- | :--- | :--- |
-   | **`P2-01`** (Tailwind CSS & UI nền) | Frontend (`frontend/`) | `.agent/skills/ui-ux-pro-max/` | `nextlevelbuilder/ui-ux-pro-max-skill` (cài theo hướng dẫn Antigravity trong README) |
-   | **`P2-02`** (Flyway `V2` & `V3`) | Database (`db/`) | `.agent/skills/postgres-best-practices/` | `neondatabase/postgres-skills` — chỉ lấy đúng thư mục `skills/postgres-best-practices` |
-   | **`P2-04`** (Spring Security, JWT & API lõi) | Backend (`backend/`) | `.agent/skills/java-springboot/` | `github/awesome-copilot` — chỉ lấy đúng thư mục `skills/java-springboot` |
-   | **`P4-06`** (FastAPI AI Runtime) | AI Service (`ai-service/`) | `.agent/skills/fastapi/` | `fastapi/fastapi` — chỉ lấy đúng thư mục `fastapi/.agents/skills/fastapi` |
-   | **`P7-01`** (Khởi tạo Android `mobile/`) | Mobile (`mobile/`) | `.agent/skills/expo/` & `.agent/skills/react-native-skills/` | `expo/skills` (`plugins/expo` theo hướng dẫn Antigravity) và `vercel-labs/agent-skills` (chỉ lấy `skills/react-native-skills`) |
+   | **`P2-01`** (Tailwind CSS & UI nền) | Frontend (`frontend/`) | `.agents/skills/ui-ux-pro-max/` | `nextlevelbuilder/ui-ux-pro-max-skill` (cài theo hướng dẫn Antigravity trong README) |
+   | **`P2-02`** (Flyway `V2` & `V3`) | Database (`db/`) | `.agents/skills/postgres-best-practices/` | `neondatabase/postgres-skills` — chỉ lấy đúng thư mục `skills/postgres-best-practices` |
+   | **`P2-04`** (Spring Security, JWT & API lõi) | Backend (`backend/`) | `.agents/skills/java-springboot/` | `github/awesome-copilot` — chỉ lấy đúng thư mục `skills/java-springboot` |
+   | **`P4-06`** (FastAPI AI Runtime) | AI Service (`ai-service/`) | `.agents/skills/fastapi/` | `fastapi/fastapi` — chỉ lấy đúng thư mục `fastapi/.agents/skills/fastapi` |
+   | **`P7-01`** (Khởi tạo Android `mobile/`) | Mobile (`mobile/`) | `.agents/skills/expo/` & `.agents/skills/react-native-skills/` | `expo/skills` (`plugins/expo` theo hướng dẫn Antigravity) và `vercel-labs/agent-skills` (chỉ lấy `skills/react-native-skills`) |
 
-   - **Quy trình bắt buộc:** Kiểm tra file `.agent/skills/<tên-skill>/SKILL.md` đã tồn tại chưa. Nếu **chưa có** → tự động tải/cài đúng thư mục skill đó (không tải thừa cả kho chứa), xác nhận tồn tại `SKILL.md` rồi mới bắt đầu code task. Nếu **đã có** → đọc và tuân thủ luôn.
-   - **Tái sử dụng trong cùng tầng:** Với các task nối tiếp trong cùng tầng (VD: `P2-06` dùng lại `java-springboot`, `P2-12` dùng lại `ui-ux-pro-max`, `P7-02`..`P7-05` dùng lại `expo` & `react-native-skills`), chỉ cần đảm bảo skill đã có sẵn tại `.agent/skills/` và áp dụng.
+   - **Quy trình bắt buộc:** Kiểm tra file `.agents/skills/<tên-skill>/SKILL.md` đã tồn tại chưa. Nếu **chưa có** → tự động tải/cài đúng thư mục skill đó (không tải thừa cả kho chứa), xác nhận tồn tại `SKILL.md` rồi mới bắt đầu code task. Nếu **đã có** → đọc và tuân thủ luôn.
+   - **Tái sử dụng trong cùng tầng:** Với các task nối tiếp trong cùng tầng (VD: `P2-06` dùng lại `java-springboot`, `P2-12` dùng lại `ui-ux-pro-max`, `P7-02`..`P7-05` dùng lại `expo` & `react-native-skills`), chỉ cần đảm bảo skill đã có sẵn tại `.agents/skills/` và áp dụng.
    - **Thứ tự ưu tiên (Override Rule):** Mọi nguyên tắc trong `AGENTS.md` và `docs/*` **luôn ưu tiên cao hơn** skill bên ngoài:
      - Giữ nguyên định dạng JSON lỗi `{ "error", "message", "timestamp" }` của `docs/api-contracts.md` (không đổi sang `ProblemDetail` RFC 7807).
      - Giữ nguyên 6 màu `StatusBadge` trong `docs/api-contracts.md`, cấu trúc thư mục `docs/06-project-structure.md`, và không sửa `V1__init_schema.sql`.

@@ -138,7 +138,9 @@ priority_score = W_tier + (25 * report_count) + (10 * log2(view_count + 1)) + mi
   - `posts`: dùng `posts.view_count` (tăng qua `POST /api/v1/posts/{postId}/view`, khử trùng theo `userId`/IP trong cửa sổ 10–15 phút chống spam F5).
   - `comments`: kế thừa `view_count` của bài viết cha (`posts.view_count`).
   - `direct_messages` bị báo cáo: dùng `view_count = 0` (`W_tier + 25 * report_count + min(age_minutes * 0.2, 20)`).
-- **Thời điểm tính lại (`PriorityScoreService`):** Mỗi khi cập nhật kết quả AI, nhận thêm báo cáo (`Report`), có kháng nghị (`Appeal`), hoặc `view_count` của bài viết tăng qua các ngưỡng mới.
+- **Thời điểm tính lại & chống "đóng băng" `age_minutes` (`PriorityScoreService`):**
+  - Tính lại `priority_score` mỗi khi có sự kiện: cập nhật kết quả AI, nhận thêm báo cáo (`Report`), có kháng nghị (`Appeal`), hoặc `view_count` của bài viết tăng qua các ngưỡng mới.
+  - Để các bài ít lượt xem/không phát sinh sự kiện mới không bị đóng băng điểm chờ `age_minutes`, chạy thêm 1 tác vụ nền `@Scheduled` nhẹ mỗi **`5 phút`** cập nhật lại phần `age_minutes` cho các mục đang ở trạng thái `QUEUED` / `APPEALED` *(hoặc cộng trực tiếp `LEAST(EXTRACT(EPOCH FROM (NOW() - created_at)) / 60 * 0.2, 20)` trong câu truy vấn `ORDER BY` hàng chờ)*.
 
 ---
 
