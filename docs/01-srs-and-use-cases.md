@@ -1,6 +1,6 @@
 # 01. Đặc tả Yêu cầu Hệ thống & Phân quyền (SRS & Use Cases)
 
-Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu cầu phi chức năng cho nền tảng mạng xã hội tích hợp AI kiểm duyệt tiếng Việt **ShieldVI** (**Next.js 15 + Java Spring Boot 3.4.5 + Python FastAPI AI + PostgreSQL 16**).
+Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu cầu phi chức năng cho nền tảng mạng xã hội tích hợp AI kiểm duyệt tiếng Việt **ShieldVI** (**Next.js 15 Web + React Native/Expo Android + Java Spring Boot 3.4.5 + Python FastAPI AI + PostgreSQL 16**).
 
 ---
 
@@ -46,7 +46,10 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 
 ## 3. Yêu cầu chức năng chi tiết
 
-### 3.1. Phân hệ Mạng xã hội Người dùng (Social Web & Social API)
+### 3.1. Phân hệ Mạng xã hội Người dùng (Web `frontend/`, Android `mobile/` & Social API)
+- **Phân vai giữa 2 ứng dụng Client:**
+  - **Web Frontend (`frontend/`):** Hỗ trợ đầy đủ cả trải nghiệm người dùng cuối (`UC-01`–`UC-05`) lẫn toàn bộ khu vực vận hành Kiểm duyệt viên 24/7 (`UC-10`–`UC-12`) và Quản trị hệ thống (`UC-13`).
+  - **Android Mobile App (`mobile/`, React Native + Expo):** Chuyên trải nghiệm người dùng cuối (`USER` role — bao phủ toàn bộ `UC-01`–`UC-05`), lưu JWT an toàn bằng `expo-secure-store`, chọn/chụp ảnh upload ≤ `5MB` và cập nhật trạng thái kiểm duyệt/tin nhắn realtime qua SSE khi mở ứng dụng (foreground). **Không xây dựng** màn hình Moderator 24/7 Dashboard hay Admin Panel trên Android.
 - **UC-01 — Xác thực & Hồ sơ cá nhân:** Đăng ký, đăng nhập (JWT), đăng xuất, xem/cập nhật hồ sơ cơ bản (`displayName`, `bio`, `avatarUrl`); mật khẩu băm bằng BCrypt.
 - **UC-02 — Bài viết & Hình ảnh (`IMAGE`):** Tạo bài viết văn bản (hỗ trợ `Idempotency-Key`), đính kèm ảnh (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB); kiểm tra magic bytes MIME thực tế, dung lượng tối đa, SHA-256 checksum; sửa bài (tăng `content_revision`), xóa mềm (`DELETED_BY_AUTHOR`).
 - **UC-03 — Bình luận đa cấp & Tương tác (Like, Share):**
@@ -93,9 +96,10 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 | **Toàn vẹn & Chống tranh chấp** | Ghi nội dung + tạo `ModerationJob` + ghi `AuditLog` trong 1 `@Transactional`. Chống ghi đè bằng `content_revision` và `decision_version`; khóa job bằng `FOR UPDATE SKIP LOCKED`; khóa duyệt bằng `review_claims`. |
 | **An toàn & Quyền riêng tư** | Kiểm tra RBAC bắt buộc ở Spring Boot; kênh nội bộ dùng `Authorization: Bearer <AI_SERVICE_TOKEN>` (constant-time); tin nhắn riêng tư chỉ mở cho Moderator khi có `Report`; upload ảnh kiểm tra magic bytes + giới hạn `5MB`. |
 | **Truy vết & Dữ liệu cải tiến AI** | `ai_analyses`, `moderation_decisions`, `audit_logs` là append-only; tách `ai_label` khỏi `human_label` + lưu `edge_case_tags` để làm tập dữ liệu đánh giá sai số AI trên tiếng lóng/mỉa mai/ảnh meme OCR. |
-| **Trải nghiệm & Responsive** | Giao diện Next.js + Tailwind CSS hoạt động mượt trên cả Desktop (`>= 1280px`) và Mobile (`375px`), không cắt cụt bình luận dài hoặc vỡ cây hội thoại lồng nhau. |
+| **Trải nghiệm & Đa nền tảng** | Giao diện Web (Next.js + Tailwind CSS) responsive mượt trên Desktop (`>= 1280px`) & Mobile (`375px`); ứng dụng Android (`mobile/`, React Native + Expo + NativeWind) tối ưu thao tác cảm ứng, không cắt cụt bình luận dài hoặc vỡ cây hội thoại lồng nhau. |
 
 ---
 
 ## 5. Ngoài phạm vi / Hướng phát triển tương lai
 - Kiểm duyệt tệp **Audio, Video, Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** nằm ngoài phạm vi triển khai hiện tại và là hướng mở rộng cho các phiên bản sau của hệ thống.
+- **Push Notification chạy nền (FCM)**, phiên bản ứng dụng **iOS** và màn hình **Moderator/Admin trên thiết bị di động** nằm ngoài phạm vi hiện tại (ứng dụng `mobile/` tập trung Android với SSE foreground cho người dùng cuối `USER`; Moderator 24/7 & Admin vận hành trên Web Desktop).

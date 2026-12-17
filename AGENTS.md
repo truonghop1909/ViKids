@@ -16,21 +16,23 @@ Tài liệu này quy định các nguyên tắc bắt buộc khi phát triển, 
 > - Giao kèo API chi tiết (JSON, Admin, SSE, Internal AI): `docs/api-contracts.md`
 > - Quy tắc kỹ thuật & ML chi tiết: `docs/05-project-rules.md`
 > - Cây thư mục chuẩn: `docs/06-project-structure.md`
-> - Danh sách Task & Lộ trình 7 chặng: `docs/07-implementation-tasks.md`
+> - Danh sách Task & Lộ trình 8 chặng: `docs/07-implementation-tasks.md`
 > - Nhật ký tiến độ dự án (bắt buộc cập nhật sau mỗi task): `docs/08-progress-log.md`
+> - Quy trình Git, PR & Release: `docs/git-workflow.md`
 
 ---
 
 ## 1. Kiến trúc 3 tầng & Ranh giới dịch vụ (Bắt buộc)
 
-Hệ thống tách biệt nghiêm ngặt 3 tiến trình và 1 CSDL:
+Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng song song), Core Backend, AI Service và 1 CSDL:
 
-1. **Frontend (`frontend/`, cổng `3000`):** Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS.
-   - Chỉ giao tiếp với **Spring Boot Social API (`:8080`)**.
-   - **CẤM** gọi trực tiếp Python AI Service (`:8000`) hoặc chứa `AI_SERVICE_TOKEN`.
+1. **Tầng Client (2 ứng dụng ngang hàng):**
+   - **Web Frontend (`frontend/`, cổng `3000`):** Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS — phục vụ cả **Social Web** lẫn **Bàn làm việc Kiểm duyệt viên 24/7 (`/moderation/*`) & Admin Panel (`/admin/*`)**.
+   - **Android Mobile App (`mobile/`):** React Native + Expo (Expo Router) + TypeScript (`strict: true`) + NativeWind — chuyên trải nghiệm **mạng xã hội cho người dùng cuối (`USER` role)** (không xây màn hình Moderator/Admin Dashboard trên Android).
+   - **Ràng buộc bắt buộc cho cả `frontend/` và `mobile/`:** Chỉ giao tiếp với **Spring Boot Social API (`:8080`)** qua REST JSON + JWT Bearer & SSE. **CẤM** kết nối trực tiếp PostgreSQL (`:5432`), **CẤM** gọi trực tiếp Python AI Service (`:8000`) và **CẤM** chứa `AI_SERVICE_TOKEN`.
 2. **Core Backend (`backend/`, cổng `8080`):** Java 21 + Spring Boot 3.4.5 + Spring Security (JWT) + Spring Data JPA + Flyway.
    - Sở hữu duy nhất PostgreSQL (`:5432`), nghiệp vụ mạng xã hội, Auth/RBAC, Policy Engine (`policy_version`), Moderation Worker, Audit Logs và kênh SSE.
-3. **AI Service (`ai-service/`, cổng `8000`):** Python 3.12 + FastAPI + Pydantic v2 (+ PyTorch/Transformers/scikit-learn/OCR).
+3. **AI Service (`ai-service/`, cổng `8000`):** Python 3.12 + FastAPI + Pydantic v2 (+ PyTorch/Transformers/scikit-learn/OCR/Visual Safety).
    - **CẤM** kết nối trực tiếp PostgreSQL.
    - **CẤM** tự động xóa bài, ẩn nội dung hay khóa tài khoản.
 
@@ -64,8 +66,8 @@ Hệ thống tách biệt nghiêm ngặt 3 tiến trình và 1 CSDL:
 
 ## 3. Quy tắc bảo mật (Security)
 
-- Kênh nội bộ Spring Boot ↔ Python AI dùng `Authorization: Bearer <AI_SERVICE_TOKEN>` (≥ 32 ký tự, từ env, so sánh `hmac.compare_digest`).
-- Mật khẩu băm bằng **BCrypt**, không bao giờ log hoặc trả `password_hash`.
+- Kênh nội bộ Spring Boot ↔ Python AI dùng `Authorization: Bearer <AI_SERVICE_TOKEN>` (≥ 32 ký tự, từ env, so sánh `hmac.compare_digest`), tuyệt đối không lộ vào `NEXT_PUBLIC_*` hay `EXPO_PUBLIC_*`.
+- Mật khẩu băm bằng **BCrypt**, không bao giờ log hoặc trả `password_hash`. Trên Android (`mobile/`), JWT bắt buộc lưu bằng `expo-secure-store` (không dùng plain `AsyncStorage`).
 - Kênh Realtime SSE xác thực bằng **short-lived one-time ticket** (`POST /api/v1/events/ticket` → `GET /api/v1/events/stream?ticket=...`), không đặt JWT trên URL.
 - Upload ảnh (`POST /api/v1/media/upload`) chỉ chấp nhận `IMAGE` (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB), kiểm tra magic bytes MIME thực tế, tính `sha256_checksum`, lưu bằng tên UUID (không dùng tên file gốc từ client).
 - Không commit `.env`, dữ liệu thô, ảnh nhạy cảm/bạo lực thật hoặc trọng số mô hình (`.pt`, `.bin`, `.safetensors`).
@@ -85,21 +87,44 @@ Hệ thống tách biệt nghiêm ngặt 3 tiến trình và 1 CSDL:
 - Mọi endpoint suy luận (`/api/v1/moderate`, `/api/v1/moderate/text`, `/api/v1/moderate/multimodal`) bắt buộc gắn `verify_internal_token`.
 - Tách mã huấn luyện/đánh giá (`training/`, `evaluation/`) khỏi `app/`. Nạp model Transformer/OCR một lần ở `lifespan`.
 
-### 4.3. Frontend (`frontend/` — Next.js 15 / TypeScript / Tailwind CSS)
+### 4.3. Web Frontend (`frontend/` — Next.js 15 / TypeScript / Tailwind CSS)
 - Cài và dùng **Tailwind CSS** thống nhất, bật TypeScript `strict: true`, không dùng `any`, định nghĩa interface tại `src/lib/types/` khớp chính xác `docs/api-contracts.md`.
 - Tập trung gọi REST API qua `src/lib/api-client.ts` & `src/lib/endpoints.ts` dùng `NEXT_PUBLIC_API_BASE_URL`, tự gắn Bearer token và `Idempotency-Key` (UUID v4); SSE qua `src/hooks/useSseEvents.ts`.
 - Giao diện **responsive** tốt trên Desktop & Mobile, tách rõ khu vực người dùng (Feed, Post, Friends, Messages, `/me/moderation`) và khu vực quản trị (`/moderation/*`, `/admin/*`).
+
+### 4.4. Android Mobile App (`mobile/` — React Native / Expo / TypeScript / NativeWind)
+- Dùng **Expo + Expo Router + TypeScript (`strict: true`, không dùng `any`) + NativeWind**, định nghĩa interface tại `mobile/src/lib/types/` khớp 100% `docs/api-contracts.md` và dùng chung 100% REST API hiện có (không tạo API riêng).
+- Dùng `EXPO_PUBLIC_API_BASE_URL` (`http://10.0.2.2:8080/api/v1` cho Android Emulator; `http://<LAN_IP>:8080/api/v1` cho máy thật), lưu JWT trong `expo-secure-store` (`mobile/src/lib/storage.ts`), tự gắn `Authorization: Bearer <token>` và `Idempotency-Key` (UUID v4) trong `mobile/src/lib/api-client.ts`, dùng đồng bộ 6 màu `StatusBadge`.
+- Chỉ triển khai trải nghiệm người dùng cuối (`USER` role) kèm SSE khi mở ứng dụng (foreground); **không xây** Moderator 24/7 Dashboard hay Admin Panel trên Android.
 
 ---
 
 ## 5. Quy trình làm việc, Nhật ký Tiến độ & Tiêu chí Hoàn thành (DoD)
 
 1. **Trước khi code:** Đọc task tương ứng trong `docs/07-implementation-tasks.md` và đối chiếu `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/api-contracts.md`.
+1.5. **Kiểm tra & Cài đặt Skill trước khi code (`RULE-W02` — Just-in-Time Skill Installation):**
+   - Đối chiếu **Bảng ánh xạ Mốc Task → Skill bắt buộc** bên dưới trước khi bắt tay viết code:
+
+   | Mốc Task kích hoạt | Tầng áp dụng | Tên thư mục đích (`.agent/skills/...`) | Nguồn GitHub & Phạm vi cài đặt |
+   | :--- | :--- | :--- | :--- |
+   | **`P2-01`** (Tailwind CSS & UI nền) | Frontend (`frontend/`) | `.agent/skills/ui-ux-pro-max/` | `nextlevelbuilder/ui-ux-pro-max-skill` (cài theo hướng dẫn Antigravity trong README) |
+   | **`P2-02`** (Flyway `V2` & `V3`) | Database (`db/`) | `.agent/skills/postgres-best-practices/` | `neondatabase/postgres-skills` — chỉ lấy đúng thư mục `skills/postgres-best-practices` |
+   | **`P2-04`** (Spring Security, JWT & API lõi) | Backend (`backend/`) | `.agent/skills/java-springboot/` | `github/awesome-copilot` — chỉ lấy đúng thư mục `skills/java-springboot` |
+   | **`P4-06`** (FastAPI AI Runtime) | AI Service (`ai-service/`) | `.agent/skills/fastapi/` | `fastapi/fastapi` — chỉ lấy đúng thư mục `fastapi/.agents/skills/fastapi` |
+   | **`P7-01`** (Khởi tạo Android `mobile/`) | Mobile (`mobile/`) | `.agent/skills/expo/` & `.agent/skills/react-native-skills/` | `expo/skills` (`plugins/expo` theo hướng dẫn Antigravity) và `vercel-labs/agent-skills` (chỉ lấy `skills/react-native-skills`) |
+
+   - **Quy trình bắt buộc:** Kiểm tra file `.agent/skills/<tên-skill>/SKILL.md` đã tồn tại chưa. Nếu **chưa có** → tự động tải/cài đúng thư mục skill đó (không tải thừa cả kho chứa), xác nhận tồn tại `SKILL.md` rồi mới bắt đầu code task. Nếu **đã có** → đọc và tuân thủ luôn.
+   - **Tái sử dụng trong cùng tầng:** Với các task nối tiếp trong cùng tầng (VD: `P2-06` dùng lại `java-springboot`, `P2-12` dùng lại `ui-ux-pro-max`, `P7-02`..`P7-05` dùng lại `expo` & `react-native-skills`), chỉ cần đảm bảo skill đã có sẵn tại `.agent/skills/` và áp dụng.
+   - **Thứ tự ưu tiên (Override Rule):** Mọi nguyên tắc trong `AGENTS.md` và `docs/*` **luôn ưu tiên cao hơn** skill bên ngoài:
+     - Giữ nguyên định dạng JSON lỗi `{ "error", "message", "timestamp" }` của `docs/api-contracts.md` (không đổi sang `ProblemDetail` RFC 7807).
+     - Giữ nguyên 6 màu `StatusBadge` trong `docs/api-contracts.md`, cấu trúc thư mục `docs/06-project-structure.md`, và không sửa `V1__init_schema.sql`.
+     - Giữ nguyên nguyên tắc `advisory-only` AI, DM Privacy (`RULE-S07`), và không gọi thẳng `:8000` hay DB (`:5432`) từ Frontend/Mobile.
 2. **Đặt file đúng vị trí:** Tuân thủ `docs/06-project-structure.md`. Khi thêm module mới, cập nhật lại `docs/06-project-structure.md`.
 3. **Kiểm thử bắt buộc trước khi kết thúc task:**
    - Backend: `cd backend` → `.\mvnw.cmd test`
    - AI Service: `cd ai-service` → `pytest`
-   - Frontend: `cd frontend` → `npm run build`
+   - Web Frontend: `cd frontend` → `npm run build`
+   - Mobile Android: `cd mobile` → `npx tsc --noEmit` (và `npx expo export --platform android` khi kiểm tra đóng gói)
 4. **Cập nhật trạng thái & Nhật ký Tiến độ (BẮT BUỘC — `RULE-W01`):**
    - Đánh dấu `[x]` vào `docs/07-implementation-tasks.md` chỉ khi đã code xong và kiểm thử xanh.
    - **Bắt buộc ghi thêm 1 mục mới vào đầu phần Lịch sử Cập nhật của `docs/08-progress-log.md`** (ngày giờ, mã task, nội dung đã làm, danh sách file thay đổi, kết quả kiểm thử và bước tiếp theo).

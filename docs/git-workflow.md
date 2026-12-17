@@ -12,7 +12,7 @@ Dự án áp dụng mô hình **Git Flow tinh gọn**: gồm **2 nhánh dài h�
 | :--- | :--- | :--- |
 | `main` | Bản ổn định / Release / Demo bảo vệ | **Cấm push trực tiếp.** Chỉ nhận merge từ `dev` (cuối mỗi Chặng) hoặc `hotfix/*` qua Pull Request, kèm gắn tag (`v0.1.0-phase1`, `v0.2.0-phase2`...). |
 | `dev` | Nhánh tích hợp chính (Integration) | Luôn giữ trạng thái build/test xanh. Mọi nhánh công việc đều tách từ `dev` và mở PR merge ngược lại `dev`. |
-| `feat/<tầng>-<tên>` | Phát triển tính năng mới theo task `P2-xx`..`P7-xx` | VD: `feat/fe-tailwind-setup`, `feat/db-flyway-v2-v3`, `feat/be-auth-jwt`. |
+| `feat/<tầng>-<tên>` | Phát triển tính năng mới theo task `P2-xx`..`P8-xx` | VD: `feat/fe-tailwind-setup`, `feat/db-flyway-v2-v3`, `feat/be-auth-jwt`, `feat/mob-expo-setup`. |
 | `fix/<tầng>-<tên>` | Sửa lỗi phát hiện trên `dev` | VD: `fix/be-sse-ticket-expiry`, `fix/fe-comment-tree`. |
 | `ml/<thí-nghiệm>` | Thử nghiệm dữ liệu & huấn luyện mô hình AI | VD: `ml/tfidf-svm-baseline`, `ml/visobert-vs-phobert`. |
 | `docs/<chủ-đề>` | Cập nhật tài liệu, mẫu PR, quy trình | VD: `docs/git-workflow`, `docs/api-contracts-chat`. |
@@ -41,12 +41,13 @@ Mọi commit tuân theo cấu trúc chuẩn tại [05-project-rules.md](05-proje
   - `chore`: cấu hình, dependencies, tooling
   - `perf`: tối ưu hiệu năng
   - `ml`: thử nghiệm dữ liệu / mô hình AI
-- **`scope`:** `backend`, `frontend`, `ai`, `db`, `docs`, `ops`.
+- **`scope`:** `backend`, `frontend`, `mobile`, `ai`, `db`, `docs`, `ops`.
 
 **Ví dụ chuẩn:**
 - `feat(frontend): configure Tailwind CSS and StatusBadge (P2-01)`
 - `feat(db): add Flyway V2 social moderation core migration (P2-02)`
 - `feat(backend): implement JWT authentication and RBAC filter (P2-04, P2-05)`
+- `feat(mobile): setup Expo Router and NativeWind (P7-01)`
 - `docs(progress): mark P2-01 done and update progress log`
 
 ---
@@ -89,7 +90,8 @@ git push
    - Chạy kiểm thử tự động tầng vừa sửa:
      - Backend: `cd backend; .\mvnw.cmd test`
      - AI Service: `cd ai-service; pytest`
-     - Frontend: `cd frontend; npm run build`
+     - Web Frontend: `cd frontend; npm run build`
+     - Mobile Android: `cd mobile; npx tsc --noEmit` *(và `npx expo export --platform android` khi kiểm tra đóng gói)*
    - Đánh dấu `[x]` ở [07-implementation-tasks.md](07-implementation-tasks.md) và thêm 1 mục mới lên đầu [08-progress-log.md](08-progress-log.md) (`RULE-W01`), sau đó commit riêng:
      ```powershell
      git add docs/07-implementation-tasks.md docs/08-progress-log.md
@@ -123,14 +125,15 @@ git push
 
 ---
 
-### 3.3. Nhịp 3 — Hoàn thành cả 1 Chặng lớn *(VD: xong hết Chặng 2)*
+### 3.3. Nhịp 3 — Hoàn thành cả 1 Chặng lớn *(theo lộ trình 8 Chặng, VD: xong hết Chặng 2 / Chặng 7 / Chặng 8)*
 
-1. Kiểm thử tích hợp toàn stack (`PostgreSQL` + `backend` + `ai-service` + `frontend`) theo đúng tiêu chí nghiệm thu của Chặng trong [07-implementation-tasks.md](07-implementation-tasks.md).
+1. Kiểm thử tích hợp toàn stack (`PostgreSQL` + `backend` + `ai-service` + `frontend`, cộng thêm `mobile` từ Chặng 7) theo đúng tiêu chí nghiệm thu của Chặng trong [07-implementation-tasks.md](07-implementation-tasks.md).
 2. Mở PR trên GitHub: **`base: main` ← `compare: dev`** và chọn **Create a merge commit** *(không chọn Squash khi merge `dev` → `main` để giữ chung lịch sử)*.
-3. Kéo `main` về local, gắn tag mốc phát hành và đồng bộ ngược `main` → `dev` (fast-forward để `dev` không bị báo *Behind 1* do merge commit):
+3. Kéo `main` về local, gắn tag mốc phát hành (`v0.2.0-phase2` ... `v0.7.0-phase7`, `v1.0.0-phase8`) và đồng bộ ngược `main` → `dev` (fast-forward để `dev` không bị báo *Behind 1* do merge commit):
    ```powershell
    git checkout main
    git pull origin main
+   # Ví dụ mốc Chặng 2 (tương tự cho v0.7.0-phase7: Mobile Android, v1.0.0-phase8: Full Release)
    git tag -a v0.2.0-phase2 -m "Complete Phase 2: Auth, RBAC, Social Core & Chat"
    git push origin v0.2.0-phase2
 

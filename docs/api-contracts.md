@@ -1,19 +1,22 @@
 # 04. Đặc tả Giao kèo API (API Contracts)
 
-Tài liệu đặc tả **đầy đủ, thống nhất** các nhóm API của **Social API (Spring Boot `:8080`)**, kênh **Realtime SSE**, và giao kèo nội bộ tới **AI Service (Python FastAPI `:8000`)**. Mọi DTO ở Backend và TypeScript interface ở Frontend **bắt buộc khớp chính xác tên trường (field names)** trong tài liệu này.
+Tài liệu đặc tả **đầy đủ, thống nhất** các nhóm API của **Social API (Spring Boot `:8080`)**, kênh **Realtime SSE**, và giao kèo nội bộ tới **AI Service (Python FastAPI `:8000`)**. Mọi DTO ở Backend và TypeScript interface ở cả **Web Frontend (`frontend/`)** lẫn **Android Mobile App (`mobile/`)** **bắt buộc khớp chính xác tên trường (field names)** và dùng chung **100% bộ REST API này** (không tạo bộ API riêng cho Mobile).
 
 ---
 
 ## 1. Quy ước chung & Chuẩn JSON
 
-- **Base URL (Social API):** `http://localhost:8080/api/v1`
+- **Base URL (Social API):**
+  - Web Frontend (`frontend/`): `NEXT_PUBLIC_API_BASE_URL=http://localhost:8080/api/v1`
+  - Android Mobile App (`mobile/`): `EXPO_PUBLIC_API_BASE_URL` — dùng `http://10.0.2.2:8080/api/v1` trên **Android Emulator** và `http://<LAN_IP>:8080/api/v1` trên **máy Android thật** cùng mạng LAN/Wi-Fi.
 - **Định dạng:** `application/json; charset=utf-8` (upload ảnh dùng `multipart/form-data`).
 - **Quy ước đặt tên trường JSON:**
   - Social API (`:8080`): **`camelCase`**.
   - Internal AI Service (`:8000`): **`snake_case`**.
   - Enum & Status: **`UPPER_SNAKE_CASE`**.
 - **Thời gian:** ISO-8601 UTC (ví dụ `"2026-12-16T09:40:00Z"`).
-- **Xác thực người dùng:** `Authorization: Bearer <accessToken>` (JWT).
+- **Xác thực người dùng:** `Authorization: Bearer <accessToken>` (JWT; trên Android lưu an toàn trong `expo-secure-store`, không dùng plain `AsyncStorage`).
+- **Phạm vi truy cập theo nền tảng Client:** Web (`frontend/`) gọi toàn bộ nhóm API (Mục 2–8); Android (`mobile/`) gọi các nhóm dành cho người dùng cuối (`USER`: Mục 3, 4, 5, 6 và SSE Mục 8 khi foreground — **không triển khai** màn hình Moderator/Admin ở Mục 7 trên Android).
 - **Chống tạo trùng:** `POST /posts`, `POST /posts/{postId}/comments`, `POST /conversations/{id}/messages` chấp nhận header `Idempotency-Key: <UUIDv4>`. Trùng key + hash trả `200 OK` + header `Idempotency-Replayed: true`; trùng key khác hash trả `409 Conflict`.
 
 ### 1.1. Chuẩn Phân trang (Pagination — áp dụng toàn bộ API danh sách)
@@ -211,6 +214,8 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 
 ## 8. Kênh Realtime SSE (`Server-Sent Events`)
 
+Áp dụng thống nhất cho **Web Frontend (`frontend/`)** và **Android Mobile App (`mobile/` — chạy khi ứng dụng đang mở / foreground)**:
+
 1. Client gọi `POST /api/v1/events/ticket` (Bearer JWT) → nhận `{ "ticket": "one-time-uuid", "expiresInSeconds": 60 }`.
 2. Client mở `GET /api/v1/events/stream?ticket=<ticket>`.
 3. Các loại sự kiện (`event:`):
@@ -233,7 +238,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 
 ## 9. Giao kèo nội bộ: Spring Boot ↔ Python AI Service (`:8000`)
 
-- **Xác thực bắt buộc:** `Authorization: Bearer <AI_SERVICE_TOKEN>` (tối thiểu 32 ký tự, constant-time `hmac.compare_digest`, tuyệt đối không lộ ra Frontend).
+- **Xác thực bắt buộc:** `Authorization: Bearer <AI_SERVICE_TOKEN>` (tối thiểu 32 ký tự, constant-time `hmac.compare_digest`, tuyệt đối không lộ ra Web Frontend `NEXT_PUBLIC_*` hay Android Mobile `EXPO_PUBLIC_*`).
 - **Timeout khuyến nghị:** Connect `3s`, Read `15s–60s`.
 
 ### 9.1. `GET /health`
@@ -339,9 +344,9 @@ Trả `{ "status": "ready", "service": "shieldvi-ai-service", "engine_mode": "vi
 
 ---
 
-## 10. Quy ước Hiển thị Trạng thái (UI Badge Mapping) & Tài khoản Seed Dev
+## 10. Quy ước Hiển thị Trạng thái (UI Badge Mapping — Web Tailwind & Android NativeWind) & Tài khoản Seed Dev
 
-| `visibilityStatus` | Nhãn tiếng Việt trên UI | Màu sắc chuẩn (Tailwind) |
+| `visibilityStatus` | Nhãn tiếng Việt trên UI | Màu sắc chuẩn (Tailwind / NativeWind) |
 | :--- | :--- | :--- |
 | `PENDING_MODERATION` | Đang kiểm duyệt | Xám / Xanh dương nhạt (`bg-slate-100 text-slate-700`) |
 | `PUBLISHED` | Đã đăng | Xanh lá (`bg-emerald-100 text-emerald-800`) |

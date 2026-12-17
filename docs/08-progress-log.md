@@ -10,14 +10,14 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ```markdown
 ### [YYYY-MM-DD HH:mm] — <Mã Task> — <Tiêu đề ngắn gọn>
-- **Phạm vi / Tầng:** `BE` / `AI` / `FE` / `DB` / `ML` / `DOC` / `OPS`
+- **Phạm vi / Tầng:** `BE` / `AI` / `FE` / `MOB` / `DB` / `ML` / `DOC` / `OPS`
 - **Đã hoàn thành:**
   - Mô tả ngắn gọn các tính năng / thay đổi chính.
 - **Tệp thay đổi chính:**
   - `đường/dẫn/tệp_1`
   - `đường/dẫn/tệp_2`
 - **Kết quả kiểm thử / xác minh:**
-  - VD: `mvnw test` (PASS), `pytest` (PASS), `npm run build` (PASS).
+  - VD: `mvnw test` (PASS), `pytest` (PASS), `npm run build` (PASS), `npx tsc --noEmit` (PASS).
 - **Bước tiếp theo:**
   - Mã task kế tiếp dự kiến thực hiện.
 ```
@@ -25,6 +25,66 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 ---
 
 ## Lịch sử Cập nhật
+
+### [2026-12-17 10:50] — `P1-05` — Bổ sung quy tắc `RULE-W02` (Just-in-Time Agent Skill Installation theo mốc Task)
+- **Phạm vi / Tầng:** `DOC` / `OPS`
+- **Đã hoàn thành:**
+  - Bổ sung cơ chế **Just-in-Time Skill Installation (`RULE-W02`)** vào `AGENTS.md` (Bước 1.5 — Mục 5) và `docs/05-project-rules.md` (Mục 6.2): trước khi code các task kích hoạt, AI Agent tự kiểm tra `.agent/skills/<tên-skill>/SKILL.md` — nếu chưa có thì tự động tải/cài đúng thư mục skill từ GitHub (không tải thừa cả kho chứa), nếu đã có thì đọc và áp dụng ngay.
+  - Chuẩn hóa **Bảng ánh xạ Mốc Task → Skill bắt buộc** tại `AGENTS.md` và `docs/07-implementation-tasks.md`, gắn ghi chú auto-install trực tiếp vào 5 mốc task: `P2-01` (`.agent/skills/ui-ux-pro-max/`), `P2-02` (`.agent/skills/postgres-best-practices/`), `P2-04` (`.agent/skills/java-springboot/`), `P4-06` (`.agent/skills/fastapi/`), và `P7-01` (`.agent/skills/expo/` & `.agent/skills/react-native-skills/`).
+  - Chốt **Thứ tự ưu tiên (Override Rule)**: mọi chuẩn trong `AGENTS.md` và `docs/*` luôn ưu tiên cao hơn skill bên ngoài (giữ định dạng JSON lỗi `{ "error", "message", "timestamp" }`, 6 màu `StatusBadge`, cấu trúc thư mục `06-project-structure.md`, không sửa `V1__init_schema.sql`, giữ `advisory-only` AI, `RULE-S07` DM Privacy và ranh giới cấm Frontend/Mobile gọi `:8000`/`:5432`).
+  - Thêm `.agent/skills/` vào `.gitignore` để không commit lẫn skill tải từ repo ngoài vào nhánh `feat/*` làm nhiễu review Pull Request.
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`
+  - `docs/05-project-rules.md`
+  - `docs/07-implementation-tasks.md`
+  - `.gitignore`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Đối chiếu chéo tên thư mục `.agent/skills/...` và 5 mã task (`P2-01`, `P2-02`, `P2-04`, `P4-06`, `P7-01`) giữa `AGENTS.md`, `docs/05-project-rules.md`, `docs/07-implementation-tasks.md` và `.gitignore` — khớp 100%, không cài skill sớm và chưa viết code Chặng 2.
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2: `P2-01` (kiểm tra/cài skill `ui-ux-pro-max` tại `.agent/skills/ui-ux-pro-max/`, cài Tailwind CSS & `StatusBadge`) và `P2-02` / `P2-03` (kiểm tra/cài skill `postgres-best-practices`, viết Flyway `V2` & `V3`).
+
+### [2026-12-17 10:45] — `P1-05` — Bổ sung Ứng dụng Di động Android (`mobile/`, React Native / Expo) & Đồng bộ 12 tài liệu
+- **Phạm vi / Tầng:** `DOC` / `MOB`
+- **Đã hoàn thành:**
+  - Mở rộng tầng Client thành **2 ứng dụng ngang hàng** cùng kết nối vào **Spring Boot Social API (`:8080`)**: Web Frontend (`frontend/`, Next.js 15 — Social + Moderator 24/7 + Admin) và **Android Mobile App (`mobile/`, React Native + Expo + Expo Router + TypeScript + NativeWind — chuyên trải nghiệm Social người dùng cuối `USER` role)**.
+  - Chốt chặt ranh giới bảo mật & kiến trúc cho `mobile/`: dùng chung 100% REST API hiện có với Web (`EXPO_PUBLIC_API_BASE_URL`: `http://10.0.2.2:8080/api/v1` cho Emulator / `http://<LAN_IP>:8080/api/v1` cho máy thật), lưu JWT trong `expo-secure-store`, chạy SSE foreground qua One-time SSE Ticket, **cấm** kết nối PostgreSQL (`:5432`), **cấm** gọi Python AI (`:8000`) hay chứa `AI_SERVICE_TOKEN`, và **không xây** Moderator/Admin Dashboard trên Android (ghi nhận Push Notification FCM & iOS ở mục *Ngoài phạm vi / Hướng phát triển tương lai*).
+  - Bổ sung quy chuẩn code Mobile + lệnh kiểm thử DoD (`cd mobile` → `npx tsc --noEmit` và `npx expo export --platform android`), cây thư mục chi tiết **Mục 2.5 (`mobile/`)**, mở rộng lộ trình thành **8 Chặng** (thêm mới **Chặng 7** `P7-01`..`P7-05` `[MOB]` và chuyển Kiểm thử/Đóng gói/Báo cáo sang **Chặng 8** `P8-01`..`P8-05`), và cập nhật `docs/git-workflow.md` (scope `mobile`, tag `v0.7.0-phase7`, `v1.0.0-phase8`).
+  - Bảo toàn nguyên vẹn **18 bảng CSDL** (`post_media` 12 cột gồm `visual_safety_json`), Flyway `V1`–`V4`, **4 nguồn `source_scores`** (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`) và **8 thẻ `edge_case_tags`**.
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`
+  - `README.md`
+  - `docs/architecture.md`
+  - `docs/01-srs-and-use-cases.md`
+  - `docs/02-business-flows.md`
+  - `docs/03-database-design.md`
+  - `docs/api-contracts.md`
+  - `docs/05-project-rules.md`
+  - `docs/06-project-structure.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+  - `docs/git-workflow.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Đối chiếu chéo toàn bộ 12 tệp: số chặng thống nhất **8 Chặng**, ranh giới cấm `mobile/` gọi `:8000`/`:5432` và không xây Moderator/Admin trên Android nhất quán, giữ nguyên 18 bảng CSDL, 4 nguồn `source_scores` và 8 thẻ `edge_case_tags`.
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2: `P2-01` (cài Tailwind CSS cho Frontend, áp dụng skill `ui-ux-pro-max`) và `P2-02` / `P2-03` (viết Flyway `V2__social_moderation_core.sql` & `V3__social_interactions_and_chat.sql`).
+
+### [2026-12-17 10:42] — `OPS-01` — Tích hợp bộ skill UI/UX Pro Max (`v2.5.0`) vào Workspace Antigravity
+- **Phạm vi / Tầng:** `FE` / `DOC` / `OPS`
+- **Đã hoàn thành:**
+  - Tích hợp chính thức skill **UI/UX Pro Max** từ `https://github.com/nextlevelbuilder/ui-ux-pro-max-skill` (`v2.5.0`) theo đúng cấu trúc Antigravity Workspace Skill tại `.agents/skills/`.
+  - Cài đặt skill điều phối chính `.agents/skills/ui-ux-pro-max/` (gồm `SKILL.md` đã render đúng đường dẫn `.agents/skills/ui-ux-pro-max/scripts/search.py`, thư mục `data/` chứa 80 styles / 194 bảng màu / 74 cặp font / 141 UX guidelines / 23 stacks như Next.js & Tailwind, và thư mục `scripts/` chạy thuần Python 3 standard library).
+  - Cài đặt đầy đủ 6 sub-skill đi kèm của gói (`banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling`) vào `.agents/skills/` giống hệt hành vi của lệnh chính thức `uipro init --ai antigravity`.
+  - Cập nhật cây thư mục dự án tại `docs/06-project-structure.md`.
+- **Tệp thay đổi chính:**
+  - `.agents/skills/ui-ux-pro-max/` (`SKILL.md`, `data/`, `scripts/`)
+  - `.agents/skills/{banner-design,brand,design,design-system,slides,ui-styling}/`
+  - `docs/06-project-structure.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Chạy thử `python .agents/skills/ui-ux-pro-max/scripts/search.py "social network community moderation dashboard" --design-system -p "ShieldVI"` (PASS, sinh đầy đủ khuyến nghị Pattern/Style/Colors/Typography/Pre-delivery Checklist).
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2: `P2-01` (cài Tailwind CSS cho Frontend, áp dụng skill `ui-ux-pro-max` để xây dựng Design System cho ShieldVI) và `P2-02` / `P2-03` (viết Flyway `V2__social_moderation_core.sql` & `V3__social_interactions_and_chat.sql`).
 
 ### [2026-12-17 10:12] — `P1-05` — Bổ sung Kiểm duyệt An toàn Hình ảnh (Visual Safety: NSFW & Bạo lực) & Đồng bộ 11 tài liệu
 - **Phạm vi / Tầng:** `DOC`

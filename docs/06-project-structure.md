@@ -9,6 +9,15 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 ```text
 lamDoAnBanMoi/
 ├── AGENTS.md                                   # Quy tắc rút gọn cho AI coding agent (đồng bộ docs/05..08)
+├── .agents/                                    # Workspace AI Skills (Antigravity auto-discovery)
+│   └── skills/
+│       ├── ui-ux-pro-max/                      # Skill thiết kế UI/UX (SKILL.md, data/, scripts/search.py)
+│       ├── banner-design/                      # Sub-skill thiết kế banner
+│       ├── brand/                              # Sub-skill nhận diện thương hiệu
+│       ├── design/                             # Sub-skill thiết kế tổng hợp
+│       ├── design-system/                      # Sub-skill kiến trúc design tokens & component specs
+│       ├── slides/                             # Sub-skill trình chiếu HTML
+│       └── ui-styling/                         # Sub-skill Tailwind CSS & shadcn/ui styling
 ├── .github/
 │   └── pull_request_template.md                # Mẫu Pull Request kèm checklist DoD của ShieldVI
 ├── docker-compose.yml                          # PostgreSQL 16 + Adminer
@@ -22,7 +31,7 @@ lamDoAnBanMoi/
 │   ├── api-contracts.md                        # Giao kèo REST API (đủ JSON), Admin, SSE & Internal AI
 │   ├── 05-project-rules.md                     # Quy tắc kỹ thuật, bảo mật, ML & DoD
 │   ├── 06-project-structure.md                 # Cây thư mục dự án (tài liệu này)
-│   ├── 07-implementation-tasks.md              # Danh sách task triển khai theo 7 chặng
+│   ├── 07-implementation-tasks.md              # Danh sách task triển khai theo 8 chặng
 │   ├── 08-progress-log.md                      # Nhật ký tiến độ (cập nhật sau mỗi task hoàn thành)
 │   └── git-workflow.md                         # Quy trình Git (3 nhịp độ), PR, Release & Backup/Rollback
 ├── backend/                                    # Java 21 + Spring Boot 3.4.5 (:8080)
@@ -57,13 +66,15 @@ lamDoAnBanMoi/
 
 ---
 
-## 2. Cấu trúc Đích Đầy đủ (Target Full Architecture — Chặng 2 đến Chặng 7)
+## 2. Cấu trúc Đích Đầy đủ (Target Full Architecture — Chặng 2 đến Chặng 8)
 
 ### 2.1. Thư mục gốc (Root)
 
 ```text
 lamDoAnBanMoi/
 ├── AGENTS.md
+├── .agents/
+│   └── skills/                                 # Bộ skill UI/UX Pro Max (`ui-ux-pro-max` + 6 sub-skills)
 ├── .github/
 │   └── pull_request_template.md
 ├── docker-compose.yml                          # Full-stack orchestration (DB, Backend, AI, Frontend)
@@ -79,7 +90,7 @@ lamDoAnBanMoi/
 │   ├── 06-project-structure.md
 │   ├── 07-implementation-tasks.md
 │   ├── 08-progress-log.md                      # Nhật ký tiến độ tích lũy
-│   ├── 09-ml-evaluation-report.md              # (Chặng 4 & 7) Báo cáo thực nghiệm AI & Error Analysis
+│   ├── 09-ml-evaluation-report.md              # (Chặng 4 & 8) Báo cáo thực nghiệm AI & Error Analysis
 │   └── git-workflow.md                         # Quy trình Git, PR, Release & Backup/Rollback
 ├── scripts/
 │   ├── dev-up.ps1                              # Khởi chạy nhanh toàn bộ stack trên Windows
@@ -88,7 +99,8 @@ lamDoAnBanMoi/
 │   └── uploads/
 ├── backend/
 ├── ai-service/
-└── frontend/
+├── frontend/                                   # Web App (Next.js 15: Social + Moderation 24/7 + Admin)
+└── mobile/                                     # (Chặng 7) Android App (React Native / Expo: Social USER role)
 ```
 
 ---
@@ -97,7 +109,7 @@ lamDoAnBanMoi/
 
 ```text
 backend/
-├── Dockerfile                                  # (Chặng 7)
+├── Dockerfile                                  # (Chặng 8)
 ├── pom.xml
 ├── mvnw / mvnw.cmd
 ├── .env.example
@@ -245,7 +257,7 @@ backend/
 
 ```text
 ai-service/
-├── Dockerfile                                  # (Chặng 7)
+├── Dockerfile                                  # (Chặng 8)
 ├── requirements.txt                            # Runtime FastAPI + Text Inference
 ├── requirements-train.txt                      # Training & Evaluation (PyTorch, Transformers, scikit-learn)
 ├── requirements-multimodal.txt                 # (Chặng 6) OCR tiếng Việt (PaddleOCR/VietOCR) & Visual Safety pretrained (CLIP/SigLIP/ViT NSFW)
@@ -306,7 +318,7 @@ ai-service/
 
 ```text
 frontend/
-├── Dockerfile                                  # (Chặng 7)
+├── Dockerfile                                  # (Chặng 8)
 ├── package.json
 ├── tsconfig.json
 ├── next.config.ts
@@ -367,6 +379,63 @@ frontend/
 
 ---
 
+### 2.5. Tầng Mobile Android (`mobile/`) — React Native / Expo *(Chặng 7)*
+
+```text
+mobile/
+├── app.json                                    # Cấu hình Expo (Android package, permissions ảnh/camera)
+├── package.json                                # Expo, Expo Router, NativeWind, expo-secure-store, expo-image-picker
+├── tsconfig.json                               # TypeScript strict: true
+├── tailwind.config.js                          # NativeWind Tailwind config
+├── .env.example                                # EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8080/api/v1
+├── app/                                        # Expo Router (CHỈ dành cho vai trò USER — không có Moderation/Admin)
+│   ├── _layout.tsx                             # Root layout + AuthProvider + Foreground SSE Provider
+│   ├── (auth)/
+│   │   ├── login.tsx                           # Đăng nhập
+│   │   └── register.tsx                        # Đăng ký
+│   ├── (tabs)/
+│   │   ├── _layout.tsx                         # Bottom Tab Navigation (Feed, Bạn bè, Tin nhắn, Cá nhân)
+│   │   ├── index.tsx                           # Social Feed (Tất cả / Bạn bè) + nút đăng bài
+│   │   ├── friends.tsx                         # Danh sách bạn bè, lời mời kết bạn & danh sách chặn
+│   │   ├── messages.tsx                        # Danh sách hội thoại 1–1
+│   │   └── profile.tsx                         # Hồ sơ cá nhân, lối vào /me/moderation & Đăng xuất
+│   ├── posts/[postId].tsx                      # Chi tiết bài viết, thả tim, chia sẻ & cây bình luận đa cấp
+│   ├── chat/[conversationId].tsx               # Cửa sổ chat 1–1 realtime + nút Báo cáo tin nhắn
+│   ├── me/moderation.tsx                       # Theo dõi trạng thái kiểm duyệt nội dung cá nhân & Kháng nghị
+│   └── profile/[username].tsx                  # Hồ sơ người dùng khác (Kết bạn / Chặn / Nhắn tin)
+└── src/
+    ├── components/
+    │   └── ui/
+    │       ├── StatusBadge.tsx                 # Đồng bộ 6 màu trạng thái kiểm duyệt bằng NativeWind
+    │       ├── EmptyState.tsx
+    │       └── ModalSheet.tsx
+    ├── features/
+    │   ├── auth/                               # LoginForm, RegisterForm
+    │   ├── feed/                               # PostComposer (text + expo-image-picker <= 5MB), PostCard, SharePostModal
+    │   ├── comments/                           # CommentTree (depth <= 32), CommentForm
+    │   ├── friends/                            # FriendActionButtons, FriendList
+    │   ├── chat/                               # ConversationList, ChatWindow
+    │   ├── reports/                            # ReportModal (POST / COMMENT / DIRECT_MESSAGE)
+    │   └── appeals/                            # AppealModal (gửi kháng nghị cho nội dung HIDDEN / HELD_FOR_REVIEW)
+    ├── hooks/
+    │   ├── useAuth.ts                          # Đọc/ghi JWT qua expo-secure-store
+    │   ├── useSseEvents.ts                     # Gọi /events/ticket và lắng nghe SSE khi foreground
+    │   └── useIdempotencyKey.ts                # Sinh UUID v4 chống tạo trùng
+    └── lib/
+        ├── api-client.ts                       # Wrapper fetch thống nhất (EXPO_PUBLIC_API_BASE_URL, Bearer, Idempotency-Key)
+        ├── endpoints.ts                        # Các hàm gọi REST API dùng chung 100% với Web
+        ├── storage.ts                          # Wrapper expo-secure-store (không dùng plain AsyncStorage cho JWT)
+        ├── formatters.ts                       # Format ngày giờ tiếng Việt, nhãn trạng thái
+        └── types/                              # TypeScript interfaces khớp 100% docs/api-contracts.md
+            ├── auth.ts
+            ├── content.ts
+            ├── social.ts
+            ├── moderation.ts
+            └── events.ts
+```
+
+---
+
 ## 3. Hướng dẫn nhanh Vị trí Đặt File Mới
 
 | Cần thêm gì? | Đặt tại đâu? |
@@ -376,7 +445,10 @@ frontend/
 | Luật ánh xạ điểm AI sang trạng thái | `backend/src/main/java/com/shieldvi/social/moderation/policy/` |
 | Pipeline AI runtime (text, context, image OCR & Visual Safety) | `ai-service/app/pipelines/{text,context,multimodal}/` |
 | Script huấn luyện / đánh giá thực nghiệm | `ai-service/training/` hoặc `ai-service/evaluation/` |
-| Trang (route) mới trên Next.js | `frontend/src/app/<route>/page.tsx` |
-| Component đặc thù nghiệp vụ | `frontend/src/features/<feature>/` |
-| TypeScript interfaces theo API contract | `frontend/src/lib/types/` |
+| Trang (route) mới trên Web Next.js | `frontend/src/app/<route>/page.tsx` |
+| Component đặc thù nghiệp vụ trên Web | `frontend/src/features/<feature>/` |
+| TypeScript interfaces theo API contract (Web) | `frontend/src/lib/types/` |
+| Màn hình (route) mới trên Android Expo Router | `mobile/app/<route>.tsx` |
+| Component đặc thù nghiệp vụ trên Android | `mobile/src/features/<feature>/` |
+| TypeScript interfaces theo API contract (Android) | `mobile/src/lib/types/` |
 | Ghi nhận kết quả sau mỗi task | `docs/08-progress-log.md` |
