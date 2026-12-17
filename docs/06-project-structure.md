@@ -9,6 +9,8 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 ```text
 lamDoAnBanMoi/
 ├── AGENTS.md                                   # Quy tắc rút gọn cho AI coding agent (đồng bộ docs/05..08)
+├── .github/
+│   └── pull_request_template.md                # Mẫu Pull Request kèm checklist DoD của ShieldVI
 ├── docker-compose.yml                          # PostgreSQL 16 + Adminer
 ├── README.md                                   # Tổng quan dự án & hướng dẫn chạy nhanh
 ├── .gitignore
@@ -21,7 +23,8 @@ lamDoAnBanMoi/
 │   ├── 05-project-rules.md                     # Quy tắc kỹ thuật, bảo mật, ML & DoD
 │   ├── 06-project-structure.md                 # Cây thư mục dự án (tài liệu này)
 │   ├── 07-implementation-tasks.md              # Danh sách task triển khai theo 7 chặng
-│   └── 08-progress-log.md                      # Nhật ký tiến độ (cập nhật sau mỗi task hoàn thành)
+│   ├── 08-progress-log.md                      # Nhật ký tiến độ (cập nhật sau mỗi task hoàn thành)
+│   └── git-workflow.md                         # Quy trình Git (3 nhịp độ), PR, Release & Backup/Rollback
 ├── backend/                                    # Java 21 + Spring Boot 3.4.5 (:8080)
 │   ├── pom.xml
 │   ├── mvnw / mvnw.cmd
@@ -61,6 +64,8 @@ lamDoAnBanMoi/
 ```text
 lamDoAnBanMoi/
 ├── AGENTS.md
+├── .github/
+│   └── pull_request_template.md
 ├── docker-compose.yml                          # Full-stack orchestration (DB, Backend, AI, Frontend)
 ├── README.md
 ├── .gitignore
@@ -74,7 +79,8 @@ lamDoAnBanMoi/
 │   ├── 06-project-structure.md
 │   ├── 07-implementation-tasks.md
 │   ├── 08-progress-log.md                      # Nhật ký tiến độ tích lũy
-│   └── 09-ml-evaluation-report.md              # (Chặng 4 & 7) Báo cáo thực nghiệm AI & Error Analysis
+│   ├── 09-ml-evaluation-report.md              # (Chặng 4 & 7) Báo cáo thực nghiệm AI & Error Analysis
+│   └── git-workflow.md                         # Quy trình Git, PR, Release & Backup/Rollback
 ├── scripts/
 │   ├── dev-up.ps1                              # Khởi chạy nhanh toàn bộ stack trên Windows
 │   └── smoke-test.ps1                          # Kiểm thử end-to-end nhanh 3 tầng

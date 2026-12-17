@@ -34,6 +34,7 @@ Nền tảng mạng xã hội tiếng Việt tích hợp **AI kiểm duyệt n�
 - [docs/06-project-structure.md](docs/06-project-structure.md) — Cây thư mục hiện tại và cấu trúc đích đầy đủ của dự án
 - [docs/07-implementation-tasks.md](docs/07-implementation-tasks.md) — Danh sách task triển khai chi tiết theo 7 chặng & tiêu chí nghiệm thu
 - [docs/08-progress-log.md](docs/08-progress-log.md) — Nhật ký tiến độ tích lũy (cập nhật sau mỗi task hoàn thành)
+- [docs/git-workflow.md](docs/git-workflow.md) — Quy trình Git chuẩn công ty (3 nhịp độ làm việc, PR, Release & Backup/Rollback)
 
 ## 3. Cấu trúc thư mục chính
 
