@@ -1,6 +1,6 @@
-package com.shieldvi.social.health;
+package com.vikids.social.health;
 
-import com.shieldvi.social.moderation.AiModerationClient;
+import com.vikids.social.moderation.AiModerationClient;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,7 +29,7 @@ public class HealthController {
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ready");
-        body.put("service", "shieldvi-social-api");
+        body.put("service", "vikids-social-api");
         body.put("database", dbStatus);
         body.put("aiService", aiStatus);
         body.put("timestamp", OffsetDateTime.now().toString());

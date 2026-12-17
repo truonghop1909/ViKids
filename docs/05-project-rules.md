@@ -1,6 +1,6 @@
 # 05. Quy tắc & Tiêu chuẩn Kỹ thuật Dự án (Project Rules)
 
-Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực tiếp với [AGENTS.md](../AGENTS.md) ở thư mục gốc. Mọi tính năng, bản vá, migration hoặc thí nghiệm AI trong dự án **ShieldVI** đều phải tuân thủ các quy tắc dưới đây.
+Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực tiếp với [AGENTS.md](../AGENTS.md) ở thư mục gốc. Mọi tính năng, bản vá, migration hoặc thí nghiệm AI trong dự án **ViKids** (Mạng xã hội an toàn dành cho trẻ em Việt Nam) đều phải tuân thủ các quy tắc dưới đây.
 
 ---
 
@@ -42,7 +42,7 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 ## 4. Quy chuẩn Lập trình theo Từng Tầng (Coding Standards)
 
 ### 4.1. Core Backend — Java 21 + Spring Boot 3.4.5 (`backend/`)
-- Tổ chức **package-by-feature** dưới `com.shieldvi.social.<feature>` theo đúng cây thư mục tại [docs/06-project-structure.md](06-project-structure.md).
+- Tổ chức **package-by-feature** dưới `com.vikids.social.<feature>` theo đúng cây thư mục tại [docs/06-project-structure.md](06-project-structure.md).
 - Phân tầng rõ `Controller -> Service -> Repository`; dùng Java `record` cho DTO + Jakarta Validation (`@Valid`, `@NotBlank`...); **không** trả JPA Entity trực tiếp từ Controller.
 - Dùng **Constructor Injection**, chuẩn hóa mọi lỗi qua `GlobalExceptionHandler` theo [docs/api-contracts.md](api-contracts.md).
 - Không giữ `@Transactional` DB trong lúc đang gọi HTTP sang Python `ai-service` (connect timeout `3s`, read timeout `15s–60s`).

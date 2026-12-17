@@ -5,9 +5,9 @@ from .schemas import HealthResponse, ModerationRequest, ModerationResponse
 from .service import evaluate_content
 
 app = FastAPI(
-    title="ShieldVI Moderation AI Service",
+    title="ViKids Moderation AI Service",
     version="0.1.0",
-    description="Dịch vụ AI độc lập (advisory-only) cho hệ thống ShieldVI.",
+    description="Dịch vụ AI độc lập (advisory-only) bảo vệ trẻ em cho mạng xã hội an toàn ViKids.",
 )
 
 
@@ -21,7 +21,7 @@ def verify_internal_token(authorization: str | None = Header(default=None)) -> N
 def health() -> HealthResponse:
     return HealthResponse(
         status="ready",
-        service="shieldvi-ai-service",
+        service="vikids-ai-service",
         model_version=settings.ai_model_name,
         threshold=settings.ai_toxic_threshold,
     )

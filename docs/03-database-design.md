@@ -1,6 +1,6 @@
 # 03. Thiết kế Cơ sở Dữ liệu (PostgreSQL 16 & ERD)
 
-Tài liệu mô tả mô hình dữ liệu đầy đủ gồm **18 bảng** trên **PostgreSQL 16** (gồm **12 bảng cốt lõi kiểm duyệt & bài viết** + **6 bảng tương tác mạng xã hội**), quản lý phiên bản hoàn toàn bằng **Flyway**. Toàn bộ cơ sở dữ liệu do **Core Backend (`backend/`, Spring Boot)** sở hữu duy nhất để phục vụ đồng thời cả **Web Frontend (`frontend/`)** và **Android Mobile App (`mobile/`)** qua REST API (cả Client Web, Client Android và AI Service tuyệt đối không kết nối trực tiếp PostgreSQL).
+Tài liệu mô tả mô hình dữ liệu đầy đủ của **ViKids** (Mạng xã hội an toàn dành cho trẻ em Việt Nam) gồm **18 bảng** trên **PostgreSQL 16** (gồm **12 bảng cốt lõi kiểm duyệt & bài viết** + **6 bảng tương tác mạng xã hội**), quản lý phiên bản hoàn toàn bằng **Flyway**. Toàn bộ cơ sở dữ liệu do **Core Backend (`backend/`, Spring Boot)** sở hữu duy nhất để phục vụ đồng thời cả **Web Frontend (`frontend/`)** và **Android Mobile App (`mobile/`)** qua REST API (cả Client Web, Client Android và AI Service tuyệt đối không kết nối trực tiếp PostgreSQL).
 
 ---
 

@@ -1,13 +1,13 @@
 # 01. Đặc tả Yêu cầu Hệ thống & Phân quyền (SRS & Use Cases)
 
-Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu cầu phi chức năng cho nền tảng mạng xã hội tích hợp AI kiểm duyệt tiếng Việt **ShieldVI** (**Next.js 15 Web + React Native/Expo Android + Java Spring Boot 3.4.5 + Python FastAPI AI + PostgreSQL 16**).
+Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu cầu phi chức năng cho nền tảng **ViKids** — **mạng xã hội an toàn dành cho trẻ em Việt Nam** có kiểm duyệt AI đa phương thức theo ngữ cảnh và đội ngũ Kiểm duyệt viên 24/7 (**Next.js 15 Web + React Native/Expo Android + Java Spring Boot 3.4.5 + Python FastAPI AI + PostgreSQL 16**).
 
 ---
 
 ## 1. Mục tiêu và nguyên tắc thiết kế cốt lõi
 
-1. **Mạng xã hội hoàn chỉnh phục vụ bài toán kiểm duyệt thực tế:**
-   - Cung cấp trải nghiệm mạng xã hội quen thuộc: đăng bài (văn bản và hình ảnh), thả tim, bình luận đa cấp, chia sẻ bài viết, kết bạn/chặn và nhắn tin riêng tư 1–1.
+1. **Mạng xã hội an toàn dành cho trẻ em Việt Nam phục vụ bài toán kiểm duyệt thực tế:**
+   - Cung cấp trải nghiệm mạng xã hội thân thiện, quen thuộc cho trẻ em Việt Nam: đăng bài (văn bản và hình ảnh), thả tim, bình luận đa cấp, chia sẻ bài viết, kết bạn/chặn và nhắn tin riêng tư 1–1, bảo vệ trẻ khỏi ngôn từ độc hại, bắt nạt mạng lặp lại, ảnh/meme chứa chữ phản cảm, nội dung NSFW & bạo lực.
 2. **AI kiểm duyệt 3 trọng tâm (Text, Image OCR & Visual Safety, Context — Advisory-Only):**
    - **Văn bản (Text):** Quét caption bài viết, caption bài chia sẻ, bình luận và tin nhắn bị báo cáo để dò từ cấm, chửi thề, xúc phạm.
    - **Hình ảnh (OCR & Visual Safety):** Trích xuất chữ tiếng Việt trên ảnh, meme, ảnh chụp màn hình (`PaddleOCR` / `VietOCR`) đưa qua bộ nhận diện văn bản độc hại, đồng thời chạy bộ phân loại an toàn thị giác pretrained (`CLIP` / `SigLIP` / `ViT NSFW`) phát hiện **ảnh khiêu dâm (NSFW)** và **ảnh bạo lực/máu me/vũ khí (Violence/Gore)** rồi hợp nhất với caption.

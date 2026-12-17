@@ -1,4 +1,4 @@
-package com.shieldvi.social.config;
+package com.vikids.social.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,9 +12,9 @@ import java.time.Duration;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    private final ShieldViProperties properties;
+    private final ViKidsProperties properties;
 
-    public WebConfig(ShieldViProperties properties) {
+    public WebConfig(ViKidsProperties properties) {
         this.properties = properties;
     }
 
