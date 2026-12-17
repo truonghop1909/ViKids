@@ -199,11 +199,12 @@ backend/
     │   │   │   │   └── AiModerationClient.java
     │   │   │   ├── policy/
     │   │   │   │   ├── PolicyEngine.java
-    │   │   │   │   └── PolicyConfig.java
+    │   │   │   │   ├── PolicyConfig.java
+    │   │   │   │   └── PriorityScoreService.java   # Tính & cập nhật priority_score theo W_tier, report_count, view_count & age_minutes
     │   │   │   ├── ModerationQueueController.java
     │   │   │   ├── ModerationPreviewController.java
     │   │   │   ├── ModerationWorkflowService.java
-    │   │   │   ├── ModerationAutoAssignService.java # (Chặng 5) Trạng thái ON_DUTY/OFF_DUTY 3 lớp, Auto-Dispatch Least-Loaded/Round-Robin & SSE queue.item_assigned
+    │   │   │   ├── ModerationAutoAssignService.java # (Chặng 5) Trạng thái ON_DUTY/OFF_DUTY 3 lớp, Auto-Dispatch theo priority_score DESC & SSE queue.item_assigned
     │   │   │   └── ModerationDtos.java
     │   │   ├── report/                         # UC-05: Báo cáo POST / COMMENT / DIRECT_MESSAGE
     │   │   │   ├── ReportEntity.java
@@ -340,7 +341,7 @@ frontend/
     │   ├── me/moderation/page.tsx              # Theo dõi trạng thái kiểm duyệt & kháng nghị cá nhân
     │   ├── moderation/                         # Khu vực Kiểm duyệt viên người Việt 24/7
     │   │   ├── layout.tsx                      # Sidebar + nút gạt DutyToggle (ON_DUTY/OFF_DUTY) + thanh SLA / Queue Stats
-    │   │   ├── queue/page.tsx                  # Hàng chờ ưu tiên (tab "Được giao cho tôi", nút "Nhận mục tiếp theo", lọc riskTier/reviewStatus/entityType)
+    │   │   ├── queue/page.tsx                  # Hàng chờ ưu tiên theo priority_score DESC (tab "Được giao cho tôi", nút "Nhận mục tiếp theo", lọc riskTier=CRITICAL|HIGH|REVIEW|UNKNOWN)
     │   │   ├── items/[entityType]/[id]/page.tsx# Chi tiết kiểm duyệt toàn cảnh (chuỗi cmt, ảnh/OCR, AI, Claim, Decision)
     │   │   └── appeals/page.tsx                # Xử lý kháng nghị
     │   └── admin/

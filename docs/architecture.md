@@ -68,7 +68,10 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 - **Phân loại An toàn Thị giác (NSFW & Bạo lực — Pretrained, không cần tự train):**
   - **Phương án gọn nhất (1 model):** `CLIP` (`openai/clip-vit-base-patch32`) hoặc `SigLIP` (`google/siglip-base-patch16-224`) theo chế độ zero-shot đối chiếu các nhóm mô tả chuẩn (ảnh bình thường vs. ảnh khiêu dâm/khỏa thân `visual_nsfw` vs. ảnh bạo lực/máu me/vũ khí `visual_violence`).
   - **Phương án kết hợp chuyên sâu (tùy chọn cấu hình):** Dùng `Falconsai/nsfw_image_detection` (hoặc `NudeNet`) cho `visual_nsfw` và `CLIP/SigLIP` cho `visual_violence`.
-- **Hợp nhất đa tín hiệu (`source_scores`):** Tổng hợp `caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`. Khi `visual_nsfw` hoặc `visual_violence` đạt ngưỡng nghi ngờ (`>= 0.35`), hệ thống gắn tín hiệu `nsfw_detected` / `violence_detected` / `visual_safety_borderline` để Policy Engine **tự động tạm giữ (`HELD_FOR_REVIEW`)** (không để lộ lên Feed công khai) và đẩy cho Kiểm duyệt viên 24/7 thẩm định trên giao diện **làm mờ mặc định (blur)**. Khi caption và OCR mâu thuẫn hoặc độ tin cậy OCR thấp → đặt `suggested_action = NEEDS_REVIEW`.
+- **Hợp nhất đa tín hiệu (`source_scores`):** Tổng hợp `caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence` theo mô hình **100% Publish-First** và **5 mức `risk_tier` (`LOW`, `REVIEW`, `HIGH`, `CRITICAL`, `UNKNOWN`)**:
+  - `0.35 <= score < 0.70` (`REVIEW`, kể cả caption/OCR mâu thuẫn hoặc độ tin cậy OCR thấp) → giữ `PUBLISHED`, đưa vào hàng chờ Kiểm duyệt viên (`QUEUED`).
+  - `0.70 <= visual_nsfw/visual_violence < 0.85` hoặc `0.70 <= toxicity_score < 0.90` (`HIGH`) → chuyển `PUBLISHED_FLAGGED` (vẫn công khai kèm cảnh báo nhẹ, AI không tự rút), đưa vào hàng chờ `QUEUED`.
+  - **`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85` hoặc `toxicity_score >= 0.90` (`CRITICAL`)** → Policy Engine **tự động rút ngay** sang `HELD_FOR_REVIEW` (gỡ khỏi Feed/Thread công khai tức thì qua SSE `moderation.updated`, không tự xóa vĩnh viễn) và đẩy vào hàng chờ với trọng số nền cao nhất (`W_tier = 75`). Ảnh bị gắn cờ NSFW/bạo lực luôn được **làm mờ mặc định (blur)** trên UI Moderator.
 
 ### 3.3. Nhánh ngữ cảnh hội thoại & hành vi bắt nạt trực tuyến (Context & Repeated Harassment)
 - Một bình luận độc hại đơn lẻ **chưa đủ kết luận là bắt nạt trực tuyến**.
@@ -78,7 +81,7 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
   3. **Repeated Harassment & Graph:** Theo dõi chuỗi bình luận công kích lặp lại cùng cặp `(actor -> target)` hoặc nhiều tài khoản cùng công kích 1 người trên chuỗi hội thoại dài.
 
 ### 3.4. Trọng tâm Vận hành Kiểm duyệt viên người Việt 24/7
-- Mọi trường hợp có điểm rủi ro vùng xám (`REVIEW`), ảnh bị nghi ngờ khiêu dâm/bạo lực (`visual_nsfw` / `visual_violence`), tín hiệu mâu thuẫn giữa caption và OCR, nghi ngờ **mỉa mai / tiếng lóng mới / hội thoại kéo dài / chuỗi bình luận công kích** hoặc lỗi AI (`UNKNOWN`) đều được xếp vào **Hàng chờ Ưu tiên (Priority Queue)** kèm chỉ số thời gian chờ (SLA).
+- Mọi trường hợp cần kiểm duyệt (`CRITICAL`, `APPEALED`, `HIGH`, `REVIEW`, `UNKNOWN`) — gồm ảnh nghi ngờ khiêu dâm/bạo lực, mâu thuẫn caption–OCR, nghi ngờ **mỉa mai / tiếng lóng mới / hội thoại kéo dài / chuỗi bình luận công kích** hoặc lỗi AI — đều được xếp vào **Hàng chờ Ưu tiên theo Tác động (`ORDER BY priority_score DESC, created_at ASC`)**, kết hợp trọng số mức rủi ro (`W_tier`), số lượt báo cáo (`report_count`), độ lan tỏa qua lượt xem (`view_count`) và thời gian chờ (`age_minutes`).
 - Kiểm duyệt viên nhận khóa mềm (`review_claims`) để không duyệt trùng, xem toàn cảnh **bài gốc + cây hội thoại kéo dài + ảnh kèm khung chữ OCR & cảnh báo làm mờ ảnh nhạy cảm + bằng chứng lặp lại**, chọn hành động (`APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`), gắn nhãn chuẩn người duyệt (`human_label`), gắn thẻ ca khó (`edge_case_tags`) và bắt buộc nhập lý do.
 
 ---

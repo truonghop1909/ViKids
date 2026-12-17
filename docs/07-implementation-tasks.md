@@ -52,19 +52,20 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 ### 2.1. Hạ tầng Frontend & Cơ sở dữ liệu
 - [ ] `P2-01` `[FE]` **(P0)** Cài đặt và cấu hình **Tailwind CSS** vào `frontend/` (`package.json`, `globals.css`) cùng bộ `StatusBadge` màu chuẩn theo [docs/api-contracts.md](api-contracts.md). *(Auto-install skill nếu chưa có: `ui-ux-pro-max` tại `.agent/skills/ui-ux-pro-max/`)*
 - [ ] `P2-02` `[DB]` **(P0)** Viết Flyway `V2__social_moderation_core.sql` *(Auto-install skill nếu chưa có: `postgres-best-practices` tại `.agent/skills/postgres-best-practices/`)*:
-  - Mở rộng `users` (`display_name`, `bio`, `avatar_url`), `posts` (`shared_post_id`, versioning, idempotency), `comments` (`depth`, versioning, idempotency), `moderation_jobs` (`request_id`, `expected_decision_version`, `policy_version`, `outcome`, `claim_token`, `lease_until`, `next_retry_at`).
-  - **Sửa constraint từ V1:** `DROP CONSTRAINT ck_jobs_status` và tạo lại hỗ trợ `'FAILED_PERMANENTLY'`; mở rộng `ck_jobs_entity` hỗ trợ `'DIRECT_MESSAGE'`.
+  - Mở rộng `users` (`display_name`, `bio`, `avatar_url`), `posts` (`shared_post_id`, versioning, idempotency, `view_count BIGINT NOT NULL DEFAULT 0`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`), `comments` (`depth`, versioning, idempotency, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`), `moderation_jobs` (`request_id`, `expected_decision_version`, `policy_version`, `outcome`, `claim_token`, `lease_until`, `next_retry_at`).
+  - **Sửa constraints từ V1 (không sửa `V1__init_schema.sql`):** `DROP CONSTRAINT ck_jobs_status` và tạo lại hỗ trợ `'FAILED_PERMANENTLY'`; mở rộng `ck_jobs_entity` hỗ trợ `'DIRECT_MESSAGE'`; **DROP (nếu có) và tạo lại CHECK constraint `risk_tier` trên `posts` và `comments` chấp nhận 5 mức `('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')`**.
+  - Tạo index hàng chờ ưu tiên `(review_status, priority_score DESC, created_at ASC)` trên `posts` và `comments`.
   - Tạo 5 bảng: `post_media` (`media_type` chỉ nhận `'IMAGE'`, kèm `storage_path`, `mime_type`, `file_size_bytes`, `sha256_checksum`, `ocr_text`, `ocr_boxes_json`, `visual_safety_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
-- [ ] `P2-03` `[DB]` **(P0)** Viết Flyway `V3__social_interactions_and_chat.sql`: tạo 6 bảng `post_likes`, `comment_likes`, `friendships` (`user_low_id < user_high_id`), `conversations`, `conversation_participants`, `direct_messages` kèm index.
+- [ ] `P2-03` `[DB]` **(P0)** Viết Flyway `V3__social_interactions_and_chat.sql`: tạo 6 bảng `post_likes`, `comment_likes`, `friendships` (`user_low_id < user_high_id`), `conversations`, `conversation_participants`, `direct_messages` (bổ sung `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` và index `(review_status, priority_score DESC, created_at ASC)`).
 
 ### 2.2. Backend — Auth, RBAC & Profile
 - [ ] `P2-04` `[BE]` **(P0)** Tích hợp Spring Security + JWT (HS256, `BCryptPasswordEncoder`, `JwtAuthenticationFilter`), triển khai `register`, `login`, `logout`, `me`, cập nhật hồ sơ (`PATCH /users/me`) và xem hồ sơ (`GET /users/{username}`). *(Auto-install skill nếu chưa có: `java-springboot` tại `.agent/skills/java-springboot/`)*
 - [ ] `P2-05` `[BE]` **(P0)** Cấu hình RBAC (`Guest`, `USER`, `MODERATOR`, `ADMIN`), chặn tài khoản `SUSPENDED`, và viết `DevDataSeeder` tạo sẵn 5 tài khoản mẫu (`admin`, `mod1`, `mod2`, `user1`, `user2`) ở profile `local/dev` (có 2 Moderator để kiểm thử & demo trực đồng thời ở Chặng 5).
 
 ### 2.3. Backend — Bài viết, Ảnh, Bình luận, Like, Share
-- [ ] `P2-06` `[BE]` **(P0)** Triển khai CRUD Bài viết, Feed (`tab=all|friends`), Chia sẻ bài viết (`sharedPostId`) và Thả tim (`POST`/`DELETE /posts/{id}/like`):
+- [ ] `P2-06` `[BE]` **(P0)** Triển khai CRUD Bài viết (**100% Publish-First**: tạo/sửa lưu ngay `visibility_status = 'PUBLISHED'`), Feed (`tab=all|friends`), ghi nhận lượt xem (`POST /api/v1/posts/{postId}/view` khử trùng theo `userId`/IP trong `10–15 phút` chống spam F5, cập nhật `viewCount` & tính lại `priorityScore`, trả `viewCount` trong `PostResponse`), Chia sẻ bài viết (`sharedPostId`) và Thả tim (`POST`/`DELETE /posts/{id}/like`):
   - Hỗ trợ `Idempotency-Key` + `request_hash` (`200 OK` + `Idempotency-Replayed: true` hoặc `409 IDEMPOTENCY_CONFLICT`).
-  - Lọc hiển thị chặt theo RBAC (kể cả ẩn nội dung bài gốc trên bài share nếu bài gốc đã bị `HIDDEN`).
+  - Lọc hiển thị chặt theo RBAC (kể cả ẩn nội dung bài gốc trên bài share nếu bài gốc đã bị `HELD_FOR_REVIEW`/`HIDDEN`).
 - [ ] `P2-07` `[BE]` **(P1)** Triển khai Upload & phục vụ Ảnh (`POST /api/v1/media/upload`, `GET /api/v1/media/{mediaId}`): chỉ chấp nhận `IMAGE` (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB), kiểm tra magic bytes MIME thực tế, tính `sha256_checksum`, lưu UUID cục bộ và kiểm tra quyền xem theo bài viết cha.
 - [ ] `P2-08` `[BE]` **(P0)** Triển khai Bình luận đa cấp (`POST/GET/PATCH/DELETE`, `parent_id`, `depth <= 32`, `Idempotency-Key`), Thả tim bình luận (`/comments/{id}/like`) và `GET /api/v1/me/moderation-items`.
 
@@ -78,31 +79,33 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 - [ ] `P2-13` `[FE]` **(P1)** Xây dựng trang Hồ sơ (`/profile/[username]`), Kết bạn & Chặn (`/friends`), Nhắn tin 1–1 (`/messages`) và Nội dung của tôi (`/me/moderation`).
 
 **Tiêu chí nghiệm thu Chặng 2:**
-- Đăng ký/đăng nhập, đăng bài/ảnh, thả tim, chia sẻ, bình luận nhiều cấp, kết bạn/chặn và nhắn tin 1–1 hoạt động thông suốt.
-- Guest/User khác không thể đọc bài `PENDING_MODERATION`/`HELD_FOR_REVIEW`/`HIDDEN` (kể cả qua bài share hoặc link ảnh).
+- Đăng ký/đăng nhập, đăng bài/ảnh (hiển thị ngay `PUBLISHED` theo Publish-First), ghi nhận lượt xem (`POST /posts/{id}/view` không tăng khi F5 liên tục trong 10–15 phút), thả tim, chia sẻ, bình luận nhiều cấp, kết bạn/chặn và nhắn tin 1–1 hoạt động thông suốt.
+- Guest/User khác không thể đọc bài ở trạng thái `HELD_FOR_REVIEW`/`HIDDEN`/`DELETED_BY_AUTHOR` (kể cả qua bài share hoặc link ảnh).
 - Gửi trùng `Idempotency-Key` không tạo trùng bài/bình luận/tin nhắn.
 
 ---
 
-## Chặng 3 — Async Moderation Worker, Policy Engine (`v1.0`) & Realtime SSE
+## Chặng 3 — Async Moderation Worker, Policy Engine (`v1.0` — 5 mức) & Realtime SSE
 
-> **Mục tiêu:** Mọi bài viết, bài chia sẻ có caption, bình luận và tin nhắn bị báo cáo đều được kiểm duyệt bất đồng bộ an toàn, không block UI và cập nhật trạng thái gần thời gian thực.
+> **Mục tiêu:** Mọi bài viết (kể cả có ảnh, bài chia sẻ), bình luận và tin nhắn bị báo cáo đều hiển thị tức thì (100% Publish-First), được kiểm duyệt bất đồng bộ an toàn, tính điểm ưu tiên theo tác động (`priority_score`) và cập nhật trạng thái gần thời gian thực.
 
-- [ ] `P3-01` `[BE]` **(P0)** Bảo đảm tạo/sửa `Post` và `Comment` ghi đồng thời nội dung + `ModerationJob (QUEUED)` + `AuditLog` trong cùng 1 `@Transactional`.
+- [ ] `P3-01` `[BE]` **(P0)** Bảo đảm tạo/sửa `Post` và `Comment` lưu ngay `visibility_status = 'PUBLISHED'` (100% Publish-First, không treo ở `PENDING_MODERATION`) đồng thời tạo `ModerationJob (QUEUED)` + `AuditLog` trong cùng 1 `@Transactional`.
 - [ ] `P3-02` `[BE]` **(P0)** Xây dựng `ContextBuilderService`: gom bài đăng gốc, bình luận cha, `@mention`, cửa sổ tối đa 15 bình luận gần nhất (hoặc 10 tin nhắn gần nhất nếu là `DIRECT_MESSAGE` bị báo cáo) và danh sách ảnh `post_media`.
 - [ ] `P3-03` `[BE]` **(P0)** Xây dựng `ModerationWorker`:
   - Lấy job bằng `FOR UPDATE SKIP LOCKED`, quản lý `claim_token`, `lease_until` và tác vụ thu hồi job bị kẹt quá lease.
   - Gọi `AiModerationClient` ngoài DB transaction (connect timeout `3s`, read timeout `15s–60s`).
-  - Retry backoff (`5s → 15s → 30s`, tối đa 3 lần); hết lượt chuyển `FAILED_PERMANENTLY`, `risk_tier = UNKNOWN`, `review_status = QUEUED`.
+  - Retry backoff (`5s → 15s → 30s`, tối đa 3 lần); hết lượt chuyển `FAILED_PERMANENTLY`, **giữ nguyên `PUBLISHED` (không ẩn oan)**, đặt `risk_tier = UNKNOWN`, `review_status = QUEUED` và tính lại `priority_score`.
 - [ ] `P3-04` `[BE]` **(P0)** Triển khai **Stale Revision & Human Decision Guard**: lệch `content_revision` hoặc `expected_decision_version` → đánh dấu `outcome = STALE_IGNORED`, tuyệt đối không ghi đè.
-- [ ] `P3-05` `[BE]` **(P0)** Xây dựng `PolicyEngine` (`policy_version = "v1.0"`) theo đúng ngưỡng định lượng tại [docs/02-business-flows.md](02-business-flows.md) (`< 0.35` LOW, `0.35–0.70` REVIEW, `>= 0.70` hoặc repeated harassment HIGH; riêng ảnh có `visual_nsfw >= 0.35` hoặc `visual_violence >= 0.35` luôn tạm giữ `HELD_FOR_REVIEW`); lưu `ai_analyses` & `audit_logs`.
+- [ ] `P3-05` `[BE]` **(P0)** Xây dựng `PolicyEngine` (`policy_version = "v1.0"`, 5 mức `risk_tier`) và **`PriorityScoreService`** tại `moderation/policy/`:
+  - `LOW` (`< 0.35`) → giữ `PUBLISHED`, `NOT_REQUIRED`; `REVIEW` (`0.35–0.70` / mâu thuẫn ngữ cảnh / OCR) → giữ `PUBLISHED`, `QUEUED`; `HIGH` (`0.70–0.90` text / `0.70–0.85` ảnh / repeated harassment) → chuyển `PUBLISHED_FLAGGED` (AI không tự rút), `QUEUED`; **`CRITICAL`** (`toxicity_score >= 0.90` hoặc `visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`) → **tự động rút ngay sang `HELD_FOR_REVIEW`** + `QUEUED` + SSE gỡ khỏi UI; `UNKNOWN` → giữ `PUBLISHED`, `QUEUED`.
+  - Tính `priority_score = W_tier + (25 * report_count) + (10 * log2(view_count + 1)) + min(age_minutes * 0.2, 20)` (`W_tier`: `CRITICAL=75`, `APPEALED=70`, `HIGH=60`, `REVIEW=25`, `UNKNOWN=15`; `comments` kế thừa `posts.view_count`; `direct_messages` dùng `view_count = 0`); lưu `ai_analyses` & `audit_logs`.
 - [ ] `P3-06` `[BE]` **(P0)** Triển khai kênh Realtime SSE với **One-time SSE Ticket** (`POST /api/v1/events/ticket`, `GET /api/v1/events/stream?ticket=...`) phát các sự kiện `moderation.updated`, `queue.item_updated`, `dm.message_received`.
-- [ ] `P3-07` `[FE]` **(P1)** Tích hợp `useSseEvents` cập nhật realtime badge trạng thái trên Feed / `/me/moderation` và nhận tin nhắn chat mới không cần tải lại trang.
+- [ ] `P3-07` `[FE]` **(P1)** Tích hợp `useSseEvents` cập nhật realtime badge trạng thái trên Feed / `/me/moderation` (gỡ bài ngay khỏi Feed công khai nếu Policy `CRITICAL` rút sang `HELD_FOR_REVIEW`) và nhận tin nhắn chat mới không cần tải lại trang.
 
 **Tiêu chí nghiệm thu Chặng 3:**
-- Tắt `ai-service` → đăng bài vẫn phản hồi < 300ms, job tự retry rồi chuyển `FAILED_PERMANENTLY` / `UNKNOWN` vào hàng chờ Moderator.
+- Tắt `ai-service` → đăng bài vẫn hiển thị ngay (`PUBLISHED`, < 300ms), job tự retry rồi chuyển `FAILED_PERMANENTLY` / `UNKNOWN` (vẫn giữ `PUBLISHED`, không ẩn oan) và vào hàng chờ Moderator với `priority_score` tính đúng.
 - Sửa bài trong lúc AI đang chạy → kết quả revision cũ bị `STALE_IGNORED`.
-- Bật `ai-service` → trạng thái bài tự động nhảy realtime qua SSE từ `Đang kiểm duyệt` sang `Đã đăng` hoặc `Tạm giữ chờ kiểm duyệt`.
+- Bật `ai-service` → bài `LOW` giữ `PUBLISHED`, bài `HIGH` chuyển `PUBLISHED_FLAGGED`, bài `CRITICAL` tự rút tạm sang `HELD_FOR_REVIEW` và gỡ khỏi Feed công khai realtime qua SSE `moderation.updated`.
 
 ---
 
@@ -134,11 +137,11 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 
 > **Mục tiêu:** Hoàn thiện bàn làm việc cho đội ngũ kiểm duyệt viên người Việt xử lý các ca khó (mỉa mai, tiếng lóng, ảnh meme OCR, chuỗi bình luận kéo dài, tin nhắn bị báo cáo) kèm hệ thống Báo cáo, Kháng nghị và Quản trị.
 
-- [ ] `P5-01` `[BE]` **(P0)** Triển khai `POST /api/v1/reports` (hỗ trợ `POST`, `COMMENT`, `DIRECT_MESSAGE`; chống báo cáo trùng; tự đẩy `QUEUED`; `>= 3` báo cáo trên bài công khai tự nâng `HELD_FOR_REVIEW`; báo cáo DM kích hoạt `ModerationJob` kèm 10 tin nhắn ngữ cảnh).
-- [ ] `P5-02` `[BE]` **(P0)** Triển khai `POST /api/v1/appeals`, `GET /api/v1/moderation/appeals` và `POST /api/v1/moderation/appeals/{appealId}/resolve` (`UPHELD` khôi phục `PUBLISHED` hoặc `REJECTED`, bắt buộc `resolutionReason`, ghi `audit_logs`).
-- [ ] `P5-03` `[BE]` **(P0)** Triển khai Hàng chờ Kiểm duyệt 24/7:
-  - `GET /api/v1/moderation/queue` (ưu tiên `APPEALED` → `HIGH` → `UNKNOWN` → `REVIEW`, lâu nhất trước để đảm bảo SLA; hỗ trợ `assignedToMe=true` cho tab *"Được giao cho tôi"*).
-  - `POST /api/v1/moderation/queue/next` (kéo ngay 1 mục ưu tiên cao nhất kế tiếp vào hàng chờ cá nhân bằng `FOR UPDATE SKIP LOCKED`, không gặp `409 CLAIM_CONFLICT`).
+- [ ] `P5-01` `[BE]` **(P0)** Triển khai `POST /api/v1/reports` (hỗ trợ `POST`, `COMMENT`, `DIRECT_MESSAGE`; chống báo cáo trùng; tăng `report_count`, tính lại `priority_score` qua `PriorityScoreService`, tự đẩy `QUEUED`; `>= 3` báo cáo hợp lệ trên bài công khai tự rút tạm sang `HELD_FOR_REVIEW`; báo cáo DM kích hoạt `ModerationJob` kèm 10 tin nhắn ngữ cảnh).
+- [ ] `P5-02` `[BE]` **(P0)** Triển khai `POST /api/v1/appeals` (tính lại `priority_score` với trọng số `APPEALED = 70`), `GET /api/v1/moderation/appeals` và `POST /api/v1/moderation/appeals/{appealId}/resolve` (`UPHELD` khôi phục `PUBLISHED` hoặc `REJECTED`, bắt buộc `resolutionReason`, ghi `audit_logs`).
+- [ ] `P5-03` `[BE]` **(P0)** Triển khai Hàng chờ Kiểm duyệt 24/7 theo tác động (`priority_score`):
+  - `GET /api/v1/moderation/queue` (sắp xếp thống nhất **`ORDER BY priority_score DESC, created_at ASC`**; trả thêm `priorityScore`, `viewCount`, `reportCount`; hỗ trợ lọc `riskTier=CRITICAL|HIGH|REVIEW|UNKNOWN` và `assignedToMe=true` cho tab *"Được giao cho tôi"*).
+  - `POST /api/v1/moderation/queue/next` (kéo ngay 1 mục có `priority_score` cao nhất kế tiếp vào hàng chờ cá nhân bằng `FOR UPDATE SKIP LOCKED`, không gặp `409 CLAIM_CONFLICT`).
   - `GET /api/v1/moderation/{entityType}/{entityId}` (trả toàn văn + **toàn bộ chuỗi bình luận/hội thoại kéo dài** + ảnh/OCR + `aiAnalyses` + `attackEvents` + `reports` + `auditLogs`).
   - `POST`/`DELETE /claim` (`review_claims` lease 10 phút, trả `409 CLAIM_CONFLICT` khi đụng độ — giữ nguyên cho ca đặc biệt).
   - `POST /decision` (bắt buộc `reason`, lưu `humanLabel` tách biệt `aiLabel` gồm cả `NSFW_SEXUAL`/`VIOLENCE_GORE`, lưu `edgeCaseTags`: 8 thẻ chuẩn `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`).
@@ -147,16 +150,17 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
   - Viết Flyway `V5__moderator_duty_status.sql` (không sửa `V1`–`V4`, không tạo bảng mới — giữ nguyên **18 bảng**): `ALTER TABLE users` thêm `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE`, `duty_updated_at TIMESTAMPTZ` và partial index `(is_on_duty, duty_updated_at) WHERE role = 'MODERATOR' AND status = 'ACTIVE'`.
   - Triển khai `PATCH /api/v1/moderation/me/duty` (`{ "onDuty": true | false }`): bật để nhận chia bài tự động; tắt lập tức xóa toàn bộ `review_claims` chưa hoàn thành, khôi phục `previous_review_status` và chạy chia lại cho Moderator khác đang trực.
   - Bảo vệ tự động Lớp 2: tự đặt `is_on_duty = false` + nhả toàn bộ `review_claims` khi gọi `POST /api/v1/auth/logout` hoặc khi kết nối SSE của Moderator ngắt quá `2–3 phút` không nối lại; giữ cơ chế hết hạn `lease_until = +10 phút`.
-  - Xây dựng `ModerationAutoAssignService` (`@Scheduled` mỗi `10–15 giây` + kích hoạt ngay khi có mục mới vào `QUEUED`/`APPEALED` hoặc Moderator bật `ON_DUTY`, giới hạn `maxConcurrentClaims` mặc định `3` từ properties): chọn Moderator `ACTIVE` + `is_on_duty = true` theo **Least-Loaded / Round-Robin**, khóa mục bằng `FOR UPDATE SKIP LOCKED`, ghi `review_claims` (`UNDER_REVIEW`) và bắn SSE **`queue.item_assigned`** tới đích danh Moderator được giao.
+  - Xây dựng `ModerationAutoAssignService` (`@Scheduled` mỗi `10–15 giây` + kích hoạt ngay khi có mục mới vào `QUEUED`/`APPEALED` hoặc Moderator bật `ON_DUTY`, giới hạn `maxConcurrentClaims` mặc định `3` từ properties): chọn Moderator `ACTIVE` + `is_on_duty = true` theo **Least-Loaded / Round-Robin**, khóa mục có **`priority_score` cao nhất (`ORDER BY priority_score DESC, created_at ASC`)** bằng `FOR UPDATE SKIP LOCKED`, ghi `review_claims` (`UNDER_REVIEW`) và bắn SSE **`queue.item_assigned`** tới đích danh Moderator được giao.
 - [ ] `P5-04` `[BE]` **(P1)** Triển khai `AdminController`/`Service`: `/api/v1/admin/users` (kèm trạng thái `onDuty` & số mục đang giữ), cấp/thu hồi `MODERATOR`, khóa/mở tài khoản có lý do + `audit_logs`, **`PATCH /api/v1/admin/users/{userId}/duty`** (tắt cưỡng bức trạng thái trực bắt buộc `reason`, ghi `audit_logs` & nhả ngay toàn bộ `review_claims`; tự động tắt trực & nhả `review_claims` khi `SUSPENDED` hoặc thu hồi vai trò `MODERATOR`), xem/cập nhật cấu hình `policy_version`, tra cứu `audit-logs`.
 - [ ] `P5-05` `[FE]` **(P0)** Xây dựng `ReportModal` (trên bài viết, bình luận và tin nhắn chat) và `AppealModal` (trên `/me/moderation`).
 - [ ] `P5-06` `[FE]` **(P0)** Xây dựng **Bàn làm việc Kiểm duyệt viên 24/7** (`/moderation/layout.tsx`, `/moderation/queue`, `/moderation/items/[entityType]/[id]`, `/moderation/appeals`):
-  - Nút gạt **Đang trực / Nghỉ trực** (`DutyToggle.tsx`) trên layout Moderator, tab/bộ lọc **"Được giao cho tôi"** cập nhật realtime qua SSE `queue.item_assigned`, nút **"Nhận mục tiếp theo"** (`POST /api/v1/moderation/queue/next`), bộ lọc rủi ro/trạng thái/loại nội dung + hiển thị thời gian chờ SLA và người đang Claim.
+  - Nút gạt **Đang trực / Nghỉ trực** (`DutyToggle.tsx`) trên layout Moderator, tab/bộ lọc **"Được giao cho tôi"** cập nhật realtime qua SSE `queue.item_assigned`, nút **"Nhận mục tiếp theo"** (`POST /api/v1/moderation/queue/next`), bộ lọc `riskTier` (`CRITICAL`, `HIGH`, `REVIEW`, `UNKNOWN`)/trạng thái/loại nội dung + hiển thị `priorityScore`, `viewCount`, `reportCount`, thời gian chờ SLA và người đang Claim.
   - Màn hình thẩm định toàn cảnh: chuỗi hội thoại kéo dài được highlight bằng chứng `evidence_comment_ids`, `AiEvidencePanel`, `MediaEvidenceViewer` (làm mờ mặc định ảnh bị gắn cờ NSFW/bạo lực), chọn `humanLabel`, tick nhanh 8 thẻ `edgeCaseTags`, ô nhập lý do bắt buộc và `AuditTimeline`.
 - [ ] `P5-07` `[FE]` **(P1)** Xây dựng màn hình **Admin** (`/admin/users`, `/admin/system`) quản lý phân quyền, giám sát danh sách Moderator đang `ON_DUTY` (kèm số mục đang giữ) + nút tắt trực cưỡng bức có lý do, giám sát SLA/Queue Stats và cấu hình `policy_version`.
 
 **Tiêu chí nghiệm thu Chặng 5:**
-- Hai Moderator (`mod1`, `mod2`) cùng bật `ON_DUTY` → khi có nhiều bài vào `QUEUED`/`APPEALED`, `ModerationAutoAssignService` tự động chia đều (Least-Loaded/Round-Robin, không vượt `maxConcurrentClaims = 3`), mỗi người nhận thông báo realtime qua SSE `queue.item_assigned` và không bao giờ trùng mục.
+- Hàng chờ (`queue`, `queue/next`, `ModerationAutoAssignService`) sắp xếp chính xác theo **`ORDER BY priority_score DESC, created_at ASC`**: bài có nhiều báo cáo / lượt xem lớn hoặc mức `CRITICAL` luôn nổi lên đầu hàng chờ; bình luận kế thừa `posts.view_count` của bài viết cha.
+- Hai Moderator (`mod1`, `mod2`) cùng bật `ON_DUTY` → khi có nhiều bài vào `QUEUED`/`APPEALED`, `ModerationAutoAssignService` tự động chia đều theo `priority_score DESC` (Least-Loaded/Round-Robin, không vượt `maxConcurrentClaims = 3`), mỗi người nhận thông báo realtime qua SSE `queue.item_assigned` và không bao giờ trùng mục.
 - Khi 1 Moderator tắt `OFF_DUTY`, đăng xuất (`logout`), bị ngắt SSE quá `2–3 phút`, hoặc bị Admin tắt trực cưỡng bức (`PATCH /admin/users/{id}/duty`, kèm `reason` & `audit_logs`) → toàn bộ `review_claims` chưa hoàn thành được giải phóng ngay, khôi phục `previous_review_status` và tự chia lại cho Moderator đang trực còn lại; khi không có ai `ON_DUTY`, bài nằm an toàn ở `QUEUED`/`APPEALED`.
 - Bấm *"Nhận mục tiếp theo"* (`POST /api/v1/moderation/queue/next`) kéo ngay mục ưu tiên cao nhất mà không gặp `409 CLAIM_CONFLICT`; hai Moderator cùng bấm Claim thủ công 1 mục → người thứ hai nhận `409 CLAIM_CONFLICT`.
 - Moderator ẩn bài/bình luận có chọn `edgeCaseTags` + `reason` → biến mất khỏi Feed ngay lập tức, ghi đủ `moderation_decisions` & `audit_logs`.
@@ -172,13 +176,13 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 - [ ] `P6-01` `[AI]` **(P0)** Xây dựng `ocr_extractor.py` (`PaddleOCR` / `VietOCR`) trích xuất `ocr_text` + tọa độ `ocr_boxes_json` từ ảnh/meme/ảnh chụp màn hình.
 - [ ] `P6-02` `[AI]` **(P0)** Xây dựng `visual_safety.py` dùng mô hình pretrained (`CLIP`/`SigLIP` zero-shot hoặc kết hợp `Falconsai/nsfw_image_detection`/`NudeNet`, có cờ `ENABLE_VISUAL_SAFETY` cho môi trường CPU/test) trả `nsfw_score`, `violence_score`, `labels` (`nsfw_detected`, `violence_detected`, `visual_safety_borderline`) và `model_version`.
 - [ ] `P6-03` `[AI]` **(P0)** Xây dựng `multimodal_fusion.py` và endpoint `POST /api/v1/moderate/multimodal`: kết hợp `caption_or_text`, `ocr`, `visual_nsfw` và `visual_violence` vào `source_scores` & `extracted_media`; gắn `NEEDS_REVIEW` khi các nhánh mâu thuẫn, OCR độ tin cậy thấp hoặc ảnh thuộc vùng xám NSFW/bạo lực.
-- [ ] `P6-04` `[BE]` **(P0)** Cập nhật `ModerationWorker` gọi `/api/v1/moderate/multimodal` khi bài viết có ảnh `post_media`, lưu `ocr_text`, `ocr_boxes_json` và `visual_safety_json` vào bảng `post_media`, và để `PolicyEngine` tự động giữ `HELD_FOR_REVIEW` khi có cảnh báo NSFW/bạo lực (`>= 0.35`).
+- [ ] `P6-04` `[BE]` **(P0)** Cập nhật `ModerationWorker` gọi `/api/v1/moderate/multimodal` khi bài viết có ảnh `post_media`, lưu `ocr_text`, `ocr_boxes_json` và `visual_safety_json` vào bảng `post_media`, và áp dụng đúng Policy `v1.0` 5 mức + `PriorityScoreService`: `0.35–0.70` → `REVIEW` (`PUBLISHED` + `QUEUED`), `0.70–0.85` → `HIGH` (`PUBLISHED_FLAGGED` + `QUEUED`), chỉ khi **`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`** → `CRITICAL` (tự động rút ngay sang `HELD_FOR_REVIEW` + `QUEUED` + SSE gỡ khỏi UI).
 - [ ] `P6-05` `[FE]` **(P1)** Xây dựng `MediaEvidenceViewer` hiển thị ảnh kèm lớp phủ khung chữ OCR (`ocr_boxes_json`), tô sáng đoạn chữ OCR vi phạm, hiển thị điểm `visual_nsfw`/`visual_violence`, và **làm mờ mặc định (blur + nút "Nhấn để xem ảnh nhạy cảm")** khi ảnh bị gắn cờ NSFW/bạo lực.
 
 **Tiêu chí nghiệm thu Chặng 6:**
-- Đăng bài có caption sạch nhưng ảnh meme/ảnh chụp màn hình chứa chữ xúc phạm tiếng Việt → OCR trích xuất đúng `ocr_text` + `ocr_boxes_json`, AI phát hiện điểm độc hại ở nguồn `ocr`, gắn cờ rủi ro và hiển thị khung chữ OCR tô sáng cho Moderator thẩm định.
-- Đăng bài có ảnh bị nhánh `visual_safety` gắn cờ NSFW hoặc bạo lực (`>= 0.35`) → bài không lộ lên Feed công khai (`HELD_FOR_REVIEW`), được đẩy vào Hàng chờ Kiểm duyệt kèm `visual_safety_json` và hiển thị ở chế độ làm mờ mặc định trên `MediaEvidenceViewer`.
-- Khi caption và OCR mâu thuẫn, ảnh mờ/độ tin cậy OCR thấp hoặc ảnh thuộc vùng xám (`0.35–0.70`) → hệ thống trả `NEEDS_REVIEW` để kiểm duyệt viên người Việt quyết định.
+- Đăng bài có caption sạch nhưng ảnh meme/ảnh chụp màn hình chứa chữ xúc phạm tiếng Việt → bài hiển thị ngay (`PUBLISHED`, Publish-First), OCR trích xuất đúng `ocr_text` + `ocr_boxes_json`, AI phát hiện điểm độc hại ở nguồn `ocr`, cập nhật `risk_tier` (`REVIEW`/`HIGH`/`CRITICAL`) và hiển thị khung chữ OCR tô sáng cho Moderator thẩm định.
+- Đăng bài có ảnh bị nhánh `visual_safety` chấm điểm cực cao (`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`, mức `CRITICAL`) → Policy Engine tự động rút ngay sang `HELD_FOR_REVIEW` (gỡ khỏi Feed công khai qua SSE `moderation.updated`), đẩy lên đầu hàng chờ với `W_tier = 75` và làm mờ mặc định trên `MediaEvidenceViewer`; ảnh mức `REVIEW` (`0.35–0.70`) giữ `PUBLISHED`, mức `HIGH` (`0.70–0.85`) chuyển `PUBLISHED_FLAGGED` đợi Moderator quyết định.
+- Khi caption và OCR mâu thuẫn, ảnh mờ/độ tin cậy OCR thấp hoặc ảnh thuộc vùng xám (`0.35–0.70`) → giữ `PUBLISHED` (không ẩn oan) và đẩy `QUEUED` để kiểm duyệt viên người Việt quyết định.
 
 ---
 
@@ -194,7 +198,7 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 
 **Tiêu chí nghiệm thu Chặng 7:**
 - Đăng ký/đăng nhập (lưu JWT trong `expo-secure-store`), đăng bài kèm ảnh ≤ `5MB`, bình luận đa cấp, thả tim, chia sẻ, kết bạn/chặn, nhắn tin 1–1, báo cáo và kháng nghị hoạt động thông suốt trên Android Emulator / máy Android thật.
-- Cập nhật realtime trạng thái bài viết (`Đang kiểm duyệt` → `Đã đăng` / `Tạm giữ`) và tin nhắn chat mới khi ứng dụng đang mở (foreground) qua SSE.
+- Cập nhật realtime trạng thái bài viết (`Đã đăng` → `Có cảnh báo` khi `HIGH`, hoặc tự rút `Tạm giữ` khi `CRITICAL` / bị Moderator ẩn) và tin nhắn chat mới khi ứng dụng đang mở (foreground) qua SSE.
 - `mobile/` tuyệt đối không gọi trực tiếp Python AI (`:8000`) hay PostgreSQL (`:5432`), không chứa `AI_SERVICE_TOKEN` và không có màn hình Moderator/Admin.
 
 ---

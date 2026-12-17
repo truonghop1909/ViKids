@@ -26,6 +26,31 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-17 15:20] — `P1-05` — Chuyển sang mô hình 100% Publish-First, bổ sung mức `CRITICAL` & Ưu tiên Hàng chờ theo Tác động (`priority_score`)
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE`
+- **Đã hoàn thành:**
+  - Chuyển toàn bộ luồng tạo/sửa bài viết (kể cả có ảnh, bài chia sẻ) và bình luận sang **100% Publish-First**: lưu ngay `visibility_status = 'PUBLISHED'` (hiển thị công khai lập tức, giữ `PENDING_MODERATION` trong enum/DB để tương thích ngược `V1`), đồng thời đẩy `ModerationJob (QUEUED)` + `AuditLog` trong cùng `@Transactional`; cập nhật State Machine khởi đầu tại `PUBLISHED`.
+  - Mở rộng **Policy Engine (`policy_version = "v1.0"`)** thành **5 mức `risk_tier` (`LOW`, `REVIEW`, `HIGH`, `CRITICAL`, `UNKNOWN`)**: `LOW` giữ `PUBLISHED`/`NOT_REQUIRED`, `REVIEW` (`0.35–0.70` / mâu thuẫn ngữ cảnh / OCR) giữ `PUBLISHED`/`QUEUED`, `HIGH` (`0.70–0.90` text / `0.70–0.85` ảnh / repeated harassment) chuyển `PUBLISHED_FLAGGED`/`QUEUED` (AI không tự rút), **`CRITICAL`** (`toxicity_score >= 0.90` hoặc `visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`) tự động rút tạm sang `HELD_FOR_REVIEW` + `QUEUED` + SSE `moderation.updated` gỡ khỏi UI tức thì, `UNKNOWN` (lỗi AI) giữ `PUBLISHED`/`QUEUED`; giữ lưới an toàn `>= 3` báo cáo hợp lệ tự rút tạm sang `HELD_FOR_REVIEW`.
+  - Chuyển sắp xếp hàng chờ kiểm duyệt (`queue`, `queue/next`, `ModerationAutoAssignService`) sang **`ORDER BY priority_score DESC, created_at ASC`** với công thức chuẩn `W_tier + (25 * report_count) + (10 * log2(view_count + 1)) + min(age_minutes * 0.2, 20)` (`W_tier`: `CRITICAL=75`, `APPEALED=70`, `HIGH=60`, `REVIEW=25`, `UNKNOWN=15`; `comments` kế thừa `posts.view_count`; `direct_messages` dùng `view_count = 0`).
+  - Cập nhật thiết kế DB (giữ nguyên **18 bảng**, không sửa `V1`): ở `V2` drop & tạo lại CHECK constraint `risk_tier` chấp nhận `'CRITICAL'` trên `posts`/`comments`, thêm `view_count` (`posts`), `report_count`, `priority_score` và index `(review_status, priority_score DESC, created_at ASC)`; ở `V3` thêm `report_count`, `priority_score` và `risk_tier` có `'CRITICAL'` cho `direct_messages`.
+  - Bổ sung `POST /api/v1/posts/{postId}/view` (khử trùng `userId`/IP trong `10–15 phút`), trường `viewCount` ở `PostResponse`, các trường `priorityScore`/`viewCount`/`reportCount` ở `GET /api/v1/moderation/queue`, thêm `PriorityScoreService.java` vào `docs/06-project-structure.md` và đồng bộ các task Chặng 2, 3, 5, 6, 7.
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`
+  - `README.md`
+  - `docs/architecture.md`
+  - `docs/01-srs-and-use-cases.md`
+  - `docs/02-business-flows.md`
+  - `docs/03-database-design.md`
+  - `docs/api-contracts.md`
+  - `docs/05-project-rules.md`
+  - `docs/06-project-structure.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Quét toàn văn 11 tệp (gồm cả `README.md`): không còn đoạn nào mô tả bài/bình luận mới treo ở `PENDING_MODERATION` hay bị rút ngay ở ngưỡng `>= 0.35`, và mọi chỗ nói về thứ tự hàng chờ đều thống nhất theo `priority_score DESC, created_at ASC`; giữ nguyên 18 bảng CSDL (`V1`–`V5`), `ViKids`, `com.vikids.social` và 8 Chặng.
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2: `P2-01` (kiểm tra/cài skill `ui-ux-pro-max`, cài Tailwind CSS & `StatusBadge` theo định vị ViKids) và `P2-02` / `P2-03` (viết Flyway `V2` & `V3` có `CRITICAL`, `view_count`, `report_count`, `priority_score`).
+
 ### [2026-12-17 15:00] — `P1-05` — Bổ sung cơ chế Trạng thái Đang trực (`ON_DUTY` / `OFF_DUTY`) & Tự động Chia bài Kiểm duyệt (Auto-Dispatch) ở Chặng 5
 - **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE`
 - **Đã hoàn thành:**
