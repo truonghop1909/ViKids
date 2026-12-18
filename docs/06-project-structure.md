@@ -76,8 +76,6 @@ lamDoAnBanMoi/
 ├── .agents/
 │   └── skills/                                 # Bộ skill UI/UX Pro Max (`ui-ux-pro-max` + 6 sub-skills)
 ├── .github/
-│   └── pull_request_template.md
-├── .github/
 │   ├── pull_request_template.md
 │   └── workflows/
 │       └── ci.yml                              # (Chặng 8) GitHub Actions CI chạy mvnw test, pytest, npm run build
