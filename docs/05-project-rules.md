@@ -52,7 +52,7 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 ### 4.1. Core Backend — Java 21 + Spring Boot 3.4.5 (`backend/`)
 - Tổ chức **package-by-feature** dưới `com.vikids.social.<feature>` theo đúng cây thư mục tại [docs/06-project-structure.md](06-project-structure.md).
 - Phân tầng rõ `Controller -> Service -> Repository`; dùng Java `record` cho DTO + Jakarta Validation (`@Valid`, `@NotBlank`...); **không** trả JPA Entity trực tiếp từ Controller.
-- Dùng **Constructor Injection**, chuẩn hóa mọi lỗi qua `GlobalExceptionHandler` theo [docs/api-contracts.md](api-contracts.md).
+- Dùng **Constructor Injection**, chuẩn hóa mọi lỗi qua `GlobalExceptionHandler` theo [docs/04-api-contracts.md](04-api-contracts.md).
 - Không giữ `@Transactional` DB trong lúc đang gọi HTTP sang Python `ai-service` (connect timeout `3s`, read timeout `15s–60s`), cấu hình HikariCP & HTTP Keep-Alive Pool hợp lý.
 - **RULE-P01 — Chiến lược Cache, Hiệu năng & Truy vết an toàn:**
   - Dùng lớp trừu tượng **Spring Cache** với **Caffeine** từ Chặng 2 (khử trùng `view_count` `10–15p`, JWT blacklist, hồ sơ user cơ bản, `friendIds`/`blockedUserIds`, `policy_version`, `queue/stats` TTL ngắn, và **toàn bộ bộ đếm Chống spam 5 lớp**: Rate Limit phân tầng `(userId, actionType)`, `dup:{userId}:{entityType}:{hash}`, `strike:{userId}` / `cooldown:{userId}`, `false_report:{reporterId}`) và nâng cấp sang **Redis 7** ở Chặng 8 khi đo tải.
@@ -67,16 +67,16 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 - Xử lý an toàn văn bản rỗng, ký tự đặc biệt, chuỗi quá dài và ảnh lỗi/không đọc được chữ (không làm crash server).
 
 ### 4.3. Web Frontend — Next.js 15 + TypeScript + Tailwind CSS (`frontend/`)
-- Bật TypeScript `strict: true`, không dùng `any`; định nghĩa interface tại `src/lib/types/` khớp chính xác `camelCase` trong [docs/api-contracts.md](api-contracts.md).
-- Cài đặt và sử dụng **Tailwind CSS** thống nhất (không trộn inline style tùy tiện), dùng bảng màu badge chuẩn trong `docs/api-contracts.md`.
+- Bật TypeScript `strict: true`, không dùng `any`; định nghĩa interface tại `src/lib/types/` khớp chính xác `camelCase` trong [docs/04-api-contracts.md](04-api-contracts.md).
+- Cài đặt và sử dụng **Tailwind CSS** thống nhất (không trộn inline style tùy tiện), dùng bảng màu badge chuẩn trong `docs/04-api-contracts.md`.
 - Tập trung toàn bộ gọi API vào `src/lib/api-client.ts` & `src/lib/endpoints.ts` dùng `NEXT_PUBLIC_API_BASE_URL`, tự gắn Bearer token và `Idempotency-Key` (UUID v4).
 - Đủ 4 trạng thái UI (`loading`, `empty`, `error`, `success`) và **responsive** trên cả Desktop & Mobile (không vỡ cây bình luận lồng nhau hoặc khung chat).
 
 ### 4.4. Mobile Android — React Native + Expo + TypeScript + NativeWind (`mobile/`)
-- Sử dụng **Expo + Expo Router + TypeScript (`strict: true`, không dùng `any`) + NativeWind**; định nghĩa interface tại `mobile/src/lib/types/` khớp 100% [docs/api-contracts.md](api-contracts.md) và dùng chung 100% REST API hiện có với Web (không tạo bộ API riêng).
+- Sử dụng **Expo + Expo Router + TypeScript (`strict: true`, không dùng `any`) + NativeWind**; định nghĩa interface tại `mobile/src/lib/types/` khớp 100% [docs/04-api-contracts.md](04-api-contracts.md) và dùng chung 100% REST API hiện có với Web (không tạo bộ API riêng).
 - Đọc URL API từ `EXPO_PUBLIC_API_BASE_URL` (`http://10.0.2.2:8080/api/v1` cho Android Emulator; `http://<LAN_IP>:8080/api/v1` cho máy thật). Tuyệt đối **cấm** kết nối PostgreSQL (`:5432`), **cấm** gọi Python AI (`:8000`) và **cấm** chứa `AI_SERVICE_TOKEN`.
 - Tập trung toàn bộ lời gọi API tại `mobile/src/lib/api-client.ts` & `endpoints.ts`, lưu JWT an toàn qua `expo-secure-store` (`mobile/src/lib/storage.ts`, không dùng plain `AsyncStorage`), tự gắn `Authorization: Bearer <token>` và `Idempotency-Key` (UUID v4).
-- Dùng đồng bộ bảng 6 màu `StatusBadge` từ [docs/api-contracts.md](api-contracts.md), đủ 4 trạng thái UI (`loading`, `empty`, `error`, `success`), kết nối SSE khi ứng dụng đang mở (foreground) qua `mobile/src/hooks/useSseEvents.ts`.
+- Dùng đồng bộ bảng 6 màu `StatusBadge` từ [docs/04-api-contracts.md](04-api-contracts.md), đủ 4 trạng thái UI (`loading`, `empty`, `error`, `success`), kết nối SSE khi ứng dụng đang mở (foreground) qua `mobile/src/hooks/useSseEvents.ts`.
 - Chỉ triển khai màn hình cho vai trò người dùng cuối (`USER`); **không xây dựng** Moderator 24/7 Dashboard hay Admin Panel trên Android.
 
 ---
@@ -102,8 +102,8 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
    - Nếu **đã có** (hoặc ở các task nối tiếp cùng tầng như `P2-06`, `P2-12`, `P7-02`..`P7-05`): đọc và áp dụng trực tiếp.
 2. **Không làm nhiễu Git/PR:** Thư mục `.agents/skills/` đã được đưa vào `.gitignore` để không commit lẫn skill tải từ repo ngoài vào các nhánh `feat/*`.
 3. **Thứ tự ưu tiên (Override Rule):** Mọi quy chuẩn trong [AGENTS.md](../AGENTS.md) và `docs/*` **luôn ưu tiên cao hơn** khuyến nghị của skill bên ngoài:
-   - Giữ nguyên định dạng JSON lỗi `{ "error", "message", "timestamp" }` của [docs/api-contracts.md](api-contracts.md) (không đổi sang `ProblemDetail` RFC 7807).
-   - Giữ nguyên bảng 6 màu `StatusBadge` trong [docs/api-contracts.md](api-contracts.md), cây thư mục [docs/06-project-structure.md](06-project-structure.md), và không chỉnh sửa `V1__init_schema.sql`.
+   - Giữ nguyên định dạng JSON lỗi `{ "error", "message", "timestamp" }` của [docs/04-api-contracts.md](04-api-contracts.md) (không đổi sang `ProblemDetail` RFC 7807).
+   - Giữ nguyên bảng 6 màu `StatusBadge` trong [docs/04-api-contracts.md](04-api-contracts.md), cây thư mục [docs/06-project-structure.md](06-project-structure.md), và không chỉnh sửa `V1__init_schema.sql`.
    - Giữ nguyên nguyên tắc `advisory-only` AI (`RULE-A01`), DM Privacy (`RULE-S07`), và ranh giới cấm Frontend/Mobile gọi thẳng Python AI (`:8000`) hay PostgreSQL (`:5432`).
 
 ### 6.3. Quy ước Nhánh & Commit
@@ -118,5 +118,5 @@ Một task chỉ được đánh dấu `[x]` khi đạt đủ:
    - Web Frontend: `cd frontend` → `npm run build`
    - Mobile Android: `cd mobile` → `npx tsc --noEmit` (và `npx expo export --platform android` khi kiểm tra đóng gói)
 2. Không vi phạm các quy tắc Mục 1–5 (đặc biệt RBAC, Advisory AI, DM Privacy, Audit Log, Secrets).
-3. Nếu thay đổi schema/API/cấu trúc thư mục → cập nhật đồng bộ `03-database-design.md`, `api-contracts.md`, `06-project-structure.md`.
+3. Nếu thay đổi schema/API/cấu trúc thư mục → cập nhật đồng bộ `03-database-design.md`, `04-api-contracts.md`, `06-project-structure.md`.
 4. **Đã ghi nhật ký tiến độ vào [docs/08-progress-log.md](08-progress-log.md)** và đánh dấu `[x]` vào [docs/07-implementation-tasks.md](07-implementation-tasks.md).

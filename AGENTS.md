@@ -13,7 +13,7 @@ Tài liệu này quy định các nguyên tắc bắt buộc khi phát triển, 
 > - SRS, Use Cases & RBAC: `docs/01-srs-and-use-cases.md`
 > - Luồng nghiệp vụ, State Machine, Policy `v1.0` & Quyết định kỹ thuật: `docs/02-business-flows.md`
 > - Thiết kế CSDL (20 bảng, Flyway `V1`–`V5`): `docs/03-database-design.md`
-> - Giao kèo API chi tiết (JSON, Admin, SSE, Internal AI): `docs/api-contracts.md`
+> - Giao kèo API chi tiết (JSON, Admin, SSE, Internal AI): `docs/04-api-contracts.md`
 > - Quy tắc kỹ thuật & ML chi tiết: `docs/05-project-rules.md`
 > - Cây thư mục chuẩn: `docs/06-project-structure.md`
 > - Danh sách Task & Lộ trình 8 chặng: `docs/07-implementation-tasks.md`
@@ -98,12 +98,12 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 - Tách mã huấn luyện/đánh giá (`training/`, `evaluation/`) khỏi `app/`. Nạp model Transformer/OCR/Visual Safety một lần ở `lifespan`, dùng `torch.inference_mode()`, chạy song song OCR + Visual Safety và dedup/cache kết quả theo `(sha256_checksum, model_version)` / hash text ngắn.
 
 ### 4.3. Web Frontend (`frontend/` — Next.js 15 / TypeScript / Tailwind CSS)
-- Cài và dùng **Tailwind CSS** thống nhất, bật TypeScript `strict: true`, không dùng `any`, định nghĩa interface tại `src/lib/types/` khớp chính xác `docs/api-contracts.md`.
+- Cài và dùng **Tailwind CSS** thống nhất, bật TypeScript `strict: true`, không dùng `any`, định nghĩa interface tại `src/lib/types/` khớp chính xác `docs/04-api-contracts.md`.
 - Tập trung gọi REST API qua `src/lib/api-client.ts` & `src/lib/endpoints.ts` dùng `NEXT_PUBLIC_API_BASE_URL`, tự gắn Bearer token và `Idempotency-Key` (UUID v4); SSE qua `src/hooks/useSseEvents.ts`.
 - Giao diện **responsive** tốt trên Desktop & Mobile, tách rõ khu vực người dùng (Feed, Post, Friends, Messages, `/me/moderation`) và khu vực quản trị (`/moderation/*`, `/admin/*`).
 
 ### 4.4. Android Mobile App (`mobile/` — React Native / Expo / TypeScript / NativeWind)
-- Dùng **Expo + Expo Router + TypeScript (`strict: true`, không dùng `any`) + NativeWind**, định nghĩa interface tại `mobile/src/lib/types/` khớp 100% `docs/api-contracts.md` và dùng chung 100% REST API hiện có (không tạo API riêng).
+- Dùng **Expo + Expo Router + TypeScript (`strict: true`, không dùng `any`) + NativeWind**, định nghĩa interface tại `mobile/src/lib/types/` khớp 100% `docs/04-api-contracts.md` và dùng chung 100% REST API hiện có (không tạo API riêng).
 - Dùng `EXPO_PUBLIC_API_BASE_URL` (`http://10.0.2.2:8080/api/v1` cho Android Emulator; `http://<LAN_IP>:8080/api/v1` cho máy thật), lưu JWT trong `expo-secure-store` (`mobile/src/lib/storage.ts`), tự gắn `Authorization: Bearer <token>` và `Idempotency-Key` (UUID v4) trong `mobile/src/lib/api-client.ts`, dùng đồng bộ 6 màu `StatusBadge`.
 - Chỉ triển khai trải nghiệm người dùng cuối (`USER` role) kèm SSE khi mở ứng dụng (foreground); **không xây** Moderator 24/7 Dashboard hay Admin Panel trên Android.
 
@@ -111,7 +111,7 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 
 ## 5. Quy trình làm việc, Nhật ký Tiến độ & Tiêu chí Hoàn thành (DoD)
 
-1. **Trước khi code:** Đọc task tương ứng trong `docs/07-implementation-tasks.md` và đối chiếu `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/api-contracts.md`.
+1. **Trước khi code:** Đọc task tương ứng trong `docs/07-implementation-tasks.md` và đối chiếu `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/04-api-contracts.md`.
 1.5. **Kiểm tra & Cài đặt Skill trước khi code (`RULE-W02` — Just-in-Time Skill Installation):**
    - Đối chiếu **Bảng ánh xạ Mốc Task → Skill bắt buộc** bên dưới trước khi bắt tay viết code:
 
@@ -126,8 +126,8 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
    - **Quy trình bắt buộc:** Kiểm tra file `.agents/skills/<tên-skill>/SKILL.md` đã tồn tại chưa. Nếu **chưa có** → tự động tải/cài đúng thư mục skill đó (không tải thừa cả kho chứa), xác nhận tồn tại `SKILL.md` rồi mới bắt đầu code task. Nếu **đã có** → đọc và tuân thủ luôn.
    - **Tái sử dụng trong cùng tầng:** Với các task nối tiếp trong cùng tầng (VD: `P2-06` dùng lại `java-springboot`, `P2-12` dùng lại `ui-ux-pro-max`, `P7-02`..`P7-05` dùng lại `expo` & `react-native-skills`), chỉ cần đảm bảo skill đã có sẵn tại `.agents/skills/` và áp dụng.
    - **Thứ tự ưu tiên (Override Rule):** Mọi nguyên tắc trong `AGENTS.md` và `docs/*` **luôn ưu tiên cao hơn** skill bên ngoài:
-     - Giữ nguyên định dạng JSON lỗi `{ "error", "message", "timestamp" }` của `docs/api-contracts.md` (không đổi sang `ProblemDetail` RFC 7807).
-     - Giữ nguyên 6 màu `StatusBadge` trong `docs/api-contracts.md`, cấu trúc thư mục `docs/06-project-structure.md`, và không sửa `V1__init_schema.sql`.
+     - Giữ nguyên định dạng JSON lỗi `{ "error", "message", "timestamp" }` của `docs/04-api-contracts.md` (không đổi sang `ProblemDetail` RFC 7807).
+     - Giữ nguyên 6 màu `StatusBadge` trong `docs/04-api-contracts.md`, cấu trúc thư mục `docs/06-project-structure.md`, và không sửa `V1__init_schema.sql`.
      - Giữ nguyên nguyên tắc `advisory-only` AI, DM Privacy (`RULE-S07`), và không gọi thẳng `:8000` hay DB (`:5432`) từ Frontend/Mobile.
 2. **Đặt file đúng vị trí:** Tuân thủ `docs/06-project-structure.md`. Khi thêm module mới, cập nhật lại `docs/06-project-structure.md`.
 3. **Kiểm thử bắt buộc trước khi kết thúc task:**

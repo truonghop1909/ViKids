@@ -26,6 +26,19 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-18 14:10] — `P1-05` — Đổi tên `docs/api-contracts.md` → `docs/04-api-contracts.md` & đồng bộ toàn bộ liên kết tham chiếu
+- **Phạm vi / Tầng:** `DOC`
+- **Đã hoàn thành:**
+  - Dùng `git mv docs/api-contracts.md docs/04-api-contracts.md` để đồng bộ đánh số thứ tự `01` → `09` trong thư mục `docs/` (giữ nguyên 100% nội dung kỹ thuật và giữ nguyên các tệp không đánh số `docs/architecture.md`, `docs/git-workflow.md`).
+  - Cập nhật đồng bộ toàn bộ đường dẫn tham chiếu `api-contracts.md` → `04-api-contracts.md` trên các tệp hiện hành trong repo (giữ nguyên lịch sử cũ trong `docs/08-progress-log.md`).
+- **Tệp thay đổi chính:**
+  - `docs/api-contracts.md` → `docs/04-api-contracts.md` (rename via `git mv`)
+  - `AGENTS.md`, `README.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Xác nhận `docs/api-contracts.md` không còn tồn tại, `docs/04-api-contracts.md` đã có mặt và **0** tham chiếu cũ `api-contracts.md` (không có tiền tố `04-`) còn sót lại ở các tệp hiện hành.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai **Chặng 2** (`P2-01` / `P2-02`) theo `docs/07-implementation-tasks.md`.
+
 ### [2026-12-18 13:55] — `P1-05` — Bổ sung `ProfanityMasker` che nhanh `***` ở tầng DTO & Chốt đóng băng đặc tả (Spec Freeze) trước Chặng 2
 - **Phạm vi / Tầng:** `DOC` / `BE`
 - **Đã hoàn thành:**
