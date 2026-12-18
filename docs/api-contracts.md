@@ -105,7 +105,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | `PATCH` | `/api/v1/posts/{postId}` | Owner | Sửa bài viết (tăng `contentRevision`, giữ `PUBLISHED` Publish-First và đẩy job AI mới) |
 | `DELETE` | `/api/v1/posts/{postId}` | Owner | Xóa mềm (`DELETED_BY_AUTHOR`) |
 | `POST` / `DELETE` | `/api/v1/posts/{postId}/like` | User | Thả tim / Bỏ tim bài viết (idempotent) |
-| `POST` | `/api/v1/media/upload` | User | Upload ảnh (`IMAGE`: `image/jpeg`, `image/png`, `image/webp` ≤ 5MB), trả `mediaId` — **dùng chung 100% cho cả bài viết và tin nhắn 1–1** (không tạo endpoint upload riêng cho chat) |
+| `POST` | `/api/v1/media/upload` | User | Upload ảnh (`IMAGE`: `image/jpeg`, `image/png`, `image/webp`) kèm **nén tự động 2 lớp + trần DoS `20MB`**, trả `mediaId` — **dùng chung 100% cho cả bài viết và tin nhắn 1–1**: Client tự nén/resize ảnh `> 5MB` (`<= 2048px`) trước khi gửi; Backend đặt trần cứng `spring.servlet.multipart.max-file-size=20MB` (chỉ trả `413 PAYLOAD_TOO_LARGE` khi `> 20MB`), kiểm tra magic bytes MIME thực tế, nếu `> 5MB` chạy `ImageCompressionService` chuẩn hóa EXIF & nén/resize xuống `<= 5MB`, rồi tính `sha256_checksum` trên tệp sau nén và lưu `post_media.file_size_bytes <= 5MB` |
 | `GET` | `/api/v1/media/{mediaId}` | Public / Owner / Participant / Mod | Tải/xem tệp ảnh kèm kiểm tra RBAC bắt buộc + trả `ETag` (theo `sha256_checksum` + `visibility_status`) và `Cache-Control: private, must-revalidate` (hỗ trợ `304 Not Modified`): (1) nếu gắn vào `posts` → kiểm tra theo `posts.visibility_status`; (2) nếu gắn vào `direct_messages` → **chỉ 2 thành viên hội thoại** được tải khi `PUBLISHED`/`PUBLISHED_FLAGGED` (chặn người nhận nếu đã bị rút `HELD_FOR_REVIEW`/`HIDDEN`), Guest & User thứ 3 luôn nhận `403`/`404`, **Moderator/Admin** chỉ được tải khi tin nhắn đã có `Report` hoặc `Appeal` (`review_status IN ('QUEUED','UNDER_REVIEW','APPEALED','APPROVED','REJECTED','RESOLVED')`) |
 | `GET` | `/api/v1/posts/{postId}/comments?page=1&size=50` | Public / Owner / Mod | Danh sách bình luận & cây trả lời theo trình tự thời gian |
 | `POST` | `/api/v1/posts/{postId}/comments` | User | Tạo bình luận / trả lời (`body`, `parentId`), header `Idempotency-Key`; **Publish-First** (`PUBLISHED`) và đẩy job AI bất đồng bộ |
@@ -201,7 +201,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/reports` | User | Báo cáo nội dung (`entityType`: `POST\|COMMENT\|DIRECT_MESSAGE`, `entityId`, `reason`); áp dụng Rate Limiting & kiểm tra tuổi tài khoản tối thiểu khi tính lưới an toàn `>= 3` báo cáo để chống **Report Bombing** |
+| `POST` | `/api/v1/reports` | User | Báo cáo nội dung hoặc người dùng (`entityType`: `POST\|COMMENT\|DIRECT_MESSAGE\|USER`, `entityId`, `reason`). Chặn tự báo cáo chính mình (`400 VALIDATION_ERROR`). **Tuyệt đối không tự ẩn nội dung hay tự khóa tài khoản** (chống triệt để **Report Bombing**): chỉ tăng `report_count`, đẩy `review_status = QUEUED` (nếu đang `NOT_REQUIRED`), tính lại `priority_score` (`+ 25 * report_count`, dùng `view_count = 0` với `USER`/`DIRECT_MESSAGE`) và kích hoạt `ModerationAutoAssignService` chia bài cho Moderator 24/7; áp dụng Rate Limiting, ràng buộc `UNIQUE` (kèm Partial Unique Index cho `USER` đang `OPEN`) & kiểm tra tuổi tài khoản tối thiểu khi tính trọng số spam |
 | `POST` | `/api/v1/appeals` | Owner | Gửi kháng nghị cho nội dung `HIDDEN`/`HELD_FOR_REVIEW` (`entityType`: `POST\|COMMENT\|DIRECT_MESSAGE`, `entityId`, `reason` — gồm cả bài viết có ảnh/tin nhắn ảnh DM bị tự xóa mềm ở mức `CRITICAL` hoặc tạm ẩn ở mức `HIGH`) |
 
 ---
@@ -212,11 +212,11 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `PATCH` | `/api/v1/moderation/me/duty` | Mod / Admin | Bật/tắt trạng thái Đang trực (`{ "onDuty": true \| false }`); khi tắt `false` lập tức xóa toàn bộ `review_claims` chưa hoàn thành, khôi phục `previous_review_status` và chạy chia lại |
-| `GET` | `/api/v1/moderation/queue?riskTier=CRITICAL\|HIGH\|REVIEW\|UNKNOWN&reviewStatus=&entityType=&assignedToMe=&page=1&size=20` | Mod / Admin | Hàng chờ ưu tiên theo tác động (**`ORDER BY priority_score DESC, created_at ASC`**); hỗ trợ lọc `riskTier` (`CRITICAL`, `HIGH`, `REVIEW`, `UNKNOWN`) và `assignedToMe=true` cho tab *"Được giao cho tôi"* |
+| `GET` | `/api/v1/moderation/queue?riskTier=CRITICAL\|HIGH\|REVIEW\|UNKNOWN&reviewStatus=&entityType=POST\|COMMENT\|DIRECT_MESSAGE\|USER&assignedToMe=&page=1&size=20` | Mod / Admin | Hàng chờ ưu tiên theo tác động (**`ORDER BY priority_score DESC, created_at ASC`**); hỗ trợ lọc `entityType` (bao gồm **`USER`**), `riskTier` (`CRITICAL`, `HIGH`, `REVIEW`, `UNKNOWN`) và `assignedToMe=true` cho tab *"Được giao cho tôi"* |
 | `POST` | `/api/v1/moderation/queue/next` | Mod / Admin | Kéo ngay 1 mục có **`priority_score` cao nhất (`ORDER BY priority_score DESC, created_at ASC`)** kế tiếp vào hàng chờ cá nhân (`FOR UPDATE SKIP LOCKED`, không gặp `409 CLAIM_CONFLICT`); trả `200 OK` hoặc `204 No Content` nếu hàng chờ trống |
-| `GET` | `/api/v1/moderation/{entityType}/{entityId}` | Mod / Admin | Chi tiết toàn cảnh: nội dung, chuỗi hội thoại, ảnh (OCR + `visualSafety`), `aiAnalyses`, `attackEvents`, `reports`, `appeals`, `auditLogs` |
-| `POST` / `DELETE` | `/api/v1/moderation/{entityType}/{entityId}/claim` | Mod / Admin | Nhận / Nhả khóa duyệt mềm thủ công cho ca đặc biệt (`review_claims`, `leaseUntil = +10m`, trả `409 CLAIM_CONFLICT` nếu người khác đang giữ) |
-| `POST` | `/api/v1/moderation/{entityType}/{entityId}/decision` | Mod / Admin | Chốt quyết định kiểm duyệt (bắt buộc `reason`) |
+| `GET` | `/api/v1/moderation/{entityType}/{entityId}` | Mod / Admin | Chi tiết toàn cảnh: với `POST`/`COMMENT`/`DIRECT_MESSAGE` trả nội dung, chuỗi hội thoại, ảnh (OCR + `visualSafety`), `aiAnalyses`, `attackEvents`, `reports`, `appeals`, `auditLogs`; với **`GET /api/v1/moderation/USER/{userId}`** trả toàn cảnh hồ sơ (`username`, `displayName`, `bio`, `avatarUrl`, `role`, `status`, `createdAt`), danh sách `reports`, thống kê nội dung từng bị `HIDDEN`, lịch sử `attackEvents` (vai trò `actor_user_id`) và `auditLogs` |
+| `POST` / `DELETE` | `/api/v1/moderation/{entityType}/{entityId}/claim` | Mod / Admin | Nhận / Nhả khóa duyệt mềm thủ công cho ca đặc biệt (`entityType`: `POST\|COMMENT\|DIRECT_MESSAGE\|USER`, `review_claims`, `leaseUntil = +10m`, trả `409 CLAIM_CONFLICT` nếu người khác đang giữ) |
+| `POST` | `/api/v1/moderation/{entityType}/{entityId}/decision` | Mod / Admin | Chốt quyết định kiểm duyệt (bắt buộc `reason`). Với **`POST /api/v1/moderation/USER/{userId}/decision`**: hỗ trợ `action` = **`SUSPEND_USER`** hoặc **`APPROVE`**; **rào chắn Backend bắt buộc:** Moderator chỉ được `SUSPEND_USER` đối với tài khoản có **`role = 'USER'`** (tuyệt đối cấm tự khóa chính mình hoặc khóa `MODERATOR`/`ADMIN` → trả `403 FORBIDDEN`). Khi `SUSPEND_USER`: đặt `users.status = 'SUSPENDED'`, `users.review_status = 'RESOLVED'`, đóng toàn bộ `reports` đang `OPEN`, xóa `review_claims`, evict cache hồ sơ user (chặn request ngay tại `JwtAuthenticationFilter`) và ghi `moderation_decisions` + `audit_logs` |
 | `GET` | `/api/v1/moderation/appeals?status=OPEN&page=1&size=20` | Mod / Admin | Danh sách kháng nghị đang chờ xử lý |
 | `POST` | `/api/v1/moderation/appeals/{appealId}/resolve` | Mod / Admin | Giải quyết kháng nghị (`outcome`: `UPHELD\|REJECTED`, `resolutionReason`) |
 | `GET` | `/api/v1/moderation/queue/stats` | Mod / Admin | Thống kê hàng đợi: số job đang chờ, tỷ lệ lỗi AI, tuổi mục chờ lâu nhất (SLA), số mục đang bị claim và **danh sách Moderator đang `ON_DUTY` kèm số `review_claims` đang giữ (`onDutyModerators`)** |
@@ -265,8 +265,8 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
   "reason": "Người dùng liên tục mỉa mai và công kích ngoại hình của tác giả qua 4 bình luận liên tiếp trong chuỗi hội thoại."
 }
 ```
-- `action`: `APPROVE` | `PUBLISH_FLAGGED` | `HIDE` | `RESTORE`
-- `humanLabel`: `CLEAN` | `OFFENSIVE` | `HATE_SPEECH` | `HARASSMENT` | `SPAM` | `NSFW_SEXUAL` | `VIOLENCE_GORE`
+- `action`: `APPROVE` | `PUBLISH_FLAGGED` | `HIDE` | `RESTORE` *(với `POST`/`COMMENT`/`DIRECT_MESSAGE`)*; `SUSPEND_USER` | `APPROVE` *(với `USER` — Moderator chỉ được `SUSPEND_USER` tài khoản `role = 'USER'`, trả `403 FORBIDDEN` nếu nhắm vào chính mình hoặc `MODERATOR`/`ADMIN`)*
+- `humanLabel`: `CLEAN` | `OFFENSIVE` | `HATE_SPEECH` | `HARASSMENT` | `SPAM` | `NSFW_SEXUAL` | `VIOLENCE_GORE` *(tùy chọn với `USER`, bắt buộc với nội dung)*
 - `edgeCaseTags`: mảng các thẻ chuẩn (đúng 8 thẻ): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`
 
 ### 7.2. Admin System Management
@@ -274,7 +274,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/admin/users?query=&role=&status=&onDuty=&page=1&size=20` | Admin | Tìm kiếm và quản lý tài khoản (kèm trạng thái `onDuty` & số `activeClaimsCount` cho Moderator) |
 | `PATCH` | `/api/v1/admin/users/{userId}/role` | Admin | Cấp/thu hồi vai trò (`{ "role": "MODERATOR", "reason": "..." }`) — nếu thu hồi `MODERATOR` tự đặt `is_on_duty = false` và nhả toàn bộ `review_claims` |
-| `PATCH` | `/api/v1/admin/users/{userId}/status` | Admin | Khóa/mở tài khoản (`{ "status": "SUSPENDED", "reason": "..." }`) — ghi `audit_logs`; nếu `SUSPENDED` tự đặt `is_on_duty = false` và nhả toàn bộ `review_claims` |
+| `PATCH` | `/api/v1/admin/users/{userId}/status` | Admin | Toàn quyền khóa/mở **mọi** tài khoản (`{ "status": "SUSPENDED" \| "ACTIVE", "reason": "..." }`, kể cả mở lại tài khoản do Moderator khóa nhầm) — ghi `audit_logs`, evict cache user; nếu `SUSPENDED` tự đặt `is_on_duty = false` và nhả toàn bộ `review_claims` |
 | `PATCH` | `/api/v1/admin/users/{userId}/duty` | Admin | Tắt cưỡng bức trạng thái trực của Moderator (`{ "onDuty": false, "reason": "..." }`) — **bắt buộc có `reason`**, ghi `audit_logs` và giải phóng ngay toàn bộ `review_claims` |
 | `GET` | `/api/v1/admin/policies` | Admin | Xem cấu hình `policy_version` hiện hành (ngưỡng 5 mức `LOW`/`REVIEW`/`HIGH`/`CRITICAL`/`UNKNOWN` và trọng số `priority_score`) |
 | `PATCH` | `/api/v1/admin/policies/active` | Admin | Cập nhật tham số chính sách và tăng `policy_version` (ghi `audit_logs`) |

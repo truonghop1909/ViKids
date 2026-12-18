@@ -165,10 +165,11 @@ backend/
     │   │   │   ├── CommentController.java
     │   │   │   ├── CommentService.java
     │   │   │   └── CommentDtos.java
-    │   │   ├── media/                          # UC-02, UC-04 & UC-08: Upload & phục vụ ảnh IMAGE (<=5MB) dùng chung cho Post & DM (RBAC + ETag) + dọn ảnh mồ côi 24h + OCR & Visual Safety metadata
+    │   │   ├── media/                          # UC-02, UC-04 & UC-08: Upload & phục vụ ảnh IMAGE (nén trung gian 20MB -> <=5MB, RBAC + ETag) dùng chung Post & DM + dọn ảnh mồ côi 24h + OCR & Visual Safety metadata
     │   │   │   ├── PostMediaEntity.java
     │   │   │   ├── PostMediaRepository.java
     │   │   │   ├── MediaController.java
+    │   │   │   ├── ImageCompressionService.java# Chuẩn hóa EXIF & nén/resize ảnh >5MB (trần DoS 20MB) xuống <=5MB trước khi tính SHA-256
     │   │   │   ├── MediaStorageService.java    # Interface lưu trữ tệp (sẵn sàng chuyển sang S3/MinIO)
     │   │   │   ├── LocalMediaStorageService.java
     │   │   │   ├── OrphanMediaCleanupJob.java  # @Scheduled dọn ảnh chưa gắn Post/DM quá 24h
@@ -214,7 +215,7 @@ backend/
     │   │   │   ├── ModerationWorkflowService.java
     │   │   │   ├── ModerationAutoAssignService.java # (Chặng 5) Trạng thái ON_DUTY/OFF_DUTY 3 lớp, Auto-Dispatch theo priority_score DESC & SSE queue.item_assigned
     │   │   │   └── ModerationDtos.java
-    │   │   ├── report/                         # UC-05: Báo cáo POST / COMMENT / DIRECT_MESSAGE
+    │   │   ├── report/                         # UC-05: Báo cáo POST / COMMENT / DIRECT_MESSAGE / USER (chỉ tăng priority_score, không tự ẩn/khóa)
     │   │   │   ├── ReportEntity.java
     │   │   │   ├── ReportRepository.java
     │   │   │   ├── ReportController.java
@@ -343,14 +344,14 @@ frontend/
     │   │   ├── login/page.tsx
     │   │   └── register/page.tsx
     │   ├── posts/[postId]/page.tsx             # Chi tiết bài viết, Share, Like & Cây bình luận kéo dài
-    │   ├── profile/[username]/page.tsx         # Trang cá nhân, nút Kết bạn / Chặn / Nhắn tin
+    │   ├── profile/[username]/page.tsx         # Trang cá nhân, nút Kết bạn / Chặn / Nhắn tin / Báo cáo người dùng (USER)
     │   ├── friends/page.tsx                    # Quản lý bạn bè, lời mời & danh sách chặn
     │   ├── messages/page.tsx                   # Nhắn tin riêng tư 1–1 realtime + nút Báo cáo tin nhắn
     │   ├── me/moderation/page.tsx              # Theo dõi trạng thái kiểm duyệt & kháng nghị cá nhân
     │   ├── moderation/                         # Khu vực Kiểm duyệt viên người Việt 24/7
     │   │   ├── layout.tsx                      # Sidebar + nút gạt DutyToggle (ON_DUTY/OFF_DUTY) + thanh SLA / Queue Stats
-    │   │   ├── queue/page.tsx                  # Hàng chờ ưu tiên theo priority_score DESC (tab "Được giao cho tôi", nút "Nhận mục tiếp theo", lọc riskTier=CRITICAL|HIGH|REVIEW|UNKNOWN)
-    │   │   ├── items/[entityType]/[id]/page.tsx# Chi tiết kiểm duyệt toàn cảnh (chuỗi cmt, ảnh/OCR, AI, Claim, Decision)
+    │   │   ├── queue/page.tsx                  # Hàng chờ ưu tiên theo priority_score DESC (tab "Được giao cho tôi", nút "Nhận mục tiếp theo", lọc entityType gồm USER & riskTier=CRITICAL|HIGH|REVIEW|UNKNOWN)
+    │   │   ├── items/[entityType]/[id]/page.tsx# Chi tiết kiểm duyệt toàn cảnh (chuỗi cmt, ảnh/OCR, AI, hoặc hồ sơ USER + thống kê HIDDEN + attack_events; Claim, Decision gồm SUSPEND_USER)
     │   │   └── appeals/page.tsx                # Xử lý kháng nghị
     │   └── admin/
     │       ├── users/page.tsx                  # Quản trị người dùng & phân quyền Moderator
@@ -360,11 +361,11 @@ frontend/
     │   └── ui/{StatusBadge.tsx, Modal.tsx, EmptyState.tsx, Pagination.tsx}
     ├── features/
     │   ├── auth/{LoginForm.tsx, RegisterForm.tsx}
-    │   ├── feed/{PostComposer.tsx, PostCard.tsx, SharePostModal.tsx, FeedList.tsx}
+    │   ├── feed/{PostComposer.tsx, PostCard.tsx, SharePostModal.tsx, FeedList.tsx} # PostComposer tự nén/resize ảnh >5MB (<=2048px, <=5MB) bằng Canvas/browser-image-compression
     │   ├── comments/{CommentTree.tsx, CommentForm.tsx}
     │   ├── friends/{FriendActionButtons.tsx, FriendList.tsx}
-    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx} # Hỗ trợ gửi/xem ảnh (<=5MB), không làm mờ cho trẻ bấm xem: ẩn ngay khi HIGH (HELD_FOR_REVIEW) hoặc tự xóa mềm khi CRITICAL (HIDDEN) kèm nút Báo cáo/Chặn nhanh
-    │   ├── reports/ReportModal.tsx
+    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx} # Tự nén ảnh >5MB (Canvas/browser-image-compression -> <=5MB), không làm mờ cho trẻ bấm xem: ẩn ngay khi HIGH (HELD_FOR_REVIEW) hoặc tự xóa mềm khi CRITICAL (HIDDEN) kèm nút Báo cáo/Chặn nhanh
+    │   ├── reports/ReportModal.tsx             # Hỗ trợ POST / COMMENT / DIRECT_MESSAGE / USER
     │   ├── appeals/AppealModal.tsx
     │   └── moderation/
     │       ├── DutyToggle.tsx                  # (Chặng 5) Nút gạt Đang trực (ON_DUTY) / Nghỉ trực (OFF_DUTY) gọi PATCH /moderation/me/duty
@@ -396,7 +397,7 @@ frontend/
 ```text
 mobile/
 ├── app.json                                    # Cấu hình Expo (Android package, permissions ảnh/camera)
-├── package.json                                # Expo, Expo Router, NativeWind, expo-secure-store, expo-image-picker
+├── package.json                                # Expo, Expo Router, NativeWind, expo-secure-store, expo-image-picker, expo-image-manipulator
 ├── tsconfig.json                               # TypeScript strict: true
 ├── tailwind.config.js                          # NativeWind Tailwind config
 ├── .env.example                                # EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8080/api/v1
@@ -414,7 +415,7 @@ mobile/
 │   ├── posts/[postId].tsx                      # Chi tiết bài viết, thả tim, chia sẻ & cây bình luận đa cấp
 │   ├── chat/[conversationId].tsx               # Cửa sổ chat 1–1 realtime + nút Báo cáo tin nhắn
 │   ├── me/moderation.tsx                       # Theo dõi trạng thái kiểm duyệt nội dung cá nhân & Kháng nghị
-│   └── profile/[username].tsx                  # Hồ sơ người dùng khác (Kết bạn / Chặn / Nhắn tin)
+│   └── profile/[username].tsx                  # Hồ sơ người dùng khác (Kết bạn / Chặn / Nhắn tin / Báo cáo người dùng)
 └── src/
     ├── components/
     │   └── ui/
@@ -423,11 +424,11 @@ mobile/
     │       └── ModalSheet.tsx
     ├── features/
     │   ├── auth/                               # LoginForm, RegisterForm
-    │   ├── feed/                               # PostComposer (text + expo-image-picker <= 5MB), PostCard, SharePostModal
+    │   ├── feed/                               # PostComposer (text + expo-image-picker + expo-image-manipulator tự nén <= 5MB, <= 2048px), PostCard, SharePostModal
     │   ├── comments/                           # CommentTree (depth <= 32), CommentForm
     │   ├── friends/                            # FriendActionButtons, FriendList
-    │   ├── chat/                               # ConversationList, ChatWindow (chọn/chụp ảnh <= 5MB & tự tạm ẩn HIGH / xóa mềm CRITICAL realtime qua SSE foreground, không làm mờ cho bấm xem)
-    │   ├── reports/                            # ReportModal (POST / COMMENT / DIRECT_MESSAGE)
+    │   ├── chat/                               # ConversationList, ChatWindow (expo-image-picker + expo-image-manipulator tự nén <= 5MB & tự tạm ẩn HIGH / xóa mềm CRITICAL realtime qua SSE foreground, không làm mờ cho bấm xem)
+    │   ├── reports/                            # ReportModal (POST / COMMENT / DIRECT_MESSAGE / USER)
     │   └── appeals/                            # AppealModal (gửi kháng nghị cho nội dung HIDDEN / HELD_FOR_REVIEW)
     ├── hooks/
     │   ├── useAuth.ts                          # Đọc/ghi JWT qua expo-secure-store

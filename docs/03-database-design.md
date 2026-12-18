@@ -46,6 +46,9 @@ erDiagram
         varchar password_hash
         varchar role
         varchar status
+        varchar review_status
+        int report_count
+        double priority_score
         boolean is_on_duty
         timestamptz duty_updated_at
         timestamptz created_at
@@ -287,9 +290,9 @@ erDiagram
 ## 2. Đặc tả chi tiết các nhóm bảng
 
 ### 2.1. Nhóm Tài khoản, Nội dung & Hình ảnh (OCR + Visual Safety) (4 bảng)
-1. **`users`**: Tài khoản, hồ sơ (`display_name`, `bio`, `avatar_url`), phân quyền và trạng thái trực kiểm duyệt (`is_on_duty`, `duty_updated_at`).
-   - Ràng buộc: `username` (`UNIQUE`, 3–30 ký tự), `email` (`UNIQUE`), `role IN ('USER','MODERATOR','ADMIN')`, `status IN ('ACTIVE','SUSPENDED')`, `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE`, `duty_updated_at TIMESTAMPTZ`.
-   - *(Ghi chú gọn nhẹ: không tạo thêm bảng lịch trực mới — giữ nguyên tổng số **18 bảng**; giới hạn số mục tối đa mỗi kiểm duyệt viên giữ cùng lúc `maxConcurrentClaims` mặc định `3` lưu ở cấu hình ứng dụng Backend properties.)*
+1. **`users`**: Tài khoản, hồ sơ (`display_name`, `bio`, `avatar_url`), phân quyền, hàng chờ kiểm duyệt tài khoản bị báo cáo (`review_status`, `report_count`, `priority_score`) và trạng thái trực kiểm duyệt (`is_on_duty`, `duty_updated_at`).
+   - Ràng buộc: `username` (`UNIQUE`, 3–30 ký tự), `email` (`UNIQUE`), `role IN ('USER','MODERATOR','ADMIN')`, `status IN ('ACTIVE','SUSPENDED')`, `review_status VARCHAR(32) NOT NULL DEFAULT 'NOT_REQUIRED' CHECK (review_status IN ('NOT_REQUIRED','QUEUED','UNDER_REVIEW','APPROVED','REJECTED','RESOLVED'))`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE`, `duty_updated_at TIMESTAMPTZ`.
+   - *(Ghi chú gọn nhẹ: không tạo thêm bảng lịch trực hay bảng báo cáo user riêng — giữ nguyên tổng số **18 bảng**; giới hạn số mục tối đa mỗi kiểm duyệt viên giữ cùng lúc `maxConcurrentClaims` mặc định `3` lưu ở cấu hình ứng dụng Backend properties.)*
 2. **`posts`**: Bài đăng chính và bài chia sẻ (`shared_post_id NULL REFERENCES posts(id)`, `CHECK (shared_post_id <> id)`).
    - Phiên bản hóa: `content_revision`, `decision_version`, `policy_version`.
    - Tác động & Ưu tiên hàng chờ: `view_count BIGINT NOT NULL DEFAULT 0`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`.
@@ -299,7 +302,7 @@ erDiagram
      - `review_status IN ('NOT_REQUIRED','QUEUED','UNDER_REVIEW','APPROVED','REJECTED','APPEALED','RESOLVED')`
      - `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` *(5 mức — bắt buộc drop & tạo lại CHECK constraint ở `V2` để hỗ trợ `'CRITICAL'`)*
 3. **`post_media`**: Lưu tệp ảnh đính kèm cho cả **bài viết (`posts`)** và **tin nhắn 1–1 (`direct_messages.media_id`)**, cùng dữ liệu chữ trích xuất bằng OCR và điểm an toàn thị giác (NSFW/bạo lực) — tái sử dụng hoàn toàn, không tạo bảng media riêng cho chat (giữ nguyên **18 bảng**).
-   - Các cột chuẩn (12 cột): `id`, `post_id` (**cho phép `NULL`** khi vừa upload hoặc khi ảnh gắn vào `direct_messages`), `uploader_id`, `media_type` (`CHECK (media_type IN ('IMAGE'))`, mặc định `'IMAGE'`), `storage_path`, `mime_type` (`image/jpeg`, `image/png`, `image/webp`), `file_size_bytes` (`<= 5MB`), `sha256_checksum`, `ocr_text`, `ocr_boxes_json` (tọa độ vùng chữ trên ảnh/meme/ảnh chụp màn hình), `visual_safety_json` (điểm `nsfw_score`, `violence_score`, `labels`, `model_version` từ nhánh Visual Safety), `created_at`.
+   - Các cột chuẩn (12 cột): `id`, `post_id` (**cho phép `NULL`** khi vừa upload hoặc khi ảnh gắn vào `direct_messages`), `uploader_id`, `media_type` (`CHECK (media_type IN ('IMAGE'))`, mặc định `'IMAGE'`), `storage_path`, `mime_type` (`image/jpeg`, `image/png`, `image/webp`), `file_size_bytes` (**giữ nguyên bất biến `<= 5MB`** sau bước nén trung gian ở Client / Backend `ImageCompressionService` từ trần DoS `20MB` + chuẩn hóa EXIF), `sha256_checksum` *(tính trên tệp sau nén)*, `ocr_text`, `ocr_boxes_json` (tọa độ vùng chữ trên ảnh/meme/ảnh chụp màn hình), `visual_safety_json` (điểm `nsfw_score`, `violence_score`, `labels`, `model_version` từ nhánh Visual Safety), `created_at`.
    - Quyền xem tệp (`GET /api/v1/media/{mediaId}`) kiểm tra chặt theo `posts.visibility_status` (nếu gắn vào bài viết) hoặc theo quy tắc RBAC hội thoại 1–1 & `RULE-S07` (nếu gắn vào `direct_messages`).
 4. **`comments`**: Bình luận & cây trả lời nhiều cấp.
    - `post_id FK`, `parent_id FK` (`parent_id <> id`, cùng `post_id`, `depth BETWEEN 0 AND 32`), versioning, idempotency, 5 mức `risk_tier` (`'CRITICAL'` ở `V2`) và cột ưu tiên `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0` (kế thừa `posts.view_count` khi tính `priority_score`).
@@ -324,11 +327,11 @@ erDiagram
 13. **`attack_events`**: Lưu bằng chứng công kích hướng đối tượng và chuỗi lặp lại (`actor_user_id`, `target_user_id`, `target_method`, `target_confidence`, `signal_type`, `is_repeated_part`, `evidence_comment_ids`, `event_timestamp`).
 
 ### 2.4. Nhóm Kiểm duyệt Con người 24/7, Báo cáo, Kháng nghị & Kiểm toán (5 bảng)
-14. **`moderation_decisions`** *(append-only)*: Quyết định độc lập của kiểm duyệt viên (`action`, `human_label` gồm `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`, `edge_case_tags_json` gồm 8 thẻ chuẩn cho mỉa mai/tiếng lóng/chuỗi comment dài/ảnh meme OCR/ảnh vùng xám NSFW-bạo lực, `reason`, `before_visibility`, `after_visibility`).
-15. **`review_claims`**: Khóa mềm `(entity_type, entity_id)` có `lease_until` (10 phút) chống 2 kiểm duyệt viên xử lý trùng nhau.
-16. **`reports`**: Báo cáo từ người dùng cho `POST`, `COMMENT`, `DIRECT_MESSAGE` với `UNIQUE (entity_type, entity_id, content_revision, reporter_id)`.
+14. **`moderation_decisions`** *(append-only)*: Quyết định độc lập của kiểm duyệt viên (`entity_type IN ('POST','COMMENT','DIRECT_MESSAGE','USER')`, `action` gồm `APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`, `SUSPEND_USER`, `human_label` gồm `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`, `edge_case_tags_json` gồm 8 thẻ chuẩn cho mỉa mai/tiếng lóng/chuỗi comment dài/ảnh meme OCR/ảnh vùng xám NSFW-bạo lực, `reason`, `before_visibility`, `after_visibility`).
+15. **`review_claims`**: Khóa mềm `(entity_type, entity_id)` (`entity_type IN ('POST','COMMENT','DIRECT_MESSAGE','USER')`) có `lease_until` (10 phút) chống 2 kiểm duyệt viên xử lý trùng nhau.
+16. **`reports`**: Báo cáo từ người dùng cho **`POST`, `COMMENT`, `DIRECT_MESSAGE`, `USER`** với ràng buộc chống báo cáo trùng `UNIQUE (entity_type, entity_id, content_revision, reporter_id)` cho nội dung (`content_revision = 0` đối với `USER`) **kèm Partial Unique Index `UNIQUE (entity_type, entity_id, reporter_id) WHERE entity_type = 'USER' AND status = 'OPEN'`** (chặn spam báo cáo trùng một tài khoản đang chờ duyệt, nhưng vẫn cho báo cáo lại nếu tài khoản đó tái phạm sau khi đợt cũ đã `RESOLVED`).
 17. **`appeals`**: Kháng nghị của tác giả với `UNIQUE (entity_type, entity_id, content_revision, appealed_decision_version)`.
-18. **`audit_logs`** *(append-only)*: Nhật ký kiểm toán toàn hệ thống cho mọi thay đổi `visibility_status`, quyết định kiểm duyệt, giải quyết kháng nghị và thao tác quản trị tài khoản.
+18. **`audit_logs`** *(append-only)*: Nhật ký kiểm toán toàn hệ thống (`entity_type` hỗ trợ `'POST'`, `'COMMENT'`, `'DIRECT_MESSAGE'`, `'USER'` và các thực thể quản trị) cho mọi thay đổi `visibility_status`, quyết định kiểm duyệt, giải quyết kháng nghị và thao tác quản trị/khóa tài khoản.
 
 ---
 
@@ -336,7 +339,7 @@ erDiagram
 
 | Bảng | Chỉ mục đề xuất | Mục đích truy vấn |
 | :--- | :--- | :--- |
-| `users` | Partial index `(is_on_duty, duty_updated_at) WHERE role = 'MODERATOR' AND status = 'ACTIVE'` | Lọc nhanh danh sách kiểm duyệt viên đang trực (`ON_DUTY`) cho Auto-Dispatch |
+| `users` | Partial index `(is_on_duty, duty_updated_at) WHERE role = 'MODERATOR' AND status = 'ACTIVE'` và Partial index `(review_status, priority_score DESC, created_at ASC) WHERE review_status IN ('QUEUED','UNDER_REVIEW')` | Lọc nhanh kiểm duyệt viên đang trực (`ON_DUTY`) cho Auto-Dispatch & sắp xếp tài khoản bị báo cáo (`USER`) trên hàng chờ ưu tiên |
 | `posts` | `(visibility_status, created_at DESC, id DESC)` và `(review_status, priority_score DESC, created_at ASC)` | Tải Social Feed công khai & sắp xếp hàng chờ kiểm duyệt theo tác động `priority_score` |
 | `comments` | `(post_id, created_at ASC, id ASC)`, `(parent_id)` và `(review_status, priority_score DESC, created_at ASC)` | Tải luồng hội thoại, dựng cây reply & sắp xếp hàng chờ kiểm duyệt theo `priority_score` |
 | `direct_messages` | `(conversation_id, created_at DESC, id DESC)`, `(review_status, priority_score DESC, created_at ASC)` và partial `UNIQUE (media_id) WHERE media_id IS NOT NULL` | Tải lịch sử tin nhắn 1–1, ưu tiên tin bị báo cáo/kháng nghị theo `priority_score` & chống gắn trùng ảnh DM |
@@ -351,15 +354,15 @@ erDiagram
 
 - **`V1__init_schema.sql` (Đã tạo ở Base Project — KHÔNG CHỈNH SỬA):** 6 bảng nền (`users`, `posts`, `comments`, `moderation_jobs`, `ai_analyses`, `audit_logs`).
 - **`V2__social_moderation_core.sql` (Chặng 2):**
-  - Bổ sung hồ sơ cho `users` (`display_name`, `bio`, `avatar_url`).
+  - Bổ sung hồ sơ & hàng chờ kiểm duyệt báo cáo tài khoản cho `users`: `display_name`, `bio`, `avatar_url`, `review_status VARCHAR(32) NOT NULL DEFAULT 'NOT_REQUIRED'` (`CHECK (review_status IN ('NOT_REQUIRED','QUEUED','UNDER_REVIEW','APPROVED','REJECTED','RESOLVED'))`), `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, cùng partial index `(review_status, priority_score DESC, created_at ASC) WHERE review_status IN ('QUEUED','UNDER_REVIEW')`.
   - Nâng cấp `posts` (`shared_post_id`, `decision_version`, `policy_version`, `view_count BIGINT NOT NULL DEFAULT 0`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `create_key`, `request_hash`, unique index idempotency; **`ALTER COLUMN body DROP NOT NULL`** để hỗ trợ bài chỉ có ảnh hoặc bài chia sẻ không caption; đổi `DEFAULT` sang `visibility_status = 'PUBLISHED'`, `review_status = 'NOT_REQUIRED'`) và `comments` (`depth`, `decision_version`, `policy_version`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `create_key`, `request_hash`, unique index idempotency; đổi `DEFAULT` sang `visibility_status = 'PUBLISHED'`, `review_status = 'NOT_REQUIRED'`).
-  - Nâng cấp `ai_analyses` (bổ sung 5 cột thiếu từ `V1`: `entity_type VARCHAR(32)`, `entity_id UUID`, `content_revision INT`, `lexicon_version VARCHAR(64)`, `threshold DOUBLE PRECISION`; nới `ai_label` lên `VARCHAR(32)` và chuyển `signals_json` sang `JSONB` bằng `USING signals_json::jsonb`) và `audit_logs` (**`ALTER COLUMN after_visibility DROP NOT NULL`** để ghi log cho các thao tác Admin không gắn trạng thái hiển thị như khóa user/đổi quyền/tắt trực/đổi policy, và nới `entity_type` lên `VARCHAR(32)`).
+  - Nâng cấp `ai_analyses` (bổ sung 5 cột thiếu từ `V1`: `entity_type VARCHAR(32)`, `entity_id UUID`, `content_revision INT`, `lexicon_version VARCHAR(64)`, `threshold DOUBLE PRECISION`; nới `ai_label` lên `VARCHAR(32)` và chuyển `signals_json` sang `JSONB` bằng `USING signals_json::jsonb`) và `audit_logs` (**`ALTER COLUMN after_visibility DROP NOT NULL`** để ghi log cho các thao tác Admin/Mod không gắn trạng thái hiển thị như khóa user/đổi quyền/tắt trực/đổi policy, và nới `entity_type` lên `VARCHAR(32)` hỗ trợ `'USER'`).
   - **Bắt buộc cập nhật CHECK constraints & Index (không sửa `V1`):**
     - `ALTER TABLE moderation_jobs DROP CONSTRAINT ck_jobs_status;` và tạo lại chấp nhận `'FAILED_PERMANENTLY'` (thay `'FAILED'`), mở rộng `ck_jobs_entity` hỗ trợ `'DIRECT_MESSAGE'`, và tạo Partial Unique Index `uq_jobs_active_revision ON moderation_jobs (entity_type, entity_id, content_revision) WHERE status IN ('QUEUED','PROCESSING','RETRY_WAIT')`.
     - **DROP (nếu tồn tại) và tạo lại CHECK constraint `risk_tier`** trên `posts` và `comments` để chấp nhận 5 mức `IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')`.
   - Tạo index hàng chờ ưu tiên `(review_status, priority_score DESC, created_at ASC)` trên cả `posts` và `comments`.
   - Nâng cấp `moderation_jobs` (`request_id`, `expected_decision_version`, `policy_version`, `outcome`, `claim_token`, `lease_until`, `next_retry_at`).
-  - Tạo mới 5 bảng: `post_media` (`post_id` cho phép `NULL` để dùng chung cho bài viết và tin nhắn 1–1, `media_type` chỉ nhận `'IMAGE'`, kèm `ocr_text`, `ocr_boxes_json`, `visual_safety_json`), `moderation_decisions` (có `edge_case_tags_json`), `review_claims`, `reports`, `appeals`.
+  - Tạo mới 5 bảng: `post_media` (`post_id` cho phép `NULL` để dùng chung cho bài viết và tin nhắn 1–1, `media_type` chỉ nhận `'IMAGE'`, `file_size_bytes <= 5MB` sau nén trung gian, kèm `ocr_text`, `ocr_boxes_json`, `visual_safety_json`), `moderation_decisions` (`entity_type` gồm `'POST','COMMENT','DIRECT_MESSAGE','USER'`, có `edge_case_tags_json`), `review_claims` (`entity_type` gồm `'POST','COMMENT','DIRECT_MESSAGE','USER'`), `reports` (`entity_type` gồm `'POST','COMMENT','DIRECT_MESSAGE','USER'`, giữ `UNIQUE (entity_type, entity_id, content_revision, reporter_id)` với `content_revision = 0` cho `USER` **và** tạo Partial Unique Index `UNIQUE (entity_type, entity_id, reporter_id) WHERE entity_type = 'USER' AND status = 'OPEN'`), `appeals`.
   - **Lưu ý môi trường thực thi Migration (`V2`–`V5`):** Do sử dụng các tính năng đặc thù PostgreSQL (`Partial Index WHERE ...`, `JSONB`, `FOR UPDATE SKIP LOCKED`), từ Chặng 2 trở đi bắt buộc chạy local & kiểm thử tự động trên **PostgreSQL 16 Docker / Testcontainers PostgreSQL** (không chạy migration `V2`–`V5` trên H2).
 - **`V3__social_interactions_and_chat.sql` (Chặng 2):** Tạo 6 bảng mạng xã hội: `post_likes`, `comment_likes`, `friendships`, `conversations`, `conversation_participants`, `direct_messages` (bổ sung `media_id UUID NULL REFERENCES post_media(id)` + partial `UNIQUE` index `WHERE media_id IS NOT NULL`, cho phép `body` rỗng/`NULL` kèm `CHECK (NULLIF(BTRIM(body), '') IS NOT NULL OR media_id IS NOT NULL)`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `risk_tier IN ('LOW','REVIEW','HIGH','CRITICAL','UNKNOWN')` và index `(review_status, priority_score DESC, created_at ASC)`).
 - **`V4__harassment_events.sql` (Chặng 4):** Tạo bảng `attack_events` và các chỉ mục cho phân tích lặp lại & chuỗi hội thoại dài.

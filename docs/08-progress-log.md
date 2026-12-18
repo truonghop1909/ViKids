@@ -26,6 +26,25 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-18 09:20] — `P1-05` — Đồng bộ 4 điều chỉnh thiết kế trên toàn bộ 11 tài liệu (Bỏ tự ẩn ở `>= 3` báo cáo, Báo cáo Người dùng `USER` & Moderator khóa `USER`, Nén ảnh trung gian 2 lớp `20MB -> <=5MB`, Định hướng Mã hóa dữ liệu nhạy cảm)
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE` / `MOB`
+- **Đã hoàn thành:**
+  - **1. Bỏ cơ chế tự ẩn khi nhận `>= 3` báo cáo (Chống Report Bombing triệt để):** Xóa toàn bộ nhánh tự rút tạm `HELD_FOR_REVIEW` ở `>= 3` báo cáo trên sơ đồ trạng thái và quy tắc vận hành. Mọi báo cáo hợp lệ (`POST /api/v1/reports`) tuyệt đối không tự ẩn nội dung hay tự khóa tài khoản — chỉ tăng `report_count`, đẩy `review_status = QUEUED`, nâng `priority_score` (`+ 25 * report_count`) và kích hoạt `ModerationAutoAssignService` chia bài cho Moderator 24/7. Tự động rút tạm/xóa mềm chỉ áp dụng cho Policy Engine AI (Text/OCR `CRITICAL >= 0.90`, Visual Safety `HIGH 0.70–0.85` / `CRITICAL >= 0.85`).
+  - **2. Báo cáo Người dùng (`entityType = USER`) & Moderator được khóa trực tiếp tài khoản `USER` thường (giữ nguyên 18 bảng):**
+    - Mở rộng `users` trong `V2__social_moderation_core.sql` thêm `review_status`, `report_count`, `priority_score` + partial index hàng chờ; mở rộng `entity_type` gồm `'USER'` trên `reports`, `review_claims`, `moderation_decisions`, `audit_logs`; bổ sung Partial Unique Index `UNIQUE (entity_type, entity_id, reporter_id) WHERE entity_type = 'USER' AND status = 'OPEN'` (lưu `content_revision = 0` với `USER`).
+    - Mở rộng `POST /api/v1/reports` (chặn tự báo cáo `400 VALIDATION_ERROR`), `GET /api/v1/moderation/queue?entityType=USER`, `GET /api/v1/moderation/USER/{userId}` (hồ sơ + `reports` + thống kê nội dung `HIDDEN` + `attack_events` vai trò `actor_user_id` + `auditLogs`) và `POST /api/v1/moderation/USER/{userId}/decision` (`SUSPEND_USER` / `APPROVE`, bắt buộc `reason`).
+    - Rào chắn RBAC bắt buộc tại Backend: Moderator **chỉ được `SUSPEND_USER` tài khoản `role = 'USER'`** (cấm tự khóa chính mình hoặc khóa `MODERATOR`/`ADMIN` → `403 FORBIDDEN`), tự evict cache user, đóng `OPEN` reports, xóa `review_claims` và ghi `moderation_decisions` + `audit_logs`; Admin giữ toàn quyền khóa/mở mọi tài khoản.
+  - **3. Nén ảnh tự động 2 lớp + Trần chống DoS `20MB` (không báo lỗi gián đoạn trải nghiệm khi ảnh `> 5MB`):**
+    - Lớp 1 (Client): Web (`PostComposer.tsx`, `ChatWindow.tsx` dùng Canvas API / `browser-image-compression`) và Android (`expo-image-manipulator`) tự nén/resize ảnh `> 5MB` xuống `<= 5MB` (cạnh dài tối đa `2048px`).
+    - Lớp 2 (Backend — `ImageCompressionService`): đặt trần cứng `spring.servlet.multipart.max-file-size=20MB` (chỉ trả `413` khi `> 20MB`), kiểm tra magic bytes MIME thực tế trước, chuẩn hóa hướng EXIF & tự nén/resize (`Thumbnailator`/`ImageIO`) xuống `<= 5MB`, rồi mới tính `sha256_checksum` trên tệp sau nén và lưu qua `MediaStorageService` (`post_media.file_size_bytes <= 5MB`).
+  - **4. Định hướng Bảo mật & Mã hóa dữ liệu nhạy cảm (Mục 5 — Ngoài phạm vi / Hướng phát triển tương lai):** Bổ sung vào `docs/01-srs-and-use-cases.md` và `docs/architecture.md` lộ trình Encryption at Rest (`AES-256-GCM` + KMS/Vault cho `users.email`, `direct_messages.body`, `SSE-KMS` + Key Rotation cho ảnh), Encryption in Transit (HTTPS/TLS 1.3 + mTLS), và phân tích đánh đổi cân bằng giữa E2EE với Zero-Human-Eyes Shield (ưu tiên Encryption at Rest ngắn hạn, nghiên cứu E2EE + On-device Safety Scanning dài hạn).
+- **Tệp thay đổi chính (11 tệp):**
+  - `AGENTS.md`, `README.md`, `docs/architecture.md`, `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/api-contracts.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Quét toàn văn 10 tài liệu đặc tả (`AGENTS.md`, `README.md`, `docs/*.md` trừ log lịch sử cũ): **0** đoạn còn mô tả `>= 3` báo cáo tự rút tạm `HELD_FOR_REVIEW`; quy tắc `entityType = USER` + rào chắn `role = 'USER'` (`403` trên self/`MODERATOR`/`ADMIN`), cơ chế nén ảnh 2 lớp (`20MB -> <= 5MB`), định hướng Mã hóa dữ liệu nhạy cảm, tổng số **18 bảng (`V1`–`V5`)** và **8 Chặng** đồng bộ 100%.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai Chặng 2 (`P2-01` → `P2-02` → `P2-04`) theo `docs/07-implementation-tasks.md` và `RULE-W02`.
+
 ### [2026-12-18 08:55] — `P1-05` — Chốt sạch 7 điểm đồng bộ cuối cùng trước Chặng 2 (SSE `moderation.updated`, Avatar Preset Whitelist, `/me/moderation-items` gồm DM, H2 vs PostgreSQL 16, `.github/` trùng, EXIF + `ENABLE_OCR`, Placeholder ảnh bị ẩn)
 - **Phạm vi / Tầng:** `DOC` / `BE` / `AI` / `FE` / `MOB`
 - **Đã hoàn thành:**

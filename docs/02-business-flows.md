@@ -59,8 +59,9 @@ sequenceDiagram
 
 ## 3. Luồng 2 — Bài đăng có Hình ảnh (Image OCR, Visual Safety NSFW/Bạo lực & Hợp nhất Caption)
 
-1. Người dùng tải ảnh lên `POST /api/v1/media/upload` (chỉ chấp nhận `IMAGE`: `image/jpeg`, `image/png`, `image/webp` ≤ `5MB`).
-2. Spring Boot kiểm tra magic bytes MIME thực tế, dung lượng, tính `sha256_checksum`, lưu cục bộ theo UUID và tạo bản ghi `post_media`.
+1. Người dùng chọn/chụp ảnh (`IMAGE`: `image/jpeg`, `image/png`, `image/webp`) và tải lên `POST /api/v1/media/upload` theo **cơ chế nén ảnh tự động 2 lớp + trần cứng chống DoS `20MB`** (không báo lỗi làm gián đoạn trải nghiệm khi ảnh `> 5MB`):
+   - **Lớp 1 (Client — Ưu tiên):** Web (`PostComposer.tsx`, `ChatWindow.tsx` dùng Canvas API / `browser-image-compression`) và Android (`expo-image-manipulator`) tự động nén/resize ảnh `> 5MB` xuống `<= 5MB` (cạnh dài tối đa `2048px`, chất lượng khởi điểm `0.85`, hạ dần `0.75`/`0.65`) trước khi gửi lên server.
+   - **Lớp 2 (Backend — `ImageCompressionService`):** Đặt trần chống DoS `spring.servlet.multipart.max-file-size=20MB` (chỉ trả `413 PAYLOAD_TOO_LARGE` nếu tệp `> 20MB`). Với tệp `<= 20MB`, Spring Boot kiểm tra **magic bytes MIME thực tế** (`image/jpeg`, `image/png`, `image/webp`) trước; nếu vẫn `> 5MB`, chạy bước trung gian chuẩn hóa hướng **EXIF orientation** và tự nén/resize (giữ tỷ lệ khung hình bằng `Thumbnailator` / `ImageIO`) xuống `<= 5MB`, sau đó mới tính `sha256_checksum` trên tệp sau nén, lưu cục bộ theo UUID qua `MediaStorageService` (`post_media.file_size_bytes <= 5MB`) và tạo bản ghi `post_media`.
 3. Khi tạo bài viết gắn `mediaIds`, bài được **hiển thị công khai ngay (`PUBLISHED`, 100% Publish-First)** và đẩy job bất đồng bộ. Worker gọi `POST /api/v1/moderate/multimodal` (connect timeout `3s`, read timeout `15s–60s`) chạy song song 3 phân tích:
    - **Nhánh Caption (`caption_or_text`):** Phân tích văn bản caption bài viết bằng bộ nhận diện văn bản tiếng Việt.
    - **Nhánh Chữ trên Ảnh (`ocr`):** Chạy `PaddleOCR` / `VietOCR` trên ảnh/meme/ảnh chụp màn hình → thu `ocr_text` + `ocr_boxes_json` → đưa `ocr_text` qua cùng bộ nhận diện văn bản độc hại tiếng Việt.
@@ -87,7 +88,7 @@ sequenceDiagram
   - Hai bên không gửi được tin nhắn mới, không gửi được lời mời kết bạn, và `B` không thể bình luận vào bài viết của `A`.
 
 ### 4.3. Nhắn tin riêng tư (Direct Messaging 1–1), Bảo vệ khỏi Người lạ, Gửi Ảnh & Zero-Human-Eyes Shield
-- **Bảo vệ trẻ em khỏi người lạ (Stranger DM Protection):** Chỉ **hai người dùng đã kết bạn (`friendships.status = 'ACCEPTED'`) và không chặn nhau** mới được mở/tạo hội thoại `POST /api/v1/conversations` và gửi tin nhắn mới `POST /api/v1/conversations/{id}/messages` (trả `403 FORBIDDEN` nếu chưa kết bạn hoặc đã hủy kết bạn/chặn). Tin nhắn gồm văn bản (`body`) và/hoặc 1 ảnh đính kèm (`mediaId` từ `POST /api/v1/media/upload`, chỉ `IMAGE` ≤ `5MB`, bắt buộc có ít nhất `body` không rỗng hoặc `mediaId`), được lưu vào `direct_messages` và đẩy realtime qua SSE (`dm.message_received`) tới người nhận.
+- **Bảo vệ trẻ em khỏi người lạ (Stranger DM Protection):** Chỉ **hai người dùng đã kết bạn (`friendships.status = 'ACCEPTED'`) và không chặn nhau** mới được mở/tạo hội thoại `POST /api/v1/conversations` và gửi tin nhắn mới `POST /api/v1/conversations/{id}/messages` (trả `403 FORBIDDEN` nếu chưa kết bạn hoặc đã hủy kết bạn/chặn). Tin nhắn gồm văn bản (`body`) và/hoặc 1 ảnh đính kèm (`mediaId` từ `POST /api/v1/media/upload`, áp dụng cùng cơ chế nén ảnh 2 lớp từ trần DoS `20MB` xuống lưu trữ `IMAGE` ≤ `5MB`, bắt buộc có ít nhất `body` không rỗng hoặc `mediaId`), được lưu vào `direct_messages` và đẩy realtime qua SSE (`dm.message_received`) tới người nhận.
 - Hệ thống phân tách nghiêm ngặt **2 nhánh bảo vệ (`RULE-S07`)**:
   1. **Tin nhắn chỉ có văn bản (`media_id IS NULL`):** Giữ nguyên cơ chế riêng tư — hiển thị ngay cho 2 người (`PUBLISHED`, `review_status = NOT_REQUIRED`), chỉ tạo `ModerationJob` (kèm cửa sổ 10 tin gần nhất) và đưa vào hàng chờ Moderator khi có người tham gia bấm **Báo cáo (`Report`)**.
   2. **Tin nhắn có đính kèm ảnh (`media_id IS NOT NULL` — Zero-Human-Eyes Shield):**
@@ -109,11 +110,11 @@ sequenceDiagram
 stateDiagram-v2
     [*] --> PUBLISHED : User tạo mới / Sửa nội dung (100% Publish-First)
     PUBLISHED --> PUBLISHED_FLAGGED : Policy HIGH (chỉ văn bản/OCR)
-    PUBLISHED --> HELD_FOR_REVIEW : Policy HIGH (ảnh Visual Safety) / Policy CRITICAL (văn bản) / >=3 Report / Mod tạm giữ
+    PUBLISHED --> HELD_FOR_REVIEW : Policy HIGH (ảnh Visual Safety) / Policy CRITICAL (văn bản) / Mod tạm giữ
     PUBLISHED --> HIDDEN : Policy CRITICAL (ảnh NSFW/bạo lực tự xóa mềm) / Moderator HIDE
     PUBLISHED --> DELETED_BY_AUTHOR : Tác giả xóa mềm
     PUBLISHED_FLAGGED --> PUBLISHED : Moderator APPROVE (xác nhận sạch)
-    PUBLISHED_FLAGGED --> HELD_FOR_REVIEW : Policy CRITICAL / >=3 Report / Moderator tạm giữ
+    PUBLISHED_FLAGGED --> HELD_FOR_REVIEW : Policy CRITICAL / Moderator tạm giữ
     PUBLISHED_FLAGGED --> HIDDEN : Moderator HIDE (vi phạm)
     PUBLISHED_FLAGGED --> DELETED_BY_AUTHOR : Tác giả xóa mềm
     HELD_FOR_REVIEW --> PUBLISHED : Moderator APPROVE
@@ -135,7 +136,7 @@ stateDiagram-v2
 | **`CRITICAL`** *(Cực cao — Ảnh Visual Safety)* | `visual_nsfw >= 0.85` **hoặc** `visual_violence >= 0.85` | `HIDDEN` *(Policy Engine **tự động xóa mềm ngay**)* | `NOT_REQUIRED` | Gỡ hẳn khỏi Feed công khai tức thì qua SSE `moderation.updated`, chặn tải ảnh (`403`/`404`), ghi `audit_logs`, **không bắt Mod duyệt lại**; chỉ giữ bằng chứng kín để Mod mở xem nếu tác giả gửi `Appeal` khi AI nhận nhầm |
 | **`UNKNOWN`** | AI lỗi / hết 3 lần retry (`FAILED_PERMANENTLY`) | `PUBLISHED` *(giữ nguyên — không ẩn oan)* | `QUEUED` | Đưa vào hàng chờ Moderator xử lý thủ công |
 
-> **Lưới an toàn cộng đồng:** Khi một bài viết/bình luận đang `PUBLISHED` hoặc `PUBLISHED_FLAGGED` nhận từ **`>= 3` báo cáo hợp lệ khác người dùng** trên cùng `content_revision`, Policy tự động rút tạm sang `HELD_FOR_REVIEW` + `review_status = QUEUED`, tính lại `priority_score` và ghi `audit_logs`.
+> **Chống Report Bombing & Quy tắc xử lý Báo cáo cộng đồng:** Mọi báo cáo từ người dùng (`POST /api/v1/reports`) **tuyệt đối KHÔNG tự động ẩn (`HELD_FOR_REVIEW` / `HIDDEN`) nội dung hoặc tự khóa tài khoản**, nhằm loại bỏ hoàn toàn nguy cơ nhóm tài khoản cố tình báo cáo tập thể để hạ bài sạch. Mỗi báo cáo hợp lệ (qua Rate Limiting, ràng buộc `UNIQUE` và kiểm tra tuổi tài khoản tối thiểu khi tính trọng số spam) sẽ tăng `report_count`, đẩy `review_status = QUEUED` (nếu đang `NOT_REQUIRED`), tính lại `priority_score` (`+ 25 * report_count`) để đưa mục đó lên đầu hàng chờ Moderator 24/7 (`ORDER BY priority_score DESC, created_at ASC`) và kích hoạt `ModerationAutoAssignService` chia bài ngay. Cơ chế tự động rút tạm/xóa mềm chỉ áp dụng cho **Policy Engine AI** (văn bản/OCR `CRITICAL >= 0.90` → `HELD_FOR_REVIEW`; ảnh Visual Safety `HIGH 0.70–0.85` → `HELD_FOR_REVIEW`; ảnh Visual Safety `CRITICAL >= 0.85` → `HIDDEN`).
 
 ### 5.2. Chấm điểm Ưu tiên Hàng chờ theo Tác động (`priority_score` — `PriorityScoreService`)
 Thay cho việc sắp xếp thuần theo thời gian, mọi truy vấn hàng chờ (`GET /api/v1/moderation/queue`, `POST /api/v1/moderation/queue/next` và `ModerationAutoAssignService`) dùng thống nhất **`ORDER BY priority_score DESC, created_at ASC`**:
@@ -148,7 +149,7 @@ priority_score = W_tier + (25 * report_count) + (10 * log2(view_count + 1)) + mi
 - **Nguồn `view_count`:**
   - `posts`: dùng `posts.view_count` (tăng qua `POST /api/v1/posts/{postId}/view`, khử trùng theo `userId`/IP trong cửa sổ 10–15 phút chống spam F5).
   - `comments`: kế thừa `view_count` của bài viết cha (`posts.view_count`).
-  - `direct_messages` bị báo cáo: dùng `view_count = 0` (`W_tier + 25 * report_count + min(age_minutes * 0.2, 20)`).
+  - `direct_messages` bị báo cáo và `users` bị báo cáo (`entityType = USER`): dùng `view_count = 0` (`W_tier + 25 * report_count + min(age_minutes * 0.2, 20)`).
 - **Thời điểm tính lại & chống "đóng băng" `age_minutes` (`PriorityScoreService`):**
   - Tính lại `priority_score` mỗi khi có sự kiện: cập nhật kết quả AI, nhận thêm báo cáo (`Report`), có kháng nghị (`Appeal`), hoặc `view_count` của bài viết tăng qua các ngưỡng mới.
   - Để các bài ít lượt xem/không phát sinh sự kiện mới không bị đóng băng điểm chờ `age_minutes`, chạy thêm 1 tác vụ nền `@Scheduled` nhẹ mỗi **`5 phút`** cập nhật lại phần `age_minutes` cho các mục đang ở trạng thái `QUEUED` / `APPEALED` *(hoặc cộng trực tiếp `LEAST(EXTRACT(EPOCH FROM (NOW() - created_at)) / 60 * 0.2, 20)` trong câu truy vấn `ORDER BY` hàng chờ)*.
@@ -172,7 +173,7 @@ priority_score = W_tier + (25 * report_count) + (10 * log2(view_count + 1)) + mi
    - Khi Admin khóa tài khoản (`SUSPENDED`) hoặc thu hồi vai trò `MODERATOR` → tự động đặt `is_on_duty = false` và nhả toàn bộ `review_claims`.
 
 ### 6.2. Thuật toán Tự động Chia bài (`ModerationAutoAssignService`) & Kéo nhanh (`queue/next`)
-1. **Hàng chờ Ưu tiên theo Tác động (`GET /api/v1/moderation/queue`):** Sắp xếp thống nhất theo **`ORDER BY priority_score DESC, created_at ASC`** (ưu tiên bài có mức rủi ro cao, nhiều báo cáo, độ lan tỏa lượt xem lớn và chờ lâu); hỗ trợ lọc *"Được giao cho tôi"* (`assignedToMe=true`) và lọc `riskTier` (`CRITICAL`, `HIGH`, `REVIEW`, `UNKNOWN`).
+1. **Hàng chờ Ưu tiên theo Tác động (`GET /api/v1/moderation/queue`):** Sắp xếp thống nhất theo **`ORDER BY priority_score DESC, created_at ASC`** (ưu tiên mục có mức rủi ro cao, nhiều báo cáo, độ lan tỏa lượt xem lớn và chờ lâu); hỗ trợ lọc *"Được giao cho tôi"* (`assignedToMe=true`), lọc `entityType` (`POST`, `COMMENT`, `DIRECT_MESSAGE`, **`USER`**) và lọc `riskTier` (`CRITICAL`, `HIGH`, `REVIEW`, `UNKNOWN`).
 2. **Auto-Dispatch (`ModerationAutoAssignService`):** Tái sử dụng hoàn toàn bảng `review_claims` (`lease_until = +10 phút`), chạy định kỳ (`@Scheduled` mỗi **`10–15 giây`**) và kích hoạt ngay khi có mục mới vào `QUEUED` / `APPEALED` hoặc khi có Moderator mới bật `ON_DUTY`:
    - Lọc danh sách `MODERATOR` đang `ACTIVE`, `is_on_duty = true`, có số `review_claims` còn hạn **`< maxConcurrentClaims`** (mặc định `3`).
    - Chọn kiểm duyệt viên có số `review_claims` đang giữ ít nhất (**Least-Loaded**; nếu bằng nhau chọn người có mốc hoàn thành quyết định gần nhất lâu hơn — **Round-Robin**).
@@ -184,19 +185,21 @@ priority_score = W_tier + (25 * report_count) + (10 * log2(view_count + 1)) + mi
 
 ### 6.3. Thẩm định ngữ cảnh & Ra quyết định chuẩn hóa
 1. **Thẩm định ngữ cảnh chuyên sâu:** Kiểm duyệt viên xem trọn bộ:
-   - Nội dung gốc + **toàn bộ chuỗi bình luận kéo dài / ngữ cảnh hội thoại**.
-   - Ảnh đính kèm với lớp phủ khung chữ OCR (`ocr_text`, `ocr_boxes_json`), điểm an toàn thị giác (`visual_safety_json`) và **chế độ làm mờ mặc định (blur + nút nhấn xem)** khi có cảnh báo khiêu dâm/bạo lực.
-   - Bảng điểm AI (`ai_analyses`), danh sách sự kiện công kích lặp lại (`attack_events`), lịch sử báo cáo (`reports`) và nhật ký kiểm toán (`audit_logs`).
+   - **Với nội dung (`POST`, `COMMENT`, `DIRECT_MESSAGE`):** Nội dung gốc + **toàn bộ chuỗi bình luận kéo dài / ngữ cảnh hội thoại**; ảnh đính kèm với lớp phủ khung chữ OCR (`ocr_text`, `ocr_boxes_json`), điểm an toàn thị giác (`visual_safety_json`) và **chế độ làm mờ mặc định (blur + nút nhấn xem)** khi có cảnh báo khiêu dâm/bạo lực; bảng điểm AI (`ai_analyses`), danh sách sự kiện công kích lặp lại (`attack_events`), lịch sử báo cáo (`reports`) và nhật ký kiểm toán (`audit_logs`).
+   - **Với người dùng bị báo cáo (`GET /api/v1/moderation/USER/{userId}`):** Toàn cảnh hồ sơ (`username`, `displayName`, `bio`, `avatarUrl`, `role`, `status`, `createdAt`), danh sách báo cáo `reports`, thống kê số nội dung từng bị `HIDDEN`, lịch sử `attack_events` (vai trò `actor_user_id`) và `audit_logs`.
 2. **Ra quyết định chuẩn hóa (`POST /api/v1/moderation/{entityType}/{id}/decision`):**
-   - Chọn hành động: `APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`.
-   - Chọn nhãn chuẩn của người duyệt (`human_label`: `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`), tách biệt hoàn toàn với `ai_label`.
-   - Gắn thẻ ca khó (`edge_case_tags`, tùy chọn nhiều thẻ trong đúng 8 thẻ chuẩn): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`.
-   - **Bắt buộc nhập lý do (`reason`) không rỗng**. Backend ghi `moderation_decisions`, tăng `decision_version`, cập nhật trạng thái, xóa `review_claims`, ghi `audit_logs` và bắn SSE.
+   - **Với nội dung (`POST`, `COMMENT`, `DIRECT_MESSAGE`):** Chọn hành động (`APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`), nhãn chuẩn người duyệt (`human_label`: `CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`, tách biệt hoàn toàn với `ai_label`), gắn thẻ ca khó (`edge_case_tags`, tùy chọn nhiều thẻ trong đúng 8 thẻ chuẩn: `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`) và **bắt buộc nhập lý do (`reason`) không rỗng**. Backend ghi `moderation_decisions`, tăng `decision_version`, cập nhật trạng thái, xóa `review_claims`, ghi `audit_logs` và bắn SSE.
+   - **Với người dùng (`POST /api/v1/moderation/USER/{userId}/decision`):** Chọn hành động **`SUSPEND_USER`** (khóa tài khoản vi phạm) hoặc **`APPROVE`** (không vi phạm / đóng báo cáo), **bắt buộc có `reason` không rỗng**.
+     - **Rào chắn bảo mật bắt buộc tại Backend:** Moderator **chỉ được thực hiện `SUSPEND_USER` đối với tài khoản có `role = 'USER'`** — tuyệt đối **cấm** tự khóa chính mình hoặc khóa tài khoản `MODERATOR` / `ADMIN` (trả `403 FORBIDDEN`).
+     - Khi chốt `SUSPEND_USER`: đặt `users.status = 'SUSPENDED'`, `users.review_status = 'RESOLVED'`, đóng toàn bộ `reports` đang `OPEN` của tài khoản đó, xóa `review_claims`, **evict ngay cache hồ sơ user** (chặn mọi request tiếp theo lập tức tại `JwtAuthenticationFilter`), và ghi đầy đủ `moderation_decisions` + `audit_logs`. Admin vẫn giữ toàn quyền khóa/mở mọi tài khoản (kể cả mở lại tài khoản do Moderator khóa nhầm) qua `PATCH /api/v1/admin/users/{userId}/status`.
 
 ---
 
 ## 7. Luồng 5 — Báo cáo (`Report`) & Kháng nghị (`Appeal`)
 
-- **Báo cáo (`POST /api/v1/reports`):** Ràng buộc `UNIQUE (entity_type, entity_id, content_revision, reporter_id)` chống spam; tự đưa nội dung vào `review_status = QUEUED`. Hỗ trợ `POST`, `COMMENT`, `DIRECT_MESSAGE`. Áp dụng **Rate Limiting + kiểm tra tuổi tài khoản tối thiểu** (cấu hình được qua properties, có thể tắt trong test/dev) khi tính lưới an toàn `>= 3` báo cáo hợp lệ tự rút bài nhằm chống **Report Bombing** bằng tài khoản ảo.
+- **Báo cáo (`POST /api/v1/reports`):** Hỗ trợ 4 loại `entityType`: **`POST`, `COMMENT`, `DIRECT_MESSAGE`, `USER`**.
+  - **Không tự động ẩn nội dung / không tự khóa tài khoản:** Mọi báo cáo hợp lệ **tuyệt đối không** đổi `visibility_status` sang `HELD_FOR_REVIEW`/`HIDDEN` và không tự đổi `users.status = 'SUSPENDED'` (chống triệt để **Report Bombing**). Thay vào đó, Backend tăng `report_count`, đẩy `review_status = 'QUEUED'` (nếu đang `NOT_REQUIRED`), tính lại `priority_score` (`+ 25 * report_count`) để đưa mục đó lên đầu hàng chờ Moderator 24/7 và kích hoạt `ModerationAutoAssignService` chia bài ngay.
+  - **Chống spam & báo cáo trùng:** Áp dụng Rate Limiting (`429`), kiểm tra tuổi tài khoản tối thiểu khi tính trọng số spam (cấu hình được qua properties, có thể tắt trong test/dev); **chặn tự báo cáo chính mình (`400 VALIDATION_ERROR`)**; giữ ràng buộc `UNIQUE (entity_type, entity_id, content_revision, reporter_id)` cho nội dung (`content_revision = 0` với `USER`) kết hợp Partial Unique Index `UNIQUE (entity_type, entity_id, reporter_id) WHERE entity_type = 'USER' AND status = 'OPEN'` (chống báo cáo trùng tài khoản đang chờ duyệt nhưng vẫn cho phép báo cáo lại nếu tái phạm sau khi đợt cũ đã `RESOLVED`).
+  - Với `DIRECT_MESSAGE`: báo cáo mở quyền kiểm duyệt viên xem cửa sổ 10 tin ngữ cảnh + ảnh (nếu có) và tạo `ModerationJob` phân tích AI (`RULE-S07`).
 - **Kháng nghị (`POST /api/v1/appeals`):** Chỉ tác giả được gửi khi nội dung đang `HIDDEN` hoặc `HELD_FOR_REVIEW`; gắn `appealed_decision_version = current decision_version` (hỗ trợ cả các ca bị Policy Engine tự ẩn `HELD_FOR_REVIEW`/`HIDDEN` khi `decision_version = 1` mà **chưa có bản ghi `moderation_decisions`** của con người); ràng buộc `UNIQUE (entity_type, entity_id, content_revision, appealed_decision_version)`; đẩy `review_status = APPEALED` lên đầu hàng chờ (`W_tier = 70`).
 - **Giải quyết kháng nghị (`POST /api/v1/moderation/appeals/{appealId}/resolve`):** `UPHELD` (khôi phục `PUBLISHED`, tăng `decision_version`) hoặc `REJECTED` (giữ nguyên trạng thái ẩn), bắt buộc `resolution_reason` và ghi `audit_logs`.
