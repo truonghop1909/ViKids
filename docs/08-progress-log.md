@@ -26,6 +26,18 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-18 15:20] — `P1-05` — Bổ sung ghi chú định hướng mở rộng *Luồng trung gian xác minh tài khoản & thẻ học sinh* (Mục 5 — Ngoài phạm vi hiện tại)
+- **Phạm vi / Tầng:** `DOC`
+- **Đã hoàn thành:**
+  - Bổ sung đồng bộ 1 ghi chú định hướng mở rộng sau đồ án vào **Mục 5 (`Ngoài phạm vi / Hướng phát triển tương lai`)** của `docs/01-srs-and-use-cases.md` và `docs/architecture.md` về **Luồng trung gian Xác minh tài khoản & Thẻ học sinh** (plug-in bật/tắt qua `vikids.registration.require-approval: false/true` trong `ViKidsProperties`, dữ liệu gồm họ tên, ngày sinh, trường/lớp, SĐT phụ huynh & ảnh thẻ học sinh; tách migration `V6__user_verification.sql` độc lập; lưu ảnh thẻ ở thư mục kín tách khỏi `post_media` + `Encryption at Rest` + **Zero-Retention PII** xóa cứng ngay sau khi Duyệt/Từ chối; tái sử dụng khung Moderator `USER` + tab duyệt riêng + Rate Limit theo IP tại `/auth/register`).
+  - Bảo toàn nguyên vẹn **20 bảng hiện hành (`V1`–`V5`)**, **8 Chặng**, **100% Publish-First**, **Advisory-Only AI**, **Khung mờ cứng ảnh `HIGH`**, **Chống spam 5 lớp**, **`RULE-S07`** và luồng đăng ký Chặng 2.
+- **Tệp thay đổi chính (3 tệp):**
+  - `docs/01-srs-and-use-cases.md`, `docs/architecture.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `git status -s` & `git diff --stat`: xác nhận chỉ đúng 3 tệp tài liệu trên thay đổi, nội dung khớp 100% giữa `01-srs-and-use-cases.md` và `architecture.md`, không đụng vào `AGENTS.md`, `docs/02`–`docs/07`, `V1__init_schema.sql` hay mã nguồn.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai **Chặng 2** (`P2-01` / `P2-02`) theo `docs/07-implementation-tasks.md`.
+
 ### [2026-12-18 14:10] — `P1-05` — Đổi tên `docs/api-contracts.md` → `docs/04-api-contracts.md` & đồng bộ toàn bộ liên kết tham chiếu
 - **Phạm vi / Tầng:** `DOC`
 - **Đã hoàn thành:**
