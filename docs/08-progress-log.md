@@ -26,6 +26,21 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-18 08:30] — `P1-05` — Bổ sung quy tắc xử lý ngữ cảnh giáo dục (Educational Contrast Prompts) giảm nhận diện nhầm cho nhánh Visual Safety
+- **Phạm vi / Tầng:** `DOC` / `AI`
+- **Đã hoàn thành:**
+  - Cập nhật Mục 3.2 trong `docs/architecture.md`: bổ sung định hướng đưa nhóm prompt đối chứng mang tính giáo dục/an toàn (`"history textbook illustration ancient sword"`, `"museum artifact historical weapon"`, `"biology anatomy diagram textbook"`, `"medical chart human body educational"`) vào `CLIP`/`SigLIP` zero-shot trong `visual_safety.py` để phân biệt ảnh sách Lịch sử (vũ khí cổ/bảo tàng) và sách Sinh học (sơ đồ giải phẫu cơ thể người) với ảnh bạo lực/khiêu dâm thực tế.
+  - Cập nhật task `P6-02` và `P6-03` trong `docs/07-implementation-tasks.md`: quy định rõ nhóm nhãn đối chứng giáo dục nhằm hạn chế `false_positive_ai` ở `P6-02`, và quy tắc gắn cờ `visual_safety_borderline` + `NEEDS_REVIEW` khi `visual_safety` ở vùng xám nhưng `caption_or_text`/`ocr_text` có ngữ cảnh học thuật/giáo dục (không độc hại) để đẩy hàng chờ Kiểm duyệt viên xác nhận (`QUEUED` / `HELD_FOR_REVIEW` theo đúng Policy `v1.0`).
+  - Giữ nguyên tuyệt đối kiến trúc, 18 bảng CSDL, 5 mức ngưỡng `LOW`/`REVIEW`/`HIGH`/`CRITICAL`/`UNKNOWN`, giao kèo `api-contracts.md` và nguyên tắc bảo vệ trẻ em (không làm mờ cho trẻ bấm xem).
+- **Tệp thay đổi chính:**
+  - `docs/architecture.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Đối chiếu chéo với `AGENTS.md`, `docs/02-business-flows.md` và `docs/api-contracts.md`: khớp 100% tín hiệu `visual_safety_borderline`, thẻ `false_positive_ai`, chế độ `advisory-only`, 5 mức Policy `v1.0` và chính sách không làm mờ ảnh trên giao diện trẻ em.
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2 (`P2-01` và `P2-02`/`P2-03`).
+
 ### [2026-12-18 07:20] — `P1-05` — Chốt 5 điều chỉnh kỹ thuật trước Chặng 2 (lệch schema `V1`→`V2`, Partial Unique Index `moderation_jobs`, PostgreSQL Docker thay H2, dọn `domain/` & Appeal `decision_version = 1`)
 - **Phạm vi / Tầng:** `DOC` / `DB` / `BE`
 - **Đã hoàn thành:**
