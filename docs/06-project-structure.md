@@ -28,7 +28,7 @@ lamDoAnBanMoi/
 │   ├── 01-srs-and-use-cases.md                 # SRS, Use Cases (Social + AI + Mod 24/7) & RBAC
 │   ├── 02-business-flows.md                    # Luồng nghiệp vụ, State Machine, Policy v1.0 & Quyết định KT
 │   ├── 03-database-design.md                   # CSDL 20 bảng PostgreSQL 16, ERD & Flyway V1–V5
-│   ├── api-contracts.md                        # Giao kèo REST API (đủ JSON), Admin, SSE & Internal AI
+│   ├── 04-api-contracts.md                     # Giao kèo REST API (đủ JSON), Admin, SSE & Internal AI
 │   ├── 05-project-rules.md                     # Quy tắc kỹ thuật, bảo mật, ML & DoD
 │   ├── 06-project-structure.md                 # Cây thư mục dự án (tài liệu này)
 │   ├── 07-implementation-tasks.md              # Danh sách task triển khai theo 8 chặng
@@ -87,7 +87,7 @@ lamDoAnBanMoi/
 │   ├── 01-srs-and-use-cases.md
 │   ├── 02-business-flows.md
 │   ├── 03-database-design.md
-│   ├── api-contracts.md
+│   ├── 04-api-contracts.md
 │   ├── 05-project-rules.md
 │   ├── 06-project-structure.md
 │   ├── 07-implementation-tasks.md
@@ -124,7 +124,8 @@ backend/
     │   │   │   ├── exception/                  # ResourceNotFoundException, ForbiddenException, ConflictException...
     │   │   │   ├── GlobalExceptionHandler.java
     │   │   │   ├── PageResponse.java           # Chuẩn { items, page, size, totalItems, totalPages, hasNext }
-    │   │   │   └── HashUtils.java              # SHA-256 request_hash & file checksum
+    │   │   │   ├── HashUtils.java              # SHA-256 request_hash & file checksum
+    │   │   │   └── ProfanityMasker.java        # Che nhanh ~20–30 từ chửi tục nặng thành *** CHỈ ở tầng DTO (USER/GUEST & SSE dm.message_received), bật/tắt qua vikids.profanity-mask.enabled; không ghi đè DB/AI/Moderator
     │   │   ├── config/
     │   │   │   ├── SecurityConfig.java
     │   │   │   ├── CacheConfig.java            # Spring Cache + Caffeine từ Chặng 2 (nâng cấp Redis 7 ở Chặng 8): cache hiệu năng + toàn bộ bộ đếm Chống spam 5 lớp (Rate Limit phân tầng, dup:{userId}:{entityType}:{hash}, strike/cooldown:{userId}, false_report:{reporterId} — 0 bảng DB mới)
@@ -394,7 +395,7 @@ frontend/
         ├── api-client.ts                       # Wrapper fetch thống nhất (Bearer token, Idempotency-Key, error parsing)
         ├── endpoints.ts                        # Các hàm gọi API có định kiểu đầy đủ
         ├── formatters.ts                       # Format ngày giờ tiếng Việt, nhãn trạng thái
-        └── types/                              # TypeScript interfaces khớp 100% docs/api-contracts.md
+        └── types/                              # TypeScript interfaces khớp 100% docs/04-api-contracts.md
             ├── auth.ts
             ├── content.ts
             ├── social.ts                       # Friends, Block, Conversations (DIRECT & GROUP), DirectMessages
@@ -456,7 +457,7 @@ mobile/
         ├── endpoints.ts                        # Các hàm gọi REST API dùng chung 100% với Web
         ├── storage.ts                          # Wrapper expo-secure-store (không dùng plain AsyncStorage cho JWT)
         ├── formatters.ts                       # Format ngày giờ tiếng Việt, nhãn trạng thái
-        └── types/                              # TypeScript interfaces khớp 100% docs/api-contracts.md
+        └── types/                              # TypeScript interfaces khớp 100% docs/04-api-contracts.md
             ├── auth.ts
             ├── content.ts
             ├── social.ts

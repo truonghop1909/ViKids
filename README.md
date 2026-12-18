@@ -36,7 +36,7 @@
 - [docs/01-srs-and-use-cases.md](docs/01-srs-and-use-cases.md) — Đặc tả yêu cầu (SRS), Use Cases (Social + AI + Mod 24/7) & Ma trận RBAC
 - [docs/02-business-flows.md](docs/02-business-flows.md) — Luồng nghiệp vụ (100% Publish-First), State Machine, Policy `v1.0` (5 mức), `priority_score` & Auto-Dispatch 24/7
 - [docs/03-database-design.md](docs/03-database-design.md) — Thiết kế cơ sở dữ liệu PostgreSQL 16 (20 bảng, ERD, Index & Flyway `V1`–`V5`)
-- [docs/api-contracts.md](docs/api-contracts.md) — Đặc tả giao kèo REST API (đủ JSON), Admin, SSE & Internal AI Contract
+- [docs/04-api-contracts.md](docs/04-api-contracts.md) — Đặc tả giao kèo REST API (đủ JSON), Admin, SSE & Internal AI Contract
 - [docs/05-project-rules.md](docs/05-project-rules.md) — Quy tắc kiến trúc, bảo mật, chuẩn code, thực nghiệm AI & DoD
 - [docs/06-project-structure.md](docs/06-project-structure.md) — Cây thư mục hiện tại và cấu trúc đích đầy đủ của dự án
 - [docs/07-implementation-tasks.md](docs/07-implementation-tasks.md) — Danh sách task triển khai chi tiết theo 8 chặng & tiêu chí nghiệm thu

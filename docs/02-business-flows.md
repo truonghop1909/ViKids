@@ -55,6 +55,8 @@ sequenceDiagram
 3. **Human Decision Protection:** Moderator đã chốt quyết định trước khi AI trả về (`decision_version` tăng) → Worker bỏ qua kết quả AI (`STALE_IGNORED`).
 4. **Lỗi AI / Timeout:** Không làm mất nội dung và **không ẩn oan**; nội dung giữ `PUBLISHED`, job chuyển `RETRY_WAIT` với backoff `5s → 15s → 30s` (tối đa 3 lần). Hết retry → `FAILED_PERMANENTLY`, cập nhật `risk_tier = UNKNOWN`, `review_status = QUEUED`, tính lại `priority_score` để Moderator 24/7 xử lý thủ công.
 
+> **Lớp che hiển thị nhanh `ProfanityMasker` (bảo vệ tức thì trong 1–3 giây Publish-First):** Khi dựng DTO trả về cho `USER` / `GUEST` (Feed, Chi tiết bài viết, Bình luận, Tin nhắn `DIRECT`/`GROUP` và payload SSE `dm.message_received`), `common/ProfanityMasker.java` (bật/tắt qua `ViKidsProperties` `vikids.profanity-mask.enabled: true`) che nhanh danh sách thu hẹp ~20–30 từ chửi thề thô tục nặng tuyệt đối thành `***` (so khớp theo `word boundary`, không phân biệt hoa/thường; **không** đưa các từ đa nghĩa/phụ thuộc ngữ cảnh như *chó, điên, chết, ngu...* để tránh che nhầm câu bình thường, nhường AI Chặng 4 xử lý). **Nguyên tắc lưu trữ bất biến:** **TUYỆT ĐỐI KHÔNG** ghi đè `***` khi lưu vào PostgreSQL (`posts.body`, `comments.body`, `direct_messages.body` luôn lưu nguyên bản gốc); mọi luồng gửi sang `ai-service` (`ModerationWorker`, `ContextBuilderService`) và mọi API dành cho `MODERATOR`/`ADMIN` (`/api/v1/moderation/**`, `/api/v1/admin/**`, `audit_logs`) **luôn giữ nguyên văn bản gốc chưa che** để không làm sai lệch mô hình AI và không mất bằng chứng kiểm duyệt/kháng nghị.
+
 ---
 
 ## 3. Luồng 2 — Bài đăng có Hình ảnh (Image OCR, Visual Safety NSFW/Bạo lực & Hợp nhất Caption)

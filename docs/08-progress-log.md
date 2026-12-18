@@ -26,6 +26,34 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-18 14:10] — `P1-05` — Đổi tên `docs/api-contracts.md` → `docs/04-api-contracts.md` & đồng bộ toàn bộ liên kết tham chiếu
+- **Phạm vi / Tầng:** `DOC`
+- **Đã hoàn thành:**
+  - Dùng `git mv docs/api-contracts.md docs/04-api-contracts.md` để đồng bộ đánh số thứ tự `01` → `09` trong thư mục `docs/` (giữ nguyên 100% nội dung kỹ thuật và giữ nguyên các tệp không đánh số `docs/architecture.md`, `docs/git-workflow.md`).
+  - Cập nhật đồng bộ toàn bộ đường dẫn tham chiếu `api-contracts.md` → `04-api-contracts.md` trên các tệp hiện hành trong repo (giữ nguyên lịch sử cũ trong `docs/08-progress-log.md`).
+- **Tệp thay đổi chính:**
+  - `docs/api-contracts.md` → `docs/04-api-contracts.md` (rename via `git mv`)
+  - `AGENTS.md`, `README.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Xác nhận `docs/api-contracts.md` không còn tồn tại, `docs/04-api-contracts.md` đã có mặt và **0** tham chiếu cũ `api-contracts.md` (không có tiền tố `04-`) còn sót lại ở các tệp hiện hành.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai **Chặng 2** (`P2-01` / `P2-02`) theo `docs/07-implementation-tasks.md`.
+
+### [2026-12-18 13:55] — `P1-05` — Bổ sung `ProfanityMasker` che nhanh `***` ở tầng DTO & Chốt đóng băng đặc tả (Spec Freeze) trước Chặng 2
+- **Phạm vi / Tầng:** `DOC` / `BE`
+- **Đã hoàn thành:**
+  - **Bổ sung đặc tả `common/ProfanityMasker.java` (DTO-only display masking):**
+    - Che nhanh danh sách thu hẹp ~20–30 từ chửi thề thô tục nặng tuyệt đối (so khớp theo `word boundary`, không phân biệt hoa/thường; tuyệt đối không đưa các từ đa nghĩa/theo ngữ cảnh như *chó, điên, chết, ngu...* — nhường AI Chặng 4 xử lý) thành `***` **chỉ tại bước dựng DTO trả về cho `USER`/`GUEST`** (Feed, Chi tiết bài viết, Bình luận ở `P2-08`, Tin nhắn `DIRECT`/`GROUP` & payload SSE `dm.message_received` ở `P2-10`) nhằm bảo vệ trẻ em ngay trong khoảng trễ 1–3 giây của *Publish-First*.
+    - Hỗ trợ bật/tắt qua `ViKidsProperties` (`vikids.profanity-mask.enabled: true`) để tiện kiểm thử.
+    - **Nguyên tắc lưu trữ bất biến:** Tuyệt đối không ghi đè `***` vào PostgreSQL (`posts.body`, `comments.body`, `direct_messages.body` luôn lưu nguyên bản gốc); mọi luồng gửi sang `ai-service` (`ModerationWorker`, `ContextBuilderService`) và mọi API `MODERATOR`/`ADMIN` (`/api/v1/moderation/**`, `/api/v1/admin/**`, `audit_logs`) luôn sử dụng nguyên văn bản gốc chưa che.
+  - **Chốt đóng băng đặc tả (Spec Freeze):** Toàn bộ bộ tài liệu kiến trúc, SRS, luồng nghiệp vụ, CSDL (**20 bảng, Flyway `V1`–`V5`**, không sửa `V1__init_schema.sql`), API contracts, quy tắc kỹ thuật, cây thư mục và lộ trình **8 Chặng** (gồm **100% Publish-First**, **Advisory-Only AI**, **Khung mờ cứng ảnh `HIGH`**, **Chống spam 5 lớp trên Spring Cache** và **`ProfanityMasker` tầng DTO**) đã đồng bộ 100% và đóng băng đặc tả, sẵn sàng bước sang triển khai Chặng 2.
+- **Tệp thay đổi chính (6 tệp):**
+  - `AGENTS.md`, `docs/02-business-flows.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Tự rà soát toàn văn 6 tệp đã sửa: **0** chỗ cho phép ghi đè `***` vào DB hay gửi bản đã che sang `ai-service` / `MODERATOR` / `ADMIN`; đồng bộ 100% `common/ProfanityMasker.java`, cờ `vikids.profanity-mask.enabled: true`, **20 bảng (`V1`–`V5`)**, **8 Chặng**, **100% Publish-First**, **Advisory-Only AI**, **Khung mờ cứng ảnh `HIGH`** và **Chống spam 5 lớp**.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai **Chặng 2** (`P2-01` Tailwind CSS & UI nền / `P2-02` Flyway `V2__social_moderation_core.sql`) theo `docs/07-implementation-tasks.md` và quy tắc cài skill tự động `RULE-W02`.
+
 ### [2026-12-18 11:25] — `P1-05` — Bổ sung cơ chế Chống spam 5 lớp bảo vệ Hàng chờ Kiểm duyệt viên 24/7 (Spring Cache — giữ nguyên 20 bảng, V1–V5, 8 Chặng)
 - **Phạm vi / Tầng:** `DOC` / `DB` / `BE`
 - **Đã hoàn thành:**

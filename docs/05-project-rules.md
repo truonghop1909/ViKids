@@ -13,7 +13,7 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 | **RULE-A03** | **Chống ghi đè phiên bản (Revision & Decision Guard)** | Trước khi áp dụng kết quả AI, Worker bắt buộc kiểm tra khớp `content_revision` và `expected_decision_version`. Nếu tác giả đã sửa bài hoặc Moderator đã duyệt trước → đánh dấu `STALE_IGNORED` và **không ghi đè**. |
 | **RULE-A04** | **Tách bạch trạng thái & nhãn** | Không gộp `visibility_status` với `review_status`. Tách biệt `ai_analyses.ai_label` với `moderation_decisions.human_label` (`CLEAN`, `OFFENSIVE`, `HATE_SPEECH`, `HARASSMENT`, `SPAM`, `NSFW_SEXUAL`, `VIOLENCE_GORE`) và `edge_case_tags_json` (mỉa mai, tiếng lóng, chuỗi hội thoại dài, ảnh meme OCR, ảnh vùng xám NSFW/bạo lực) để làm dữ liệu đánh giá sai số AI. |
 | **RULE-A05** | **Bảo toàn ngữ cảnh, 5 mức rủi ro & bảo vệ ảnh thống nhất (Làm mờ cứng + Duyệt ưu tiên)** | Một bình luận độc hại đơn lẻ **không đủ** kết luận bắt nạt trực tuyến. Khi thiếu căn cứ về đối tượng, bắt buộc trả `target_user_id = null`, `method = "undetermined"` (`UNKNOWN`). Ở Policy `v1.0`, mức `REVIEW` và `UNKNOWN` (lỗi AI) giữ `PUBLISHED` (`QUEUED` cho bài viết/bình luận, `NOT_REQUIRED` cho ảnh chat); **`PUBLISHED_FLAGGED` + `QUEUED` chỉ áp dụng cho bài viết/bình luận thuần văn bản đạt mức `HIGH`** (`0.70–0.90` / repeated harassment), còn văn bản thuần `CRITICAL` (`>= 0.90`) rút tạm `HELD_FOR_REVIEW` + `QUEUED`. **Thống nhất cho TẤT CẢ ảnh người dùng upload (`post_media` — cả Bài viết lẫn Chat `DIRECT`/`GROUP`):** mức **`HIGH`** ở bất kỳ nhánh ảnh nào (Visual Safety `0.70–0.85` **hoặc** OCR `0.70–0.90`) chuyển ngay **`HELD_FOR_REVIEW` + khung mờ cứng** (*"Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra"*, tuyệt đối không có nút "Nhấn để xem", khóa tải `403/404` với mọi User/Guest) + **`QUEUED`** (`W_tier = 60`, Auto-Dispatch) để Moderator chốt `APPROVE` (gỡ khung mờ cứng) hay `HIDE` (xóa mềm); mức **`CRITICAL`** ảnh (`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`, và `toxicity_score >= 0.90` với ảnh chat) **tự động xóa mềm ngay (`HIDDEN`) + `NOT_REQUIRED`** (không đẩy hàng chờ bắt Mod duyệt lại, chỉ lưu bằng chứng kín phục vụ `audit_logs` & `Appeal` nếu AI nhầm). **Mọi báo cáo từ người dùng (`Report`) tuyệt đối không tự động ẩn nội dung, không tự khóa tài khoản hay tự đình chỉ nhóm**, chỉ tăng `priority_score` để Moderator 24/7 thẩm định. Lớp **làm mờ mềm mặc định (blur + nút "Nhấn để xem")** chỉ dùng trên **UI Moderator** (`MediaEvidenceViewer`). |
-| **RULE-A06** | **Truy vết bất biến (Append-Only)** | `ai_analyses`, `moderation_decisions`, `audit_logs` chỉ cho phép `INSERT`, không `UPDATE`/`DELETE`. Mọi thay đổi `visibility_status` đều phải ghi `audit_logs`. |
+| **RULE-A06** | **Truy vết bất biến (Append-Only) & Toàn vẹn văn bản gốc** | `ai_analyses`, `moderation_decisions`, `audit_logs` chỉ cho phép `INSERT`, không `UPDATE`/`DELETE`. Mọi thay đổi `visibility_status` đều phải ghi `audit_logs`. **Cấm ghi đè `***` vào CSDL:** `posts.body`, `comments.body`, `direct_messages.body` luôn lưu nguyên văn bản gốc; lớp che nhanh `common/ProfanityMasker.java` (~20–30 từ chửi thề thô tục nặng tuyệt đối, khớp `word boundary`, bật/tắt qua `vikids.profanity-mask.enabled: true`, không đưa từ đa nghĩa) **chỉ chạy ở tầng dựng DTO trả về cho `USER`/`GUEST` và SSE `dm.message_received`**, tuyệt đối giữ nguyên văn bản gốc chưa che cho `ai-service` (`ModerationWorker`, `ContextBuilderService`) và mọi API `MODERATOR`/`ADMIN` để không sai lệch mô hình AI và không mất bằng chứng kiểm duyệt/kháng nghị. |
 
 ---
 
@@ -52,7 +52,7 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 ### 4.1. Core Backend — Java 21 + Spring Boot 3.4.5 (`backend/`)
 - Tổ chức **package-by-feature** dưới `com.vikids.social.<feature>` theo đúng cây thư mục tại [docs/06-project-structure.md](06-project-structure.md).
 - Phân tầng rõ `Controller -> Service -> Repository`; dùng Java `record` cho DTO + Jakarta Validation (`@Valid`, `@NotBlank`...); **không** trả JPA Entity trực tiếp từ Controller.
-- Dùng **Constructor Injection**, chuẩn hóa mọi lỗi qua `GlobalExceptionHandler` theo [docs/api-contracts.md](api-contracts.md).
+- Dùng **Constructor Injection**, chuẩn hóa mọi lỗi qua `GlobalExceptionHandler` theo [docs/04-api-contracts.md](04-api-contracts.md).
 - Không giữ `@Transactional` DB trong lúc đang gọi HTTP sang Python `ai-service` (connect timeout `3s`, read timeout `15s–60s`), cấu hình HikariCP & HTTP Keep-Alive Pool hợp lý.
 - **RULE-P01 — Chiến lược Cache, Hiệu năng & Truy vết an toàn:**
   - Dùng lớp trừu tượng **Spring Cache** với **Caffeine** từ Chặng 2 (khử trùng `view_count` `10–15p`, JWT blacklist, hồ sơ user cơ bản, `friendIds`/`blockedUserIds`, `policy_version`, `queue/stats` TTL ngắn, và **toàn bộ bộ đếm Chống spam 5 lớp**: Rate Limit phân tầng `(userId, actionType)`, `dup:{userId}:{entityType}:{hash}`, `strike:{userId}` / `cooldown:{userId}`, `false_report:{reporterId}`) và nâng cấp sang **Redis 7** ở Chặng 8 khi đo tải.
@@ -67,16 +67,16 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 - Xử lý an toàn văn bản rỗng, ký tự đặc biệt, chuỗi quá dài và ảnh lỗi/không đọc được chữ (không làm crash server).
 
 ### 4.3. Web Frontend — Next.js 15 + TypeScript + Tailwind CSS (`frontend/`)
-- Bật TypeScript `strict: true`, không dùng `any`; định nghĩa interface tại `src/lib/types/` khớp chính xác `camelCase` trong [docs/api-contracts.md](api-contracts.md).
-- Cài đặt và sử dụng **Tailwind CSS** thống nhất (không trộn inline style tùy tiện), dùng bảng màu badge chuẩn trong `docs/api-contracts.md`.
+- Bật TypeScript `strict: true`, không dùng `any`; định nghĩa interface tại `src/lib/types/` khớp chính xác `camelCase` trong [docs/04-api-contracts.md](04-api-contracts.md).
+- Cài đặt và sử dụng **Tailwind CSS** thống nhất (không trộn inline style tùy tiện), dùng bảng màu badge chuẩn trong `docs/04-api-contracts.md`.
 - Tập trung toàn bộ gọi API vào `src/lib/api-client.ts` & `src/lib/endpoints.ts` dùng `NEXT_PUBLIC_API_BASE_URL`, tự gắn Bearer token và `Idempotency-Key` (UUID v4).
 - Đủ 4 trạng thái UI (`loading`, `empty`, `error`, `success`) và **responsive** trên cả Desktop & Mobile (không vỡ cây bình luận lồng nhau hoặc khung chat).
 
 ### 4.4. Mobile Android — React Native + Expo + TypeScript + NativeWind (`mobile/`)
-- Sử dụng **Expo + Expo Router + TypeScript (`strict: true`, không dùng `any`) + NativeWind**; định nghĩa interface tại `mobile/src/lib/types/` khớp 100% [docs/api-contracts.md](api-contracts.md) và dùng chung 100% REST API hiện có với Web (không tạo bộ API riêng).
+- Sử dụng **Expo + Expo Router + TypeScript (`strict: true`, không dùng `any`) + NativeWind**; định nghĩa interface tại `mobile/src/lib/types/` khớp 100% [docs/04-api-contracts.md](04-api-contracts.md) và dùng chung 100% REST API hiện có với Web (không tạo bộ API riêng).
 - Đọc URL API từ `EXPO_PUBLIC_API_BASE_URL` (`http://10.0.2.2:8080/api/v1` cho Android Emulator; `http://<LAN_IP>:8080/api/v1` cho máy thật). Tuyệt đối **cấm** kết nối PostgreSQL (`:5432`), **cấm** gọi Python AI (`:8000`) và **cấm** chứa `AI_SERVICE_TOKEN`.
 - Tập trung toàn bộ lời gọi API tại `mobile/src/lib/api-client.ts` & `endpoints.ts`, lưu JWT an toàn qua `expo-secure-store` (`mobile/src/lib/storage.ts`, không dùng plain `AsyncStorage`), tự gắn `Authorization: Bearer <token>` và `Idempotency-Key` (UUID v4).
-- Dùng đồng bộ bảng 6 màu `StatusBadge` từ [docs/api-contracts.md](api-contracts.md), đủ 4 trạng thái UI (`loading`, `empty`, `error`, `success`), kết nối SSE khi ứng dụng đang mở (foreground) qua `mobile/src/hooks/useSseEvents.ts`.
+- Dùng đồng bộ bảng 6 màu `StatusBadge` từ [docs/04-api-contracts.md](04-api-contracts.md), đủ 4 trạng thái UI (`loading`, `empty`, `error`, `success`), kết nối SSE khi ứng dụng đang mở (foreground) qua `mobile/src/hooks/useSseEvents.ts`.
 - Chỉ triển khai màn hình cho vai trò người dùng cuối (`USER`); **không xây dựng** Moderator 24/7 Dashboard hay Admin Panel trên Android.
 
 ---
@@ -102,8 +102,8 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
    - Nếu **đã có** (hoặc ở các task nối tiếp cùng tầng như `P2-06`, `P2-12`, `P7-02`..`P7-05`): đọc và áp dụng trực tiếp.
 2. **Không làm nhiễu Git/PR:** Thư mục `.agents/skills/` đã được đưa vào `.gitignore` để không commit lẫn skill tải từ repo ngoài vào các nhánh `feat/*`.
 3. **Thứ tự ưu tiên (Override Rule):** Mọi quy chuẩn trong [AGENTS.md](../AGENTS.md) và `docs/*` **luôn ưu tiên cao hơn** khuyến nghị của skill bên ngoài:
-   - Giữ nguyên định dạng JSON lỗi `{ "error", "message", "timestamp" }` của [docs/api-contracts.md](api-contracts.md) (không đổi sang `ProblemDetail` RFC 7807).
-   - Giữ nguyên bảng 6 màu `StatusBadge` trong [docs/api-contracts.md](api-contracts.md), cây thư mục [docs/06-project-structure.md](06-project-structure.md), và không chỉnh sửa `V1__init_schema.sql`.
+   - Giữ nguyên định dạng JSON lỗi `{ "error", "message", "timestamp" }` của [docs/04-api-contracts.md](04-api-contracts.md) (không đổi sang `ProblemDetail` RFC 7807).
+   - Giữ nguyên bảng 6 màu `StatusBadge` trong [docs/04-api-contracts.md](04-api-contracts.md), cây thư mục [docs/06-project-structure.md](06-project-structure.md), và không chỉnh sửa `V1__init_schema.sql`.
    - Giữ nguyên nguyên tắc `advisory-only` AI (`RULE-A01`), DM Privacy (`RULE-S07`), và ranh giới cấm Frontend/Mobile gọi thẳng Python AI (`:8000`) hay PostgreSQL (`:5432`).
 
 ### 6.3. Quy ước Nhánh & Commit
@@ -118,5 +118,5 @@ Một task chỉ được đánh dấu `[x]` khi đạt đủ:
    - Web Frontend: `cd frontend` → `npm run build`
    - Mobile Android: `cd mobile` → `npx tsc --noEmit` (và `npx expo export --platform android` khi kiểm tra đóng gói)
 2. Không vi phạm các quy tắc Mục 1–5 (đặc biệt RBAC, Advisory AI, DM Privacy, Audit Log, Secrets).
-3. Nếu thay đổi schema/API/cấu trúc thư mục → cập nhật đồng bộ `03-database-design.md`, `api-contracts.md`, `06-project-structure.md`.
+3. Nếu thay đổi schema/API/cấu trúc thư mục → cập nhật đồng bộ `03-database-design.md`, `04-api-contracts.md`, `06-project-structure.md`.
 4. **Đã ghi nhật ký tiến độ vào [docs/08-progress-log.md](08-progress-log.md)** và đánh dấu `[x]` vào [docs/07-implementation-tasks.md](07-implementation-tasks.md).

@@ -13,7 +13,7 @@ Tài liệu này quy định các nguyên tắc bắt buộc khi phát triển, 
 > - SRS, Use Cases & RBAC: `docs/01-srs-and-use-cases.md`
 > - Luồng nghiệp vụ, State Machine, Policy `v1.0` & Quyết định kỹ thuật: `docs/02-business-flows.md`
 > - Thiết kế CSDL (20 bảng, Flyway `V1`–`V5`): `docs/03-database-design.md`
-> - Giao kèo API chi tiết (JSON, Admin, SSE, Internal AI): `docs/api-contracts.md`
+> - Giao kèo API chi tiết (JSON, Admin, SSE, Internal AI): `docs/04-api-contracts.md`
 > - Quy tắc kỹ thuật & ML chi tiết: `docs/05-project-rules.md`
 > - Cây thư mục chuẩn: `docs/06-project-structure.md`
 > - Danh sách Task & Lộ trình 8 chặng: `docs/07-implementation-tasks.md`
@@ -51,6 +51,7 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 - Mọi kiểm tra xác thực, phân quyền (`USER`, `MODERATOR`, `ADMIN`) và trạng thái chặn (`BLOCKED`) phải thực hiện ở **Spring Boot Backend**. Moderator được phép khóa trực tiếp tài khoản **`USER` thường (`SUSPEND_USER`)** qua quy trình xử lý báo cáo người dùng (`entityType = USER`, bắt buộc `reason` + `audit_logs`, **tuyệt đối cấm** tự khóa chính mình hoặc khóa `MODERATOR`/`ADMIN` → `403 FORBIDDEN`; khi chốt `SUSPEND_USER`, ngoài đặt `SUSPENDED`, evict cache và đóng kết nối SSE đang mở, Backend tự động **xả hàng chờ hàng loạt**: ẩn toàn bộ bài viết, bình luận và tin nhắn ảnh đang `QUEUED`/`UNDER_REVIEW` của user đó sang `HIDDEN`, `review_status = 'RESOLVED'`, xóa `review_claims` liên quan và ghi `audit_logs`), và được phép **kiểm duyệt/ẩn bài trong mọi nhóm (gồm nhóm `PRIVATE` khi có bài vào hàng chờ) cũng như đình chỉ/khôi phục Nhóm cộng đồng vi phạm (`entityType = GROUP`: `SUSPEND_GROUP` / `RESTORE_GROUP`, bắt buộc `reason` + `audit_logs`)**; Admin giữ toàn quyền khóa/mở mọi tài khoản và nhóm.
 - Nội dung có `visibility_status` thuộc `PENDING_MODERATION`, `HELD_FOR_REVIEW`, `HIDDEN`, `DELETED_BY_AUTHOR` **tuyệt đối không trả về** cho `Guest` hoặc `User` khác (kể cả qua bài chia sẻ `sharedPost` hay endpoint media `GET /api/v1/media/{mediaId}`). Với **Nhóm cộng đồng kín (`groups.privacy = 'PRIVATE'`)**: bài viết (`posts.group_id`), bình luận và media chỉ trả cho thành viên `APPROVED` (trừ Moderator/Admin khi bài hoặc nhóm vào hàng chờ kiểm duyệt); **cấm chia sẻ (`sharedPostId`)** bài nhóm `PRIVATE` ra ngoài (`403 FORBIDDEN`) và không cache bài nhóm `PRIVATE` vào cache Feed công khai. Khi nhóm cộng đồng bị **`SUSPENDED`**: ẩn khỏi `GET /api/v1/groups`, chặn mọi thao tác mới trong nhóm (`403 FORBIDDEN`) và ẩn toàn bộ bài viết/ảnh của nhóm khỏi Feed/Post/Group Posts/Media đối với Guest/User.
 - **Quyền riêng tư Tin nhắn (`DIRECT` & Nhóm chat `GROUP`), Stranger DM Protection & Cổng mở quyền Moderator (`RULE-S07`):** Chỉ **hai người dùng đã kết bạn (`friendships.status = 'ACCEPTED'`) và không chặn nhau** mới được mở hội thoại 1–1 (`DIRECT`); với **Nhóm chat (`conversations.type = 'GROUP'` — không giới hạn tổng số thành viên)**, mỗi lượt mời chỉ nhận tối đa `50` `userId` (đều là bạn bè `ACCEPTED` và không chặn nhau, có Rate Limiting `429`), phân trang thành viên tại `/members`, và nếu A chặn (`BLOCKED`) B trong cùng nhóm thì API ẩn nội dung tin nhắn của B với A bằng placeholder (*"Tin nhắn từ người bạn đã chặn"*) & không đẩy SSE của B cho A. **Moderator không tự ý soi hay quản lý phòng chat nhóm (`conversations.type = 'GROUP'`)**. Tin nhắn (`direct_messages`, hỗ trợ văn bản và ảnh `IMAGE` ≤ 5MB qua `media_id -> post_media`) chỉ các thành viên hiện tại trong `conversation_participants` xem được. Tách rạch ròi 3 nhánh: (1) **Tin nhắn thuần văn bản (`media_id IS NULL`)**: không quét AI tự động, giữ `PUBLISHED` + `NOT_REQUIRED`, chỉ quét AI & mở cửa sổ 10 tin ngữ cảnh khi có `Report`; (2) **Ảnh chat mức `LOW`/`REVIEW`/`UNKNOWN`** giữ `PUBLISHED` + `NOT_REQUIRED`, còn **mức `CRITICAL`** tự động xóa mềm `HIDDEN` + `NOT_REQUIRED` (Zero-Human-Eyes, chỉ mở cho Moderator kèm 10 tin ngữ cảnh khi có `Appeal`); (3) **Ảnh chat mức `HIGH`** (Visual Safety `0.70–0.85` hoặc OCR `0.70–0.90`): tự động chuyển **`HELD_FOR_REVIEW` + khung mờ cứng không có nút nhấn xem + `review_status = QUEUED`** (`W_tier = 60`, Auto-Dispatch) và chặn tải `403/404` với mọi User/Guest, nhưng **Moderator chỉ được xem đúng tin nhắn/ảnh bị gắn cờ `HIGH` đó tại `GET /api/v1/moderation/DIRECT_MESSAGE/{id}` — tuyệt đối KHÔNG mở cửa sổ 10 tin nhắn văn bản xung quanh** (cửa sổ 10 tin ngữ cảnh chỉ mở khi có `Report` hoặc `Appeal`).
+- **Che nhanh từ chửi tục nặng ở tầng DTO (`common/ProfanityMasker.java`):** Chỉ che thành `***` khi Backend dựng DTO trả về cho `USER` / `GUEST` (Feed, Chi tiết bài viết, Bình luận, Tin nhắn `DIRECT`/`GROUP` và payload SSE `dm.message_received`) với danh sách thu hẹp ~20–30 từ chửi thề thô tục nặng tuyệt đối (khớp `word boundary`, không phân biệt hoa/thường, không đưa từ đa nghĩa/theo ngữ cảnh như *chó, điên, chết, ngu...*), bật/tắt qua `vikids.profanity-mask.enabled: true`. **TUYỆT ĐỐI KHÔNG** ghi đè `***` vào PostgreSQL (`posts.body`, `comments.body`, `direct_messages.body` luôn lưu nguyên bản gốc) và **luôn giữ nguyên bản gốc chưa che** khi gửi sang `ai-service` (`ModerationWorker`, `ContextBuilderService`) cũng như trên mọi API `MODERATOR`/`ADMIN` (`/api/v1/moderation/**`, `/api/v1/admin/**`, `audit_logs`).
 
 ### 2.3. Kiểm duyệt bất đồng bộ (100% Publish-First) & An toàn đồng thời
 - **100% Publish-First:** API tạo/sửa bài viết (kể cả bài có ảnh, bài share) hoặc bình luận **không được block chờ AI** và **lưu ngay `visibility_status = 'PUBLISHED'`** (công khai lập tức, không treo ở `PENDING_MODERATION`; giữ `PENDING_MODERATION` trong enum/DB để tương thích ngược) + `moderation_jobs` (`QUEUED`) + `audit_logs` trong **cùng một `@Transactional`**.
@@ -97,12 +98,12 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 - Tách mã huấn luyện/đánh giá (`training/`, `evaluation/`) khỏi `app/`. Nạp model Transformer/OCR/Visual Safety một lần ở `lifespan`, dùng `torch.inference_mode()`, chạy song song OCR + Visual Safety và dedup/cache kết quả theo `(sha256_checksum, model_version)` / hash text ngắn.
 
 ### 4.3. Web Frontend (`frontend/` — Next.js 15 / TypeScript / Tailwind CSS)
-- Cài và dùng **Tailwind CSS** thống nhất, bật TypeScript `strict: true`, không dùng `any`, định nghĩa interface tại `src/lib/types/` khớp chính xác `docs/api-contracts.md`.
+- Cài và dùng **Tailwind CSS** thống nhất, bật TypeScript `strict: true`, không dùng `any`, định nghĩa interface tại `src/lib/types/` khớp chính xác `docs/04-api-contracts.md`.
 - Tập trung gọi REST API qua `src/lib/api-client.ts` & `src/lib/endpoints.ts` dùng `NEXT_PUBLIC_API_BASE_URL`, tự gắn Bearer token và `Idempotency-Key` (UUID v4); SSE qua `src/hooks/useSseEvents.ts`.
 - Giao diện **responsive** tốt trên Desktop & Mobile, tách rõ khu vực người dùng (Feed, Post, Friends, Messages, `/me/moderation`) và khu vực quản trị (`/moderation/*`, `/admin/*`).
 
 ### 4.4. Android Mobile App (`mobile/` — React Native / Expo / TypeScript / NativeWind)
-- Dùng **Expo + Expo Router + TypeScript (`strict: true`, không dùng `any`) + NativeWind**, định nghĩa interface tại `mobile/src/lib/types/` khớp 100% `docs/api-contracts.md` và dùng chung 100% REST API hiện có (không tạo API riêng).
+- Dùng **Expo + Expo Router + TypeScript (`strict: true`, không dùng `any`) + NativeWind**, định nghĩa interface tại `mobile/src/lib/types/` khớp 100% `docs/04-api-contracts.md` và dùng chung 100% REST API hiện có (không tạo API riêng).
 - Dùng `EXPO_PUBLIC_API_BASE_URL` (`http://10.0.2.2:8080/api/v1` cho Android Emulator; `http://<LAN_IP>:8080/api/v1` cho máy thật), lưu JWT trong `expo-secure-store` (`mobile/src/lib/storage.ts`), tự gắn `Authorization: Bearer <token>` và `Idempotency-Key` (UUID v4) trong `mobile/src/lib/api-client.ts`, dùng đồng bộ 6 màu `StatusBadge`.
 - Chỉ triển khai trải nghiệm người dùng cuối (`USER` role) kèm SSE khi mở ứng dụng (foreground); **không xây** Moderator 24/7 Dashboard hay Admin Panel trên Android.
 
@@ -110,7 +111,7 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 
 ## 5. Quy trình làm việc, Nhật ký Tiến độ & Tiêu chí Hoàn thành (DoD)
 
-1. **Trước khi code:** Đọc task tương ứng trong `docs/07-implementation-tasks.md` và đối chiếu `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/api-contracts.md`.
+1. **Trước khi code:** Đọc task tương ứng trong `docs/07-implementation-tasks.md` và đối chiếu `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/04-api-contracts.md`.
 1.5. **Kiểm tra & Cài đặt Skill trước khi code (`RULE-W02` — Just-in-Time Skill Installation):**
    - Đối chiếu **Bảng ánh xạ Mốc Task → Skill bắt buộc** bên dưới trước khi bắt tay viết code:
 
@@ -125,8 +126,8 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
    - **Quy trình bắt buộc:** Kiểm tra file `.agents/skills/<tên-skill>/SKILL.md` đã tồn tại chưa. Nếu **chưa có** → tự động tải/cài đúng thư mục skill đó (không tải thừa cả kho chứa), xác nhận tồn tại `SKILL.md` rồi mới bắt đầu code task. Nếu **đã có** → đọc và tuân thủ luôn.
    - **Tái sử dụng trong cùng tầng:** Với các task nối tiếp trong cùng tầng (VD: `P2-06` dùng lại `java-springboot`, `P2-12` dùng lại `ui-ux-pro-max`, `P7-02`..`P7-05` dùng lại `expo` & `react-native-skills`), chỉ cần đảm bảo skill đã có sẵn tại `.agents/skills/` và áp dụng.
    - **Thứ tự ưu tiên (Override Rule):** Mọi nguyên tắc trong `AGENTS.md` và `docs/*` **luôn ưu tiên cao hơn** skill bên ngoài:
-     - Giữ nguyên định dạng JSON lỗi `{ "error", "message", "timestamp" }` của `docs/api-contracts.md` (không đổi sang `ProblemDetail` RFC 7807).
-     - Giữ nguyên 6 màu `StatusBadge` trong `docs/api-contracts.md`, cấu trúc thư mục `docs/06-project-structure.md`, và không sửa `V1__init_schema.sql`.
+     - Giữ nguyên định dạng JSON lỗi `{ "error", "message", "timestamp" }` của `docs/04-api-contracts.md` (không đổi sang `ProblemDetail` RFC 7807).
+     - Giữ nguyên 6 màu `StatusBadge` trong `docs/04-api-contracts.md`, cấu trúc thư mục `docs/06-project-structure.md`, và không sửa `V1__init_schema.sql`.
      - Giữ nguyên nguyên tắc `advisory-only` AI, DM Privacy (`RULE-S07`), và không gọi thẳng `:8000` hay DB (`:5432`) từ Frontend/Mobile.
 2. **Đặt file đúng vị trí:** Tuân thủ `docs/06-project-structure.md`. Khi thêm module mới, cập nhật lại `docs/06-project-structure.md`.
 3. **Kiểm thử bắt buộc trước khi kết thúc task:**
