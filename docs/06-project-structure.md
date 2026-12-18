@@ -127,8 +127,8 @@ backend/
     │   │   │   └── HashUtils.java              # SHA-256 request_hash & file checksum
     │   │   ├── config/
     │   │   │   ├── SecurityConfig.java
-    │   │   │   ├── CacheConfig.java            # Spring Cache + Caffeine từ Chặng 2 (nâng cấp Redis ở Chặng 8)
-    │   │   │   ├── RateLimitFilter.java        # Giới hạn tần suất login/register/upload/create/reports (429)
+    │   │   │   ├── CacheConfig.java            # Spring Cache + Caffeine từ Chặng 2 (nâng cấp Redis 7 ở Chặng 8): cache hiệu năng + toàn bộ bộ đếm Chống spam 5 lớp (Rate Limit phân tầng, dup:{userId}:{entityType}:{hash}, strike/cooldown:{userId}, false_report:{reporterId} — 0 bảng DB mới)
+    │   │   │   ├── RateLimitFilter.java        # Chống spam Lớp 1–3: Rate Limit phân tầng theo (userId, actionType) & tuổi tài khoản < 24h (posts 5/2, comments 15/5, upload 10/3, reports 10/h, appeals 3/d, login/register/mời nhóm), kiểm tra Strike Cooldown (15m/2h) & chặn lặp văn bản SHA-256 -> 429 TOO_MANY_REQUESTS + Retry-After
     │   │   │   ├── RequestIdFilter.java        # Correlation ID (X-Request-Id) gắn MDC log xuyên suốt 3 tầng
     │   │   │   ├── ViKidsProperties.java
     │   │   │   ├── AsyncSchedulingConfig.java
@@ -180,7 +180,7 @@ backend/
     │   │   │   ├── FriendshipController.java
     │   │   │   ├── FriendshipService.java
     │   │   │   └── FriendshipDtos.java
-    │   │   ├── chat/                           # UC-04: Nhắn tin 1–1 (DIRECT) & Nhóm chat (GROUP, không giới hạn thành viên, phân trang members, @Async SSE fan-out, placeholder khi chặn), Zero-Human-Eyes Shield & ngữ cảnh khi bị Report/Appeal
+    │   │   ├── chat/                           # UC-04: Nhắn tin 1–1 (DIRECT) & Nhóm chat (GROUP, không giới hạn thành viên, phân trang members, @Async SSE fan-out, placeholder khi chặn), bảo vệ ảnh chat (HIGH -> HELD_FOR_REVIEW + QUEUED chỉ mở đúng 1 ảnh, CRITICAL -> HIDDEN + NOT_REQUIRED Zero-Human-Eyes) & 10 tin ngữ cảnh khi bị Report/Appeal
     │   │   │   ├── ConversationEntity.java
     │   │   │   ├── ConversationParticipantEntity.java
     │   │   │   ├── DirectMessageEntity.java
@@ -217,13 +217,13 @@ backend/
     │   │   │   ├── policy/
     │   │   │   │   ├── PolicyEngine.java
     │   │   │   │   ├── PolicyConfig.java
-    │   │   │   │   └── PriorityScoreService.java   # Tính & cập nhật priority_score theo W_tier, report_count, view_count & age_minutes
+    │   │   │   │   └── PriorityScoreService.java   # Tính & cập nhật priority_score theo W_tier, trần report min(25*effective_report_count, 100), view_count & age_minutes + gom ca >=5 QUEUED về USER
     │   │   │   ├── ModerationQueueController.java
     │   │   │   ├── ModerationPreviewController.java
     │   │   │   ├── ModerationWorkflowService.java
     │   │   │   ├── ModerationAutoAssignService.java # (Chặng 5) Trạng thái ON_DUTY/OFF_DUTY 3 lớp, Auto-Dispatch theo priority_score DESC & SSE queue.item_assigned
     │   │   │   └── ModerationDtos.java
-    │   │   ├── report/                         # UC-05: Báo cáo POST / COMMENT / DIRECT_MESSAGE / USER (chỉ tăng priority_score, không tự ẩn/khóa)
+    │   │   ├── report/                         # UC-05: Báo cáo POST / COMMENT / DIRECT_MESSAGE / USER / GROUP (chỉ tăng priority_score có trần <= 100, không tự ẩn/khóa; False Report tracking)
     │   │   │   ├── ReportEntity.java
     │   │   │   ├── ReportRepository.java
     │   │   │   ├── ReportController.java
@@ -362,28 +362,28 @@ frontend/
     │   ├── moderation/                         # Khu vực Kiểm duyệt viên người Việt 24/7
     │   │   ├── layout.tsx                      # Sidebar + nút gạt DutyToggle (ON_DUTY/OFF_DUTY) + thanh SLA / Queue Stats
     │   │   ├── queue/page.tsx                  # Hàng chờ ưu tiên theo priority_score DESC (tab "Được giao cho tôi", nút "Nhận mục tiếp theo", lọc entityType gồm USER & riskTier=CRITICAL|HIGH|REVIEW|UNKNOWN)
-    │   │   ├── items/[entityType]/[id]/page.tsx# Chi tiết kiểm duyệt toàn cảnh (chuỗi cmt, ảnh/OCR, AI, hoặc hồ sơ USER + thống kê HIDDEN + attack_events; Claim, Decision gồm SUSPEND_USER)
+    │   │   ├── items/[entityType]/[id]/page.tsx# Chi tiết kiểm duyệt toàn cảnh (chuỗi cmt, ảnh/OCR, AI, ảnh chat HIGH chỉ mở đúng 1 ảnh khi AI tự đẩy / mở 10 tin khi Report/Appeal, hồ sơ USER hoặc Nhóm GROUP; Claim, Decision gồm SUSPEND_USER & SUSPEND_GROUP/RESTORE_GROUP)
     │   │   └── appeals/page.tsx                # Xử lý kháng nghị
     │   └── admin/
     │       ├── users/page.tsx                  # Quản trị người dùng & phân quyền Moderator
     │       └── system/page.tsx                 # Giám sát hàng đợi, Audit Logs & cấu hình Policy
     ├── components/
     │   ├── layout/{Navbar.tsx, RoleGuard.tsx}
-    │   └── ui/{StatusBadge.tsx, Modal.tsx, EmptyState.tsx, Pagination.tsx}
+    │   └── ui/{StatusBadge.tsx, HardBlurPlaceholder.tsx, Modal.tsx, EmptyState.tsx, Pagination.tsx} # HardBlurPlaceholder: khung mờ cứng dùng chung cho mọi ảnh HELD_FOR_REVIEW (Feed, Nhóm, Chat — tuyệt đối không có nút "Nhấn để xem")
     ├── features/
     │   ├── auth/{LoginForm.tsx, RegisterForm.tsx}
-    │   ├── feed/{PostComposer.tsx, PostCard.tsx, SharePostModal.tsx, FeedList.tsx} # PostComposer tự nén/resize ảnh >5MB (<=2048px, <=5MB) bằng Canvas/browser-image-compression
+    │   ├── feed/{PostComposer.tsx, PostCard.tsx, SharePostModal.tsx, FeedList.tsx} # PostComposer tự nén/resize ảnh >5MB (<=2048px, <=5MB) bằng Canvas/browser-image-compression; PostCard dùng HardBlurPlaceholder cho ảnh HELD_FOR_REVIEW (Visual Safety/OCR HIGH — không có nút nhấn xem) & thẻ ẩn + nút Kháng nghị khi HIDDEN
     │   ├── comments/{CommentTree.tsx, CommentForm.tsx}
     │   ├── friends/{FriendActionButtons.tsx, FriendList.tsx}
     │   ├── groups/{GroupCard.tsx, CreateGroupModal.tsx, GroupMemberPanel.tsx, GroupFeed.tsx}
-    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx} # Hỗ trợ chat 1–1 & Nhóm chat (tạo nhóm, phân trang thành viên, placeholder khi chặn), tự nén ảnh >5MB (Canvas/browser-image-compression -> <=5MB), không làm mờ cho trẻ bấm xem: ẩn ngay khi HIGH (HELD_FOR_REVIEW) hoặc tự xóa mềm khi CRITICAL (HIDDEN) kèm nút Báo cáo/Chặn nhanh
-    │   ├── reports/ReportModal.tsx             # Hỗ trợ POST / COMMENT / DIRECT_MESSAGE / USER
+    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx} # Hỗ trợ chat 1–1 & Nhóm chat (tạo nhóm, phân trang thành viên, placeholder khi chặn), tự nén ảnh >5MB (Canvas/browser-image-compression -> <=5MB); dùng chung HardBlurPlaceholder ("Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra", không có nút nhấn xem) khi ảnh HIGH (Visual Safety/OCR -> HELD_FOR_REVIEW + QUEUED), thẻ ẩn + nút Kháng nghị khi HIDDEN (CRITICAL/Mod HIDE), người nhận giữ nút Báo cáo/Chặn nhanh
+    │   ├── reports/ReportModal.tsx             # Hỗ trợ POST / COMMENT / DIRECT_MESSAGE / USER / GROUP
     │   ├── appeals/AppealModal.tsx
     │   └── moderation/
     │       ├── DutyToggle.tsx                  # (Chặng 5) Nút gạt Đang trực (ON_DUTY) / Nghỉ trực (OFF_DUTY) gọi PATCH /moderation/me/duty
     │       ├── QueueTable.tsx
     │       ├── AiEvidencePanel.tsx             # Điểm AI, nguồn caption_or_text/ocr/visual_nsfw/visual_violence, target, repeated evidence
-    │       ├── MediaEvidenceViewer.tsx         # (Chặng 6) Hiển thị ảnh kèm khung chữ OCR, điểm Visual Safety & làm mờ mặc định ảnh NSFW/bạo lực (click to reveal)
+    │       ├── MediaEvidenceViewer.tsx         # (Chặng 6) Chỉ dùng trên UI Moderator: hiển thị ảnh kèm khung chữ OCR, điểm Visual Safety & làm mờ mềm mặc định (blur + nút "Nhấn để xem") để bảo vệ mắt nhân viên kiểm duyệt
     │       ├── DecisionPanel.tsx               # Claim, Approve/Flag/Hide/Restore, humanLabel, edgeCaseTags, reason
     │       └── AuditTimeline.tsx
     ├── hooks/
@@ -435,16 +435,17 @@ mobile/
     ├── components/
     │   └── ui/
     │       ├── StatusBadge.tsx                 # Đồng bộ 6 màu trạng thái kiểm duyệt bằng NativeWind
+    │       ├── HardBlurPlaceholder.tsx         # Khung mờ cứng dùng chung cho mọi ảnh HELD_FOR_REVIEW trên Feed, Nhóm & Chat (tuyệt đối không có nút "Nhấn để xem")
     │       ├── EmptyState.tsx
     │       └── ModalSheet.tsx
     ├── features/
     │   ├── auth/                               # LoginForm, RegisterForm
-    │   ├── feed/                               # PostComposer (text + expo-image-picker + expo-image-manipulator tự nén <= 5MB, <= 2048px), PostCard, SharePostModal
+    │   ├── feed/                               # PostComposer (text + expo-image-picker + expo-image-manipulator tự nén <= 5MB, <= 2048px), PostCard (dùng HardBlurPlaceholder khi ảnh HELD_FOR_REVIEW & thẻ ẩn + Kháng nghị khi HIDDEN), SharePostModal
     │   ├── comments/                           # CommentTree (depth <= 32), CommentForm
     │   ├── friends/                            # FriendActionButtons, FriendList
     │   ├── groups/                             # GroupCard, CreateGroupModal, GroupMemberSheet, GroupFeed
-    │   ├── chat/                               # ConversationList, ChatWindow (1–1 & Nhóm chat, expo-image-picker + expo-image-manipulator tự nén <= 5MB, placeholder khi chặn & tự tạm ẩn HIGH / xóa mềm CRITICAL realtime qua SSE foreground, không làm mờ cho bấm xem)
-    │   ├── reports/                            # ReportModal (POST / COMMENT / DIRECT_MESSAGE / USER)
+    │   ├── chat/                               # ConversationList, ChatWindow (1–1 & Nhóm chat, expo-image-picker + expo-image-manipulator tự nén <= 5MB, placeholder khi chặn; dùng chung HardBlurPlaceholder không có nút nhấn xem khi ảnh HIGH -> HELD_FOR_REVIEW + QUEUED, thẻ ẩn + Kháng nghị khi HIDDEN, người nhận giữ nút Báo cáo/Chặn nhanh qua SSE foreground)
+    │   ├── reports/                            # ReportModal (POST / COMMENT / DIRECT_MESSAGE / USER / GROUP)
     │   └── appeals/                            # AppealModal (gửi kháng nghị cho nội dung HIDDEN / HELD_FOR_REVIEW)
     ├── hooks/
     │   ├── useAuth.ts                          # Đọc/ghi JWT qua expo-secure-store
