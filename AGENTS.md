@@ -107,6 +107,12 @@ Hệ thống tách biệt nghiêm ngặt tầng Client (gồm 2 ứng dụng son
 - Dùng `EXPO_PUBLIC_API_BASE_URL` (`http://10.0.2.2:8080/api/v1` cho Android Emulator; `http://<LAN_IP>:8080/api/v1` cho máy thật), lưu JWT trong `expo-secure-store` (`mobile/src/lib/storage.ts`), tự gắn `Authorization: Bearer <token>` và `Idempotency-Key` (UUID v4) trong `mobile/src/lib/api-client.ts`, dùng đồng bộ 6 màu `StatusBadge`.
 - Chỉ triển khai trải nghiệm người dùng cuối (`USER` role) kèm SSE khi mở ứng dụng (foreground); **không xây** Moderator 24/7 Dashboard hay Admin Panel trên Android.
 
+### 4.5. Quy tắc viết comment trong mã nguồn (`RULE-C01`)
+- **Giải thích "Tại sao" (Why), không dịch lại "Cái gì" (What):** Không rải comment thừa cho dòng code hiển nhiên.
+- **Bắt buộc chú thích (1–2 dòng, kèm mã quy tắc)** tại các chốt nghiệp vụ/bảo mật (`RULE-S07`, `RULE-S02`, `RULE-A03`, `RULE-S01`, cấm cache nhóm `PRIVATE`) và kỹ thuật CSDL/đồng thời không hiển nhiên (Partial Unique Index, `FOR UPDATE SKIP LOCKED`, `@Async` ngoài `@Transactional`, xóa EXIF/GPS & nén ảnh 2 lớp).
+- **UI dài (`frontend/`, `mobile/`):** Chỉ chia khối lớn bằng comment ngắn (VD: `{/* Bảng hàng chờ kiểm duyệt */}`), không comment lặt vặt từng thẻ/class.
+- **Ngôn ngữ & Đồng bộ:** Comment bằng **tiếng Việt ngắn gọn**, giữ nguyên thuật ngữ/mã quy tắc tiếng Anh; sửa/xóa logic phải cập nhật comment ngay trong cùng commit.
+
 ---
 
 ## 5. Quy trình làm việc, Nhật ký Tiến độ & Tiêu chí Hoàn thành (DoD)

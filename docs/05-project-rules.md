@@ -79,6 +79,13 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 - Dùng đồng bộ bảng 6 màu `StatusBadge` từ [docs/04-api-contracts.md](04-api-contracts.md), đủ 4 trạng thái UI (`loading`, `empty`, `error`, `success`), kết nối SSE khi ứng dụng đang mở (foreground) qua `mobile/src/hooks/useSseEvents.ts`.
 - Chỉ triển khai màn hình cho vai trò người dùng cuối (`USER`); **không xây dựng** Moderator 24/7 Dashboard hay Admin Panel trên Android.
 
+### 4.5. Quy tắc Viết Comment trong Mã nguồn (`RULE-C01`)
+1. **Giải thích "Tại sao" (Why) & ranh giới nghiệp vụ, KHÔNG giải thích "Cái gì" (What):** Tuyệt đối không rải comment thừa dịch lại những dòng code hiển nhiên mà tên hàm/tên biến đã tự nói rõ (VD: không viết `// bật trạng thái loading`, `// trả về danh sách bài viết`).
+2. **Bắt buộc chú thích ở các chốt nghiệp vụ & bảo mật quan trọng (1–2 dòng kèm mã quy tắc nếu có):** VD: cổng mở quyền ảnh chat `HIGH` không mở 10 tin ngữ cảnh (`RULE-S07`), cấm cache bài nhóm `PRIVATE` vào Feed công khai (`RULE-P01`), khóa tải media `403/404` khi `HELD_FOR_REVIEW`/`HIDDEN` (`RULE-S02`), cơ chế `Stale Revision & Human Decision Guard` (`RULE-A03`), hoặc rào chắn RBAC Moderator chỉ được khóa `role = 'USER'` (`RULE-S01`).
+3. **Chú thích các kỹ thuật CSDL, đồng thời & hiệu năng không hiển nhiên:** Ghi ngắn lý do dùng Partial Unique Index (`reports`, `moderation_jobs`), `FOR UPDATE SKIP LOCKED` (`RULE-D04`), gọi AI Service / bắn SSE `@Async` ngoài `@Transactional` (`RULE-P01`), hoặc xóa EXIF/GPS & nén ảnh 2 lớp (`RULE-S05`).
+4. **Phân vùng nhẹ ở file UI dài (`frontend/`, `mobile/`):** Chỉ dùng comment ngắn chia khối giao diện lớn (VD: `{/* Khối giới thiệu */}`, `{/* Bảng hàng chờ kiểm duyệt */}`), không comment lặt vặt từng thẻ hay class Tailwind/NativeWind.
+5. **Ngôn ngữ & Đồng bộ:** Viết comment bằng **tiếng Việt ngắn gọn, rõ ý**, giữ nguyên thuật ngữ kỹ thuật và mã quy tắc tiếng Anh (`RULE-S07`, `FOR UPDATE SKIP LOCKED`, `HELD_FOR_REVIEW`...). Hễ sửa hoặc xóa logic phải cập nhật/xóa comment đi kèm ngay trong cùng commit để tránh lệch nghĩa.
+
 ---
 
 ## 5. Quy tắc Thực nghiệm & Dữ liệu AI (ML Experiment & Data Rules)
