@@ -63,7 +63,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | `POST` | `/api/v1/auth/logout` | Auth | Đăng xuất phiên hiện tại: **thu hồi/blacklist JWT trong Cache** đến hết hạn *(nếu là `MODERATOR`: tự động đặt `is_on_duty = false` và nhả toàn bộ `review_claims`)* |
 | `PATCH` | `/api/v1/auth/password` | Auth | Đổi mật khẩu (`{ "currentPassword", "newPassword" }`, kiểm tra mật khẩu cũ bằng BCrypt và thu hồi JWT hiện tại) |
 | `GET` | `/api/v1/auth/me` | Auth | Lấy thông tin người dùng hiện tại |
-| `PATCH` | `/api/v1/users/me` | Auth | Cập nhật hồ sơ (`displayName`, `bio`, `avatarUrl` — kiểm duyệt từ cấm/an toàn hồ sơ trước khi lưu) |
+| `PATCH` | `/api/v1/users/me` | Auth | Cập nhật hồ sơ (`displayName`, `bio`, `avatarUrl`): `displayName` & `bio` kiểm duyệt từ cấm/an toàn hồ sơ trước khi lưu; **`avatarUrl` chỉ chấp nhận danh sách Avatar mặc định an toàn cho trẻ em (preset tĩnh của hệ thống, validate whitelist ở Backend)** — không cho truyền URL ảnh ngoài tự do và không lưu vào `post_media` để tránh lọt ảnh NSFW/bạo lực và không bị `OrphanMediaCleanupJob` xóa nhầm sau `24h` |
 | `GET` | `/api/v1/users/search?q=...&page=1&size=20` | Auth | Tìm kiếm người dùng theo `username` / `displayName` để phục vụ kết bạn (trả `PageResponse`, loại trừ tài khoản `SUSPENDED` và tài khoản đã chặn 2 chiều) |
 | `GET` | `/api/v1/users/{username}` | Public/Auth | Xem hồ sơ công khai + trạng thái quan hệ bạn bè (`friendshipStatus`) |
 
@@ -112,7 +112,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | `PATCH` | `/api/v1/comments/{commentId}` | Owner | Sửa bình luận (tăng `contentRevision`, giữ `PUBLISHED` Publish-First và đẩy job AI mới) |
 | `DELETE` | `/api/v1/comments/{commentId}` | Owner | Xóa mềm bình luận |
 | `POST` / `DELETE` | `/api/v1/comments/{commentId}/like` | User | Thả tim / Bỏ tim bình luận |
-| `GET` | `/api/v1/me/moderation-items?page=1&size=20` | User | Xem trạng thái kiểm duyệt tất cả bài/bình luận của chính mình |
+| `GET` | `/api/v1/me/moderation-items?page=1&size=20` | User | Xem trạng thái kiểm duyệt tất cả **bài viết, bình luận và tin nhắn 1–1 (`DIRECT_MESSAGE`) của chính người gửi** bị tạm giữ/ẩn (`HELD_FOR_REVIEW`, `HIDDEN`), trả kèm nội dung/caption tóm tắt và thời gian tạo để người gửi nhận diện và gửi kháng nghị (`POST /api/v1/appeals`) |
 
 **`PostResponse` mẫu:**
 ```json
@@ -289,16 +289,18 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 1. Client gọi `POST /api/v1/events/ticket` (Bearer JWT) → nhận `{ "ticket": "one-time-uuid", "expiresInSeconds": 60 }`.
 2. Client mở `GET /api/v1/events/stream?ticket=<ticket>`.
 3. Các loại sự kiện (`event:`):
-   - `moderation.updated` *(gửi cho tác giả nội dung — gỡ khỏi UI Feed/Thread công khai ngay khi Policy `CRITICAL` tự rút sang `HELD_FOR_REVIEW`; riêng với `entityType = "DIRECT_MESSAGE"`, phát tới **cả 2 thành viên hội thoại** trên Web & Android foreground để tự động phủ lớp mờ cảnh báo `PUBLISHED_FLAGGED` hoặc gỡ ảnh tức thì `HELD_FOR_REVIEW`)*:
+   - `moderation.updated`:
+     - **Với `POST` / `COMMENT`:** gửi cho tác giả nội dung và cập nhật realtime trên Feed/Thread khi văn bản/OCR đạt mức `HIGH` (`PUBLISHED_FLAGGED`), văn bản/OCR đạt mức `CRITICAL` tự rút tạm (`HELD_FOR_REVIEW`), **ảnh Visual Safety mức `HIGH` (`0.70–0.85`) tạm ẩn ngay (`HELD_FOR_REVIEW`, `QUEUED`)**, hoặc **ảnh Visual Safety mức `CRITICAL` (`>= 0.85`) tự động xóa mềm ngay (`HIDDEN`, `NOT_REQUIRED`)**.
+     - **Với `DIRECT_MESSAGE` có ảnh (Zero-Human-Eyes Shield):** phát tới **cả 2 thành viên hội thoại** (Web & Android foreground) để tự động **tạm ẩn ngay (`HIGH` → `HELD_FOR_REVIEW`)** hoặc **tự động xóa mềm ngay (`CRITICAL` → `HIDDEN`)** kèm thẻ thông báo trạng thái (tuyệt đối không làm mờ để trẻ bấm xem), vẫn giữ **`review_status = NOT_REQUIRED`** trừ khi có `Report` hoặc `Appeal`.
      ```json
      {
        "entityType": "POST",
        "entityId": "post-uuid",
        "contentRevision": 1,
-       "visibilityStatus": "HELD_FOR_REVIEW",
-       "reviewStatus": "QUEUED",
+       "visibilityStatus": "HIDDEN",
+       "reviewStatus": "NOT_REQUIRED",
        "riskTier": "CRITICAL",
-       "updatedAt": "2026-12-16T09:40:01Z"
+       "updatedAt": "2026-12-18T09:40:01Z"
      }
      ```
    - `queue.item_updated` *(gửi cho `MODERATOR` / `ADMIN`)*: thông báo có mục mới vào hàng chờ hoặc trạng thái claim/decision vừa thay đổi.
