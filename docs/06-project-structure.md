@@ -165,11 +165,11 @@ backend/
     │   │   │   ├── CommentController.java
     │   │   │   ├── CommentService.java
     │   │   │   └── CommentDtos.java
-    │   │   ├── media/                          # UC-02, UC-04 & UC-08: Upload & phục vụ ảnh IMAGE (nén trung gian 20MB -> <=5MB, RBAC + ETag) dùng chung Post & DM + dọn ảnh mồ côi 24h + OCR & Visual Safety metadata
+    │   │   ├── media/                          # UC-02, UC-04 & UC-08: Upload & phục vụ ảnh IMAGE (strip 100% EXIF/GPS + nén trung gian 20MB -> <=5MB, RBAC + nosniff + ETag) dùng chung Post & DM + dọn ảnh mồ côi 24h + OCR & Visual Safety metadata
     │   │   │   ├── PostMediaEntity.java
     │   │   │   ├── PostMediaRepository.java
     │   │   │   ├── MediaController.java
-    │   │   │   ├── ImageCompressionService.java# Chuẩn hóa EXIF & nén/resize ảnh >5MB (trần DoS 20MB) xuống <=5MB trước khi tính SHA-256
+    │   │   │   ├── ImageCompressionService.java# Luôn chuẩn hóa hướng & xóa sạch EXIF/GPS cho 100% ảnh (kể cả <=5MB); nén/resize nếu >5MB (trần DoS 20MB) xuống <=5MB trước khi tính SHA-256
     │   │   │   ├── MediaStorageService.java    # Interface lưu trữ tệp (sẵn sàng chuyển sang S3/MinIO)
     │   │   │   ├── LocalMediaStorageService.java
     │   │   │   ├── OrphanMediaCleanupJob.java  # @Scheduled dọn ảnh chưa gắn Post/DM quá 24h
