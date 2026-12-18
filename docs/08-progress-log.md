@@ -26,6 +26,65 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-18 11:25] — `P1-05` — Bổ sung cơ chế Chống spam 5 lớp bảo vệ Hàng chờ Kiểm duyệt viên 24/7 (Spring Cache — giữ nguyên 20 bảng, V1–V5, 8 Chặng)
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE`
+- **Đã hoàn thành:**
+  - **Bảo toàn nguyên vẹn kiến trúc lõi:** Giữ nguyên **20 bảng CSDL** (không thêm bảng mới, không sửa `V1__init_schema.sql`), **Flyway `V1`–`V5`**, **8 Chặng**, **100% Publish-First**, **Advisory-Only AI** (khóa tạm `429` chỉ hạn chế tốc độ ngắn hạn trong Cache; khóa tài khoản thật `SUSPEND_USER` vẫn do Moderator/Admin quyết định) và nguyên tắc không tự ẩn bài/khóa tài khoản khi bị báo cáo. Toàn bộ bộ đếm chạy trên **Spring Cache (`Caffeine` Chặng 2 → `Redis 7` Chặng 8)**, chỉ bổ sung thêm duy nhất **1 index `post_media(sha256_checksum)`** trong `V2__social_moderation_core.sql`.
+  - **Đồng bộ đủ 5 lớp Chống spam:**
+    1. **Lớp 1 — Rate Limit phân tầng theo `(userId, actionType)` & tuổi tài khoản (`users.created_at < 24h`):** `POST /posts` (`5/10p`, `<24h`: `2/10p`), `POST /comments` (`15/p`, `<24h`: `5/p`), `POST /media/upload` (`10/10p`, `<24h`: `3/10p`), `POST /reports` (`10/giờ`), `POST /appeals` (`3/ngày`) → vượt ngưỡng trả ngay `429 TOO_MANY_REQUESTS` kèm header `Retry-After` (không ghi DB, không tạo `ModerationJob`).
+    2. **Lớp 2 — Chống lặp văn bản & Chặn lại ảnh đã từng kết luận vi phạm:** Chuẩn hóa `body` Post/Comment → `SHA-256` lưu `dup:{userId}:{entityType}:{hash}` (TTL `5–10p`, lặp `>= 2–3 lần` → `429` + `Retry-After`); với ảnh, `ModerationWorker` tra cứu index `post_media(sha256_checksum)` — nếu trùng ảnh đã từng bị Moderator chốt `HIDE` hoặc AI chốt `CRITICAL` thì bỏ qua gọi AI Service, đặt ngay `HIDDEN` + `NOT_REQUIRED` + `audit_logs` + SSE gỡ tức thì.
+    3. **Lớp 3 — Phạt nguội Strike Cooldown trong Cache (`strike:{userId}`):** Tăng khi `PolicyEngine` chấm `HIGH`/`CRITICAL` hoặc Moderator chốt `HIDE`: `>= 3 lần / 30 phút` → `cooldown:{userId}` khóa tạm đăng bài/bình luận/upload ảnh `15 phút` (`429` + `Retry-After`, vẫn đọc Feed & chat văn bản bình thường); `>= 5 lần / 24 giờ` → nâng lên `2 giờ` + tự động đặt `users.review_status = 'QUEUED'`, tính lại `priority_score` và kích hoạt `ModerationAutoAssignService`.
+    4. **Lớp 4 — Tự động gom ca về `USER` & Xả hàng chờ hàng loạt khi `SUSPEND_USER`:** Khi 1 `userId` có `>= 5` mục đang `QUEUED` cùng lúc → tự động đẩy `USER` lên `QUEUED`; khi Moderator chốt `SUSPEND_USER` → tự động cập nhật hàng loạt toàn bộ bài viết, bình luận và tin nhắn ảnh đang `QUEUED`/`UNDER_REVIEW` của `author_id` sang `HIDDEN`, `review_status = 'RESOLVED'`, xóa toàn bộ `review_claims` liên quan, evict cache và ghi `audit_logs`.
+    5. **Lớp 5 — Chống Report Flood & False Report:** Cập nhật công thức `PriorityScoreService` đặt trần báo cáo **`min(25 * effective_report_count, 100)`** (kết hợp kiểm tra tuổi tài khoản tối thiểu); theo dõi `false_report:{reporterId}` trong Cache (TTL `24h`) tăng mỗi khi Moderator chốt `APPROVE` — đạt `>= 5 lần / 24h` hạ trọng số báo cáo của tài khoản đó về `0` và giảm hạn mức gửi Report trong 24h.
+- **Tệp thay đổi chính (9 tệp):**
+  - `AGENTS.md`, `docs/architecture.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/api-contracts.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Quét toàn văn các tệp đặc tả: **0** công thức cũ còn dùng `25 * report_count` không có trần `min(..., 100)`; đồng bộ 100% đủ 5 lớp Chống spam, index `post_media(sha256_checksum)` trong `V2`, header `Retry-After` cho `429`, xả hàng chờ hàng loạt khi `SUSPEND_USER`, giữ nguyên **20 bảng (`V1`–`V5`)**, không sửa `V1__init_schema.sql`, **8 Chặng**, **100% Publish-First** và **Advisory-Only AI**.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai Chặng 2 (`P2-01` → `P2-02` → `P2-03` → `P2-04`) theo `docs/07-implementation-tasks.md` và `RULE-W02`.
+
+### [2026-12-18 11:15] — `P1-05` — Thống nhất cơ chế "Làm mờ cứng + Đẩy ưu tiên kiểm duyệt" cho toàn bộ ảnh mức `HIGH` (Visual Safety & OCR trên cả Bài viết & Chat) và điều chỉnh ranh giới `RULE-S07` 2 cổng
+- **Phạm vi / Tầng:** `DOC` / `BE` / `FE` / `MOB`
+- **Đã hoàn thành:**
+  - **Thống nhất xử lý mức `HIGH` cho TẤT CẢ ảnh người dùng upload (`post_media`):** Áp dụng đồng nhất cho cả **Ảnh trong Bài viết (`POST`, Feed & Nhóm cộng đồng)** lẫn **Ảnh trong Tin nhắn (`DIRECT_MESSAGE`, Chat 1–1 & Nhóm chat)** khi AI chấm `HIGH` ở **bất kỳ nhánh ảnh nào** — **Visual Safety (`0.70 <= visual_nsfw/visual_violence < 0.85`) HOẶC chữ OCR trên ảnh (`0.70 <= ocr / toxicity_score < 0.90`)**:
+    - Chuyển ngay `visibility_status = 'HELD_FOR_REVIEW'` (không sửa enum/schema Flyway `V1`–`V5`, giữ nguyên **20 bảng** và **8 Chặng**) và đặt **`review_status = 'QUEUED'`**.
+    - Tính `priority_score` qua `PriorityScoreService` với **`W_tier = 60` (`HIGH`)** (`view_count` theo bài viết với `POST`, `view_count = 0` với `DIRECT_MESSAGE`) và kích hoạt ngay `ModerationAutoAssignService` (`queue.item_assigned`) giao Moderator đang `ON_DUTY`.
+    - Tách rạch ròi với nội dung thuần văn bản: chỉ giữ `PUBLISHED_FLAGGED` + `QUEUED` cho bài viết/bình luận **thuần văn bản** mức `HIGH` (`0.70–0.90` / repeated harassment).
+  - **Thống nhất UI "Khung mờ cứng" (`HardBlurPlaceholder.tsx`) & Khóa chặt tầng Media (`GET /api/v1/media/{mediaId}`):**
+    - Bổ sung 1 component dùng chung `HardBlurPlaceholder.tsx` trên cả Web (`frontend/src/components/ui/`) và Android (`mobile/src/components/ui/`) hiển thị *"Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra"* (**tuyệt đối không có nút "Nhấn để xem"**; người nhận chat giữ nút **Báo cáo / Chặn**; trên Feed/Nhóm khi người khác F5 bài `HELD_FOR_REVIEW` vẫn ẩn hoàn toàn theo `RULE-S02`).
+    - Backend khóa chặt `GET /api/v1/media/{mediaId}` trả **`403`/`404` cho mọi `User`/`Guest` (kể cả tác giả, người gửi hay người nhận mở trực tiếp qua DevTools)** trong suốt thời gian `HELD_FOR_REVIEW`/`HIDDEN`, chỉ mở tải lại khi Moderator chốt `APPROVE`. Chỉ UI Moderator (`MediaEvidenceViewer`) mới dùng làm mờ mềm mặc định (blur + nút "Nhấn để xem").
+  - **Cập nhật ranh giới quyền riêng tư `RULE-S07` 2 cổng cho Chat (`DIRECT` & `GROUP`):**
+    - Khi AI tự đẩy ảnh chat `HIGH` vào `QUEUED`, tại `GET /api/v1/moderation/DIRECT_MESSAGE/{id}` Moderator **chỉ thấy đúng 1 tin nhắn/ảnh bị gắn cờ đó (`contextMessages: []`, tuyệt đối KHÔNG mở cửa sổ 10 tin nhắn văn bản xung quanh)**.
+    - Cửa sổ **10 tin nhắn ngữ cảnh** chỉ mở khi có thành viên chủ động gửi `Report` hoặc người gửi chủ động gửi `Appeal`.
+    - Giữ nguyên Zero-Human-Eyes cho các nhánh còn lại: tin nhắn thuần văn bản không quét AI tự động; ảnh chat `LOW`/`REVIEW`/`UNKNOWN` giữ `PUBLISHED` + `NOT_REQUIRED`; ảnh chat `CRITICAL` (và ảnh bài viết Visual Safety `CRITICAL`) tự xóa mềm ngay `HIDDEN` + `NOT_REQUIRED` (không đẩy Moderator trừ khi `Appeal`).
+  - **Chốt kết quả sau quyết định Moderator cho ca ảnh `HIGH` (Bài viết & Chat):** `APPROVE` → `PUBLISHED`, mở lại `GET /api/v1/media/{mediaId}`, evict cache (`POST`), SSE gỡ khung mờ cứng hiển thị lại ảnh gốc; `HIDE` → `HIDDEN`, giữ khóa `403`/`404`, evict cache (`POST`), SSE chuyển sang thẻ *"Ảnh đã bị ẩn do vi phạm tiêu chuẩn an toàn"* + nút **Gửi kháng nghị**.
+  - **Bảo toàn nguyên vẹn:** 100% Publish-First, lọc từ cấm đồng bộ hồ sơ/tên nhóm, Avatar preset whitelist, `V1__init_schema.sql`, **20 bảng (`V1`–`V5`)**, **8 Chặng** và toàn bộ mã task hiện hành.
+- **Tệp thay đổi chính (11 tệp):**
+  - `AGENTS.md`, `README.md`, `docs/architecture.md`, `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/api-contracts.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Quét đối chiếu toàn văn 10 tệp đặc tả (loại trừ lịch sử cũ trong `08-progress-log.md`): **0** tham chiếu cũ để ảnh chat `HIGH` ở `NOT_REQUIRED`, **0** tham chiếu cũ để ảnh OCR bài viết `HIGH` ở `PUBLISHED_FLAGGED`; đồng bộ 100% cơ chế khung mờ cứng (`HardBlurPlaceholder`), khóa `403`/`404` tại `GET /api/v1/media/{mediaId}`, ranh giới `RULE-S07` 2 cổng (chỉ xem 1 ảnh khi AI tự đẩy `HIGH`, mở 10 tin khi `Report`/`Appeal`), **20 bảng (`V1`–`V5`)** và **8 Chặng**.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai Chặng 2 (`P2-01` → `P2-02` → `P2-03` → `P2-04`) theo `docs/07-implementation-tasks.md` và `RULE-W02`.
+
+### [2026-12-18 10:40] — `P1-05` — Bổ sung Moderator 24/7 kiểm soát Nhóm cộng đồng (`entityType = GROUP`, `SUSPEND_GROUP` / `RESTORE_GROUP` / `APPROVE`, giữ nguyên 20 bảng & `RULE-S07` cho Nhóm chat)
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE` / `MOB`
+- **Đã hoàn thành:**
+  - **Cơ sở dữ liệu (giữ nguyên 20 bảng, Flyway `V1`–`V5`, không sửa `V1`):**
+    - Trong `V2__social_moderation_core.sql`: mở rộng `entity_type` trên `reports`, `review_claims`, `moderation_decisions`, `appeals`, `audit_logs` hỗ trợ đủ 5 loại (`'POST'`, `'COMMENT'`, `'DIRECT_MESSAGE'`, `'USER'`, `'GROUP'`); cập nhật 2 Partial Unique Index trên `reports` dùng chung cho cả `USER` và `GROUP`: `uq_reports_content_revision` (`WHERE entity_type NOT IN ('USER', 'GROUP')`) và `uq_reports_entity_open` (`WHERE entity_type IN ('USER', 'GROUP') AND status = 'OPEN'`, `content_revision = 0`).
+    - Trong `V3__social_interactions_and_chat.sql` (bảng `groups`): mở rộng `status IN ('ACTIVE', 'ARCHIVED', 'SUSPENDED')`, bổ sung 3 cột `review_status`, `report_count`, `priority_score` và partial index `(review_status, priority_score DESC, created_at ASC) WHERE review_status IN ('QUEUED','UNDER_REVIEW','APPEALED')`.
+  - **Luồng Báo cáo, Hàng chờ, Thẩm định & Kháng nghị cho Nhóm cộng đồng (`entityType = GROUP`):**
+    - `POST /api/v1/reports` hỗ trợ `GROUP` (nút Báo cáo nhóm trên `/groups/[groupId]` cả Web & Android), không tự đình chỉ nhóm khi nhiều báo cáo (chống Report Bombing), tính `priority_score` với `W_tier = 25` (`70` khi `APPEALED`), `view_count = 0` và `age_minutes` / tie-break `created_at ASC` theo `MIN(reports.created_at)` của báo cáo `OPEN` (không dùng `groups.created_at`).
+    - `GET /api/v1/moderation/queue?entityType=GROUP` (`contentRevision: 0`, `visibilityStatus: null`, `riskTier: null`, `viewCount: 0`), `GET /api/v1/moderation/GROUP/{groupId}` (xem toàn cảnh kể cả nhóm `PRIVATE` khi có Report/Appeal: thông tin nhóm, `reports`, thống kê bài bị `HIDDEN`/`HELD_FOR_REVIEW`, danh sách bài bị gắn cờ/ẩn gần đây và `auditLogs`).
+    - `POST /api/v1/moderation/GROUP/{groupId}/decision` (`content_revision = 0`, `decision_version = COUNT(*) + 1`, bắt buộc `reason`): hỗ trợ 3 hành động **`APPROVE`** (đặt `RESOLVED`, đóng `OPEN` reports, reset `report_count = 0` & `priority_score = 0`), **`SUSPEND_GROUP`** (đặt `status = 'SUSPENDED'`, đóng `OPEN` reports, evict cache nhóm & Feed công khai, ẩn nhóm khỏi `GET /groups`, chặn mọi thao tác mới `403 FORBIDDEN`, ẩn toàn bộ bài/ảnh của nhóm khỏi Guest/User) và **`RESTORE_GROUP`** (khôi phục `status = 'ACTIVE'`).
+    - `POST /api/v1/appeals`: cho phép Chủ nhóm (`OWNER`) gửi kháng nghị khi `groups.status = 'SUSPENDED'` (`entityType = GROUP`, `content_revision = 0`), khi `UPHELD` khôi phục `RESTORE_GROUP` (`ACTIVE`).
+    - Giữ chặt ranh giới **`RULE-S07` (Zero-Human-Eyes Shield)**: cơ chế kiểm soát nhóm chỉ áp dụng cho Nhóm cộng đồng (`groups`); Moderator tuyệt đối không tự ý soi hay quản lý Nhóm chat (`conversations.type = 'GROUP'`).
+- **Tệp thay đổi chính (9 tệp):**
+  - `AGENTS.md`, `README.md`, `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/api-contracts.md`, `docs/05-project-rules.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Quét toàn văn các tài liệu đặc tả: **0** tham chiếu cũ còn dùng tên index `uq_reports_user_open` (đã chuyển 100% sang `uq_reports_entity_open`); `entityType = GROUP`, `SUSPEND_GROUP`/`RESTORE_GROUP`/`APPROVE`, `groups.status = 'SUSPENDED'`, kháng nghị nhóm bởi `OWNER`, **20 bảng (`V1`–`V5`)**, **8 Chặng** (không thêm mã task mới) và ranh giới `RULE-S07` cho Nhóm chat đã đồng bộ 100%.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai Chặng 2 (`P2-01` → `P2-02` → `P2-03` → `P2-04`) theo `docs/07-implementation-tasks.md` và `RULE-W02`.
+
 ### [2026-12-18 10:25] — `P1-05` — Hoàn thiện đặc tả 3 phạm vi Tìm kiếm Nhóm cộng đồng & Tìm kiếm Thành viên Nhóm chat (`?q=`, tái sử dụng GIN `pg_trgm`)
 - **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE` / `MOB`
 - **Đã hoàn thành:**
