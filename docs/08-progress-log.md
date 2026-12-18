@@ -26,6 +26,25 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-18 10:40] — `P1-05` — Bổ sung Moderator 24/7 kiểm soát Nhóm cộng đồng (`entityType = GROUP`, `SUSPEND_GROUP` / `RESTORE_GROUP` / `APPROVE`, giữ nguyên 20 bảng & `RULE-S07` cho Nhóm chat)
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE` / `MOB`
+- **Đã hoàn thành:**
+  - **Cơ sở dữ liệu (giữ nguyên 20 bảng, Flyway `V1`–`V5`, không sửa `V1`):**
+    - Trong `V2__social_moderation_core.sql`: mở rộng `entity_type` trên `reports`, `review_claims`, `moderation_decisions`, `appeals`, `audit_logs` hỗ trợ đủ 5 loại (`'POST'`, `'COMMENT'`, `'DIRECT_MESSAGE'`, `'USER'`, `'GROUP'`); cập nhật 2 Partial Unique Index trên `reports` dùng chung cho cả `USER` và `GROUP`: `uq_reports_content_revision` (`WHERE entity_type NOT IN ('USER', 'GROUP')`) và `uq_reports_entity_open` (`WHERE entity_type IN ('USER', 'GROUP') AND status = 'OPEN'`, `content_revision = 0`).
+    - Trong `V3__social_interactions_and_chat.sql` (bảng `groups`): mở rộng `status IN ('ACTIVE', 'ARCHIVED', 'SUSPENDED')`, bổ sung 3 cột `review_status`, `report_count`, `priority_score` và partial index `(review_status, priority_score DESC, created_at ASC) WHERE review_status IN ('QUEUED','UNDER_REVIEW','APPEALED')`.
+  - **Luồng Báo cáo, Hàng chờ, Thẩm định & Kháng nghị cho Nhóm cộng đồng (`entityType = GROUP`):**
+    - `POST /api/v1/reports` hỗ trợ `GROUP` (nút Báo cáo nhóm trên `/groups/[groupId]` cả Web & Android), không tự đình chỉ nhóm khi nhiều báo cáo (chống Report Bombing), tính `priority_score` với `W_tier = 25` (`70` khi `APPEALED`), `view_count = 0` và `age_minutes` / tie-break `created_at ASC` theo `MIN(reports.created_at)` của báo cáo `OPEN` (không dùng `groups.created_at`).
+    - `GET /api/v1/moderation/queue?entityType=GROUP` (`contentRevision: 0`, `visibilityStatus: null`, `riskTier: null`, `viewCount: 0`), `GET /api/v1/moderation/GROUP/{groupId}` (xem toàn cảnh kể cả nhóm `PRIVATE` khi có Report/Appeal: thông tin nhóm, `reports`, thống kê bài bị `HIDDEN`/`HELD_FOR_REVIEW`, danh sách bài bị gắn cờ/ẩn gần đây và `auditLogs`).
+    - `POST /api/v1/moderation/GROUP/{groupId}/decision` (`content_revision = 0`, `decision_version = COUNT(*) + 1`, bắt buộc `reason`): hỗ trợ 3 hành động **`APPROVE`** (đặt `RESOLVED`, đóng `OPEN` reports, reset `report_count = 0` & `priority_score = 0`), **`SUSPEND_GROUP`** (đặt `status = 'SUSPENDED'`, đóng `OPEN` reports, evict cache nhóm & Feed công khai, ẩn nhóm khỏi `GET /groups`, chặn mọi thao tác mới `403 FORBIDDEN`, ẩn toàn bộ bài/ảnh của nhóm khỏi Guest/User) và **`RESTORE_GROUP`** (khôi phục `status = 'ACTIVE'`).
+    - `POST /api/v1/appeals`: cho phép Chủ nhóm (`OWNER`) gửi kháng nghị khi `groups.status = 'SUSPENDED'` (`entityType = GROUP`, `content_revision = 0`), khi `UPHELD` khôi phục `RESTORE_GROUP` (`ACTIVE`).
+    - Giữ chặt ranh giới **`RULE-S07` (Zero-Human-Eyes Shield)**: cơ chế kiểm soát nhóm chỉ áp dụng cho Nhóm cộng đồng (`groups`); Moderator tuyệt đối không tự ý soi hay quản lý Nhóm chat (`conversations.type = 'GROUP'`).
+- **Tệp thay đổi chính (9 tệp):**
+  - `AGENTS.md`, `README.md`, `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/api-contracts.md`, `docs/05-project-rules.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Quét toàn văn các tài liệu đặc tả: **0** tham chiếu cũ còn dùng tên index `uq_reports_user_open` (đã chuyển 100% sang `uq_reports_entity_open`); `entityType = GROUP`, `SUSPEND_GROUP`/`RESTORE_GROUP`/`APPROVE`, `groups.status = 'SUSPENDED'`, kháng nghị nhóm bởi `OWNER`, **20 bảng (`V1`–`V5`)**, **8 Chặng** (không thêm mã task mới) và ranh giới `RULE-S07` cho Nhóm chat đã đồng bộ 100%.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai Chặng 2 (`P2-01` → `P2-02` → `P2-03` → `P2-04`) theo `docs/07-implementation-tasks.md` và `RULE-W02`.
+
 ### [2026-12-18 10:25] — `P1-05` — Hoàn thiện đặc tả 3 phạm vi Tìm kiếm Nhóm cộng đồng & Tìm kiếm Thành viên Nhóm chat (`?q=`, tái sử dụng GIN `pg_trgm`)
 - **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE` / `MOB`
 - **Đã hoàn thành:**
