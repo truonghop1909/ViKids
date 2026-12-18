@@ -26,6 +26,29 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-18 08:55] — `P1-05` — Chốt sạch 7 điểm đồng bộ cuối cùng trước Chặng 2 (SSE `moderation.updated`, Avatar Preset Whitelist, `/me/moderation-items` gồm DM, H2 vs PostgreSQL 16, `.github/` trùng, EXIF + `ENABLE_OCR`, Placeholder ảnh bị ẩn)
+- **Phạm vi / Tầng:** `DOC` / `BE` / `AI` / `FE` / `MOB`
+- **Đã hoàn thành:**
+  - **`docs/api-contracts.md`:** Viết lại Mục 8 (`moderation.updated`) xóa hoàn toàn câu chữ cũ về *"phủ lớp mờ cảnh báo `PUBLISHED_FLAGGED` cho ảnh DM"*, đồng bộ tuyệt đối 2 nhánh `POST`/`COMMENT` và `DIRECT_MESSAGE` theo Policy `v1.0`; chốt `PATCH /api/v1/users/me` chỉ nhận `avatarUrl` thuộc bộ Avatar preset an toàn của hệ thống (whitelist tĩnh ở Backend, không lưu vào `post_media` tránh lọt ảnh NSFW/bạo lực & không bị `OrphanMediaCleanupJob` xóa sau `24h`); mở rộng `GET /api/v1/me/moderation-items` trả cả `DIRECT_MESSAGE` của chính người gửi bị `HELD_FOR_REVIEW`/`HIDDEN` kèm caption/thời gian tạo để hỗ trợ gửi `Appeal`.
+  - **`docs/01-srs-and-use-cases.md`:** Đồng bộ Mục 1.4 khớp 100% 2 nhánh văn bản/OCR và ảnh Visual Safety (`HIGH` tạm ẩn `HELD_FOR_REVIEW` + `QUEUED`, `CRITICAL` tự xóa mềm `HIDDEN` + `NOT_REQUIRED`), đồng bộ UC-01 dùng Avatar preset an toàn.
+  - **`README.md`:** Ghi rõ profile `local` (H2) chỉ dùng cho khung Base Project Chặng 1 (`V1__init_schema.sql`); từ **Chặng 2 trở đi** (`V2`–`V5` dùng Partial Index, `JSONB`, `FOR UPDATE SKIP LOCKED`) bắt buộc chạy PostgreSQL 16 bằng `docker compose up -d` và Testcontainers PostgreSQL khi test.
+  - **`docs/06-project-structure.md`:** Xóa khối `├── .github/` bị lặp ở Mục 2.1, chỉ giữ 1 khối `.github/` đầy đủ (`pull_request_template.md` & `workflows/ci.yml`).
+  - **`docs/05-project-rules.md`:** Bổ sung quy định Avatar preset whitelist (không nhận URL ngoài, không gắn vào `post_media`) tại `RULE-S05` & `RULE-S06`.
+  - **`docs/07-implementation-tasks.md`:** Cập nhật `P2-04` (validate whitelist `avatarUrl` preset + từ cấm `displayName`/`bio`), `P2-08` (`/me/moderation-items` gồm `DIRECT_MESSAGE`), `P6-01` (chuẩn hóa hướng ảnh **EXIF orientation** trước khi OCR + cờ `ENABLE_OCR`), và `P6-05` / `P7-04` (quy cách **thẻ thông báo giữ chỗ placeholder** phân tách rõ phía người gửi kèm nút *Gửi kháng nghị* và phía người nhận/người xem kèm nút *Báo cáo / Chặn* nhanh, không làm mờ cho trẻ bấm xem).
+  - **Chốt chuẩn ngưỡng Visual Safety hiện hành (tránh nhầm lẫn với các mục nhật ký lịch sử ngày 17/12):** **`0.35 / 0.70 / 0.85`** — `REVIEW` (`0.35–0.70`) giữ `PUBLISHED` + `QUEUED`; `HIGH` (`0.70–0.85`) tạm ẩn ngay `HELD_FOR_REVIEW` + `QUEUED`; `CRITICAL` (`>= 0.85`) tự xóa mềm ngay `HIDDEN` + `NOT_REQUIRED` (**tuyệt đối không làm mờ cho trẻ bấm xem**, chỉ làm mờ mặc định trên UI Moderator `MediaEvidenceViewer`).
+- **Tệp thay đổi chính:**
+  - `docs/api-contracts.md`
+  - `docs/01-srs-and-use-cases.md`
+  - `README.md`
+  - `docs/06-project-structure.md`
+  - `docs/05-project-rules.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Quét toàn văn `docs/`, `AGENTS.md` và `README.md`: **0** đoạn còn sót "làm mờ cho người dùng/trẻ em bấm xem" hay "phủ lớp mờ cảnh báo `PUBLISHED_FLAGGED` cho ảnh DM"; hướng dẫn H2 ở `README.md` nhất quán tuyệt đối với PostgreSQL 16 từ Chặng 2; khối `.github/` trong Mục 2.1 của `docs/06-project-structure.md` chỉ xuất hiện đúng 1 lần; giữ nguyên 18 bảng CSDL, 8 Chặng, 4 nguồn `source_scores`, 8 thẻ `edge_case_tags` và `RULE-S07`.
+- **Bước tiếp theo:**
+  - Bộ tài liệu đã chốt sạch 100% — sẵn sàng bắt đầu triển khai Chặng 2 (`P2-01`, `P2-02`/`P2-03`).
+
 ### [2026-12-18 08:30] — `P1-05` — Bổ sung quy tắc xử lý ngữ cảnh giáo dục (Educational Contrast Prompts) giảm nhận diện nhầm cho nhánh Visual Safety
 - **Phạm vi / Tầng:** `DOC` / `AI`
 - **Đã hoàn thành:**

@@ -54,11 +54,11 @@
 
 ## 4. Hướng dẫn chạy nhanh (Local)
 
-### Bước 1: Khởi chạy PostgreSQL (Docker)
+### Bước 1: Khởi chạy PostgreSQL 16 (Docker — Bắt buộc từ Chặng 2)
 ```powershell
 docker compose up -d
 ```
-*(Nếu chưa bật Docker, có thể chạy Backend với profile `local` dùng H2 ở Bước 3.)*
+*(Lưu ý: Profile `local` dùng H2 chỉ phục vụ chạy thử khung Base Project Chặng 1 với `V1__init_schema.sql`. Từ **Chặng 2 trở đi**, các migration `V2`–`V5` dùng tính năng đặc thù PostgreSQL như Partial Index `WHERE ...`, `JSONB` và `FOR UPDATE SKIP LOCKED`, nên **bắt buộc** khởi chạy PostgreSQL 16 bằng `docker compose up -d` và dùng Testcontainers PostgreSQL khi chạy test.)*
 
 ### Bước 2: Chạy Python AI Service (cổng `8000`)
 ```powershell
@@ -70,12 +70,12 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 ### Bước 3: Chạy Java Spring Boot Backend (cổng `8080`)
-- **Với PostgreSQL (Docker):**
+- **Với PostgreSQL 16 (Docker — Bắt buộc từ Chặng 2 trở đi):**
 ```powershell
 cd backend
 .\mvnw.cmd spring-boot:run
 ```
-- **Hoặc chạy nhanh không cần Docker (profile `local`):**
+- **Chỉ dành cho chạy thử khung Base Project Chặng 1 (`V1__init_schema.sql`) không cần Docker (profile `local` dùng H2):**
 ```powershell
 cd backend
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"

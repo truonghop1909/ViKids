@@ -16,7 +16,7 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 3. **Kiểm duyệt viên con người người Việt 24/7 xử lý ca ngữ cảnh phức tạp:**
    - Hỗ trợ kiểm duyệt viên người Việt giải quyết nhanh các ca AI dễ nhầm: **mỉa mai (sarcasm), tiếng lóng/teencode, chơi chữ, ảnh meme chứa chữ ẩn ý, ảnh vùng xám nhạy cảm/bạo lực (nghệ thuật, y tế, phim/game), cuộc hội thoại kéo dài hoặc chuỗi bình luận công kích có hệ thống**.
 4. **Trải nghiệm mượt mà 100% Publish-First (Async Moderation):**
-   - Thao tác đăng/sửa bài viết (kể cả bài có ảnh, bài chia sẻ) và bình luận **hiển thị công khai ngay (`PUBLISHED`)** mà không treo chờ duyệt; AI chạy bất đồng bộ qua hàng đợi có timeout, retry, idempotency và chống ghi đè kết quả cũ. Chỉ trường hợp vi phạm cực cao (`CRITICAL`) hoặc nhận `>= 3` báo cáo hợp lệ mới tự động rút tạm sang `HELD_FOR_REVIEW`.
+   - Thao tác đăng/sửa bài viết (kể cả bài có ảnh, bài chia sẻ) và bình luận **hiển thị công khai ngay (`PUBLISHED`)** mà không treo chờ duyệt; AI chạy bất đồng bộ qua hàng đợi có timeout, retry, idempotency và chống ghi đè kết quả cũ. Với văn bản/OCR, mức `CRITICAL` (`>= 0.90`) hoặc nhận `>= 3` báo cáo hợp lệ mới tự rút tạm sang `HELD_FOR_REVIEW`; **riêng ảnh Visual Safety (NSFW/bạo lực — không làm mờ cho trẻ bấm xem)**, mức `HIGH` (`0.70–0.85`) tạm ẩn ngay sang `HELD_FOR_REVIEW` (`QUEUED`) và mức `CRITICAL` (`>= 0.85`) tự động xóa mềm ngay sang `HIDDEN` (`NOT_REQUIRED`).
 
 ---
 
@@ -50,7 +50,7 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 - **Phân vai giữa 2 ứng dụng Client:**
   - **Web Frontend (`frontend/`):** Hỗ trợ đầy đủ cả trải nghiệm người dùng cuối (`UC-01`–`UC-05`) lẫn toàn bộ khu vực vận hành Kiểm duyệt viên 24/7 (`UC-10`–`UC-12`) và Quản trị hệ thống (`UC-13`).
   - **Android Mobile App (`mobile/`, React Native + Expo):** Chuyên trải nghiệm người dùng cuối (`USER` role — bao phủ toàn bộ `UC-01`–`UC-05`), lưu JWT an toàn bằng `expo-secure-store`, chọn/chụp ảnh upload ≤ `5MB` và cập nhật trạng thái kiểm duyệt/tin nhắn realtime qua SSE khi mở ứng dụng (foreground). **Không xây dựng** màn hình Moderator 24/7 Dashboard hay Admin Panel trên Android.
-- **UC-01 — Xác thực, Tìm kiếm & Hồ sơ cá nhân:** Đăng ký, đăng nhập (JWT), đăng xuất (thu hồi/blacklist JWT ngay lập tức), đổi mật khẩu (`PATCH /api/v1/auth/password`), tìm kiếm người dùng để kết bạn (`GET /api/v1/users/search?q=...`), xem/cập nhật hồ sơ cơ bản (`displayName`, `bio`, `avatarUrl` — có kiểm duyệt từ cấm/an toàn hồ sơ để tránh lách luật); mật khẩu băm bằng BCrypt.
+- **UC-01 — Xác thực, Tìm kiếm & Hồ sơ cá nhân:** Đăng ký, đăng nhập (JWT), đăng xuất (thu hồi/blacklist JWT ngay lập tức), đổi mật khẩu (`PATCH /api/v1/auth/password`), tìm kiếm người dùng để kết bạn (`GET /api/v1/users/search?q=...`), xem/cập nhật hồ sơ cơ bản (`displayName`, `bio` có kiểm duyệt từ cấm/an toàn hồ sơ; **`avatarUrl` chọn từ bộ Avatar preset an toàn của hệ thống**, validate whitelist ở Backend, không cho nhập URL ảnh ngoài tự do); mật khẩu băm bằng BCrypt.
 - **UC-02 — Bài viết & Hình ảnh (`IMAGE`):** Tạo bài viết văn bản (hỗ trợ `Idempotency-Key`), đính kèm ảnh (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB); kiểm tra magic bytes MIME thực tế, dung lượng tối đa, SHA-256 checksum; sửa bài (tăng `content_revision`), xóa mềm (`DELETED_BY_AUTHOR`).
 - **UC-03 — Bình luận đa cấp & Tương tác (Like, Share):**
   - Bình luận gốc hoặc trả lời lồng nhau (`parent_id`, `depth <= 32`), giữ đúng trình tự thời gian của cuộc hội thoại kéo dài.
