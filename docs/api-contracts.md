@@ -18,6 +18,7 @@ Tài liệu đặc tả **đầy đủ, thống nhất** các nhóm API cho mạ
 - **Xác thực người dùng:** `Authorization: Bearer <accessToken>` (JWT; trên Android lưu an toàn trong `expo-secure-store`, không dùng plain `AsyncStorage`).
 - **Phạm vi truy cập theo nền tảng Client:** Web (`frontend/`) gọi toàn bộ nhóm API (Mục 2–8); Android (`mobile/`) gọi các nhóm dành cho người dùng cuối (`USER`: Mục 3, 4, 5, 6 và SSE Mục 8 khi foreground — **không triển khai** màn hình Moderator/Admin ở Mục 7 trên Android).
 - **Chống tạo trùng:** `POST /posts`, `POST /posts/{postId}/comments`, `POST /conversations/{id}/messages` chấp nhận header `Idempotency-Key: <UUIDv4>`. Trùng key + hash trả `200 OK` + header `Idempotency-Replayed: true`; trùng key khác hash trả `409 Conflict`.
+- **Truy vết & Hiệu năng HTTP:** Mọi request/response hỗ trợ header `X-Request-Id` (Correlation ID truyền xuyên suốt Web/Mobile → Spring Boot MDC log → `moderation_jobs.request_id` → FastAPI); Backend bật nén phản hồi Gzip cho JSON (`server.compression.enabled=true`).
 
 ### 1.1. Chuẩn Phân trang (Pagination — áp dụng toàn bộ API danh sách)
 Query params: `?page=1&size=20` (**`page` bắt đầu từ `1`**, `size` mặc định `20`, tối đa `50`).
@@ -40,7 +41,7 @@ Query params: `?page=1&size=20` (**`page` bắt đầu từ `1`**, `size` mặc 
   "timestamp": "2026-12-16T10:00:00Z"
 }
 ```
-Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` / `IDEMPOTENCY_CONFLICT` / `CLAIM_CONFLICT` (409), `PAYLOAD_TOO_LARGE` (413), `INTERNAL_ERROR` (500).
+Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` / `IDEMPOTENCY_CONFLICT` / `CLAIM_CONFLICT` (409), `PAYLOAD_TOO_LARGE` (413), `TOO_MANY_REQUESTS` (429), `INTERNAL_ERROR` (500).
 
 ---
 
@@ -59,9 +60,11 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/auth/register` | Public | Đăng ký tài khoản mới (`username`, `email`, `password`, `displayName`) |
 | `POST` | `/api/v1/auth/login` | Public | Đăng nhập bằng `usernameOrEmail` + `password` |
-| `POST` | `/api/v1/auth/logout` | Auth | Đăng xuất phiên hiện tại *(nếu là `MODERATOR`: tự động đặt `is_on_duty = false` và nhả toàn bộ `review_claims`)* |
+| `POST` | `/api/v1/auth/logout` | Auth | Đăng xuất phiên hiện tại: **thu hồi/blacklist JWT trong Cache** đến hết hạn *(nếu là `MODERATOR`: tự động đặt `is_on_duty = false` và nhả toàn bộ `review_claims`)* |
+| `PATCH` | `/api/v1/auth/password` | Auth | Đổi mật khẩu (`{ "currentPassword", "newPassword" }`, kiểm tra mật khẩu cũ bằng BCrypt và thu hồi JWT hiện tại) |
 | `GET` | `/api/v1/auth/me` | Auth | Lấy thông tin người dùng hiện tại |
-| `PATCH` | `/api/v1/users/me` | Auth | Cập nhật hồ sơ (`displayName`, `bio`, `avatarUrl`) |
+| `PATCH` | `/api/v1/users/me` | Auth | Cập nhật hồ sơ (`displayName`, `bio`, `avatarUrl` — kiểm duyệt từ cấm/an toàn hồ sơ trước khi lưu) |
+| `GET` | `/api/v1/users/search?q=...&page=1&size=20` | Auth | Tìm kiếm người dùng theo `username` / `displayName` để phục vụ kết bạn (trả `PageResponse`, loại trừ tài khoản `SUSPENDED` và tài khoản đã chặn 2 chiều) |
 | `GET` | `/api/v1/users/{username}` | Public/Auth | Xem hồ sơ công khai + trạng thái quan hệ bạn bè (`friendshipStatus`) |
 
 **`POST /api/v1/auth/login` — Request & Response (`200 OK`):**
@@ -95,7 +98,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/feed?page=1&size=20&tab=all\|friends` | Public / User | Feed công khai (`PUBLISHED`, `PUBLISHED_FLAGGED`), hỗ trợ lọc bài của bạn bè |
+| `GET` | `/api/v1/feed?page=1&size=20&tab=all\|friends&q=...` | Public / User | Feed công khai (`PUBLISHED`, `PUBLISHED_FLAGGED`), hỗ trợ lọc bài của bạn bè và tìm kiếm từ khóa tùy chọn `q` |
 | `POST` | `/api/v1/posts` | User | Tạo bài viết mới hoặc bài chia sẻ (`body`, `mediaIds`, `sharedPostId`), header `Idempotency-Key`; **Publish-First** (trả ngay `visibilityStatus = PUBLISHED`) và đẩy job AI bất đồng bộ |
 | `GET` | `/api/v1/posts/{postId}` | Public / Owner / Mod | Xem chi tiết bài viết (kiểm soát hiển thị RBAC) |
 | `POST` | `/api/v1/posts/{postId}/view` | Public / Auth | Ghi nhận lượt xem bài viết (khử trùng theo `userId`/IP trong cửa sổ `10–15 phút` chống spam F5), cập nhật `viewCount` và tính lại `priorityScore` |
@@ -103,7 +106,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | `DELETE` | `/api/v1/posts/{postId}` | Owner | Xóa mềm (`DELETED_BY_AUTHOR`) |
 | `POST` / `DELETE` | `/api/v1/posts/{postId}/like` | User | Thả tim / Bỏ tim bài viết (idempotent) |
 | `POST` | `/api/v1/media/upload` | User | Upload ảnh (`IMAGE`: `image/jpeg`, `image/png`, `image/webp` ≤ 5MB), trả `mediaId` — **dùng chung 100% cho cả bài viết và tin nhắn 1–1** (không tạo endpoint upload riêng cho chat) |
-| `GET` | `/api/v1/media/{mediaId}` | Public / Owner / Participant / Mod | Tải/xem tệp ảnh kèm kiểm tra RBAC bắt buộc: (1) nếu gắn vào `posts` → kiểm tra theo `posts.visibility_status`; (2) nếu gắn vào `direct_messages` → **chỉ 2 thành viên hội thoại** được tải khi `PUBLISHED`/`PUBLISHED_FLAGGED` (chặn người nhận nếu đã bị rút `HELD_FOR_REVIEW`/`HIDDEN`), Guest & User thứ 3 luôn nhận `403`/`404`, **Moderator/Admin** chỉ được tải khi tin nhắn đã có `Report` hoặc `Appeal` (`review_status IN ('QUEUED','UNDER_REVIEW','APPEALED','APPROVED','REJECTED','RESOLVED')`) |
+| `GET` | `/api/v1/media/{mediaId}` | Public / Owner / Participant / Mod | Tải/xem tệp ảnh kèm kiểm tra RBAC bắt buộc + trả `ETag` (theo `sha256_checksum` + `visibility_status`) và `Cache-Control: private, must-revalidate` (hỗ trợ `304 Not Modified`): (1) nếu gắn vào `posts` → kiểm tra theo `posts.visibility_status`; (2) nếu gắn vào `direct_messages` → **chỉ 2 thành viên hội thoại** được tải khi `PUBLISHED`/`PUBLISHED_FLAGGED` (chặn người nhận nếu đã bị rút `HELD_FOR_REVIEW`/`HIDDEN`), Guest & User thứ 3 luôn nhận `403`/`404`, **Moderator/Admin** chỉ được tải khi tin nhắn đã có `Report` hoặc `Appeal` (`review_status IN ('QUEUED','UNDER_REVIEW','APPEALED','APPROVED','REJECTED','RESOLVED')`) |
 | `GET` | `/api/v1/posts/{postId}/comments?page=1&size=50` | Public / Owner / Mod | Danh sách bình luận & cây trả lời theo trình tự thời gian |
 | `POST` | `/api/v1/posts/{postId}/comments` | User | Tạo bình luận / trả lời (`body`, `parentId`), header `Idempotency-Key`; **Publish-First** (`PUBLISHED`) và đẩy job AI bất đồng bộ |
 | `PATCH` | `/api/v1/comments/{commentId}` | Owner | Sửa bình luận (tăng `contentRevision`, giữ `PUBLISHED` Publish-First và đẩy job AI mới) |
@@ -160,9 +163,9 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | `DELETE` | `/api/v1/friends/{targetUserId}` | User | Từ chối / Hủy lời mời / Hủy kết bạn |
 | `POST` / `DELETE` | `/api/v1/users/{targetUserId}/block` | User | Chặn / Bỏ chặn người dùng (ngăn nhắn tin, kết bạn, bình luận) |
 | `GET` | `/api/v1/conversations?page=1&size=20` | User | Danh sách cuộc hội thoại 1–1 sắp theo `lastMessageAt DESC` |
-| `POST` | `/api/v1/conversations` | User | Mở hoặc lấy cuộc hội thoại 1–1 với `{ "participantId": "uuid" }` |
+| `POST` | `/api/v1/conversations` | User | Mở hoặc lấy cuộc hội thoại 1–1 với `{ "participantId": "uuid" }` — **chỉ cho phép khi 2 người đã là bạn bè (`ACCEPTED`) và không chặn nhau** (Stranger DM Protection, trả `403 FORBIDDEN` nếu chưa kết bạn) |
 | `GET` | `/api/v1/conversations/{conversationId}/messages?page=1&size=30` | Participant | Tải lịch sử tin nhắn trong hội thoại |
-| `POST` | `/api/v1/conversations/{conversationId}/messages` | Participant | Gửi tin nhắn mới (`{ "body": "...", "mediaId": "uuid \| null" }`, header `Idempotency-Key`); bắt buộc có `body` không rỗng hoặc `mediaId`; kiểm tra `mediaId` thuộc `uploader_id = currentUser` và chưa gắn vào bài viết/tin nhắn nào khác |
+| `POST` | `/api/v1/conversations/{conversationId}/messages` | Participant | Gửi tin nhắn mới (`{ "body": "...", "mediaId": "uuid \| null" }`, header `Idempotency-Key`, yêu cầu 2 bên vẫn đang là bạn bè `ACCEPTED` và không chặn nhau); bắt buộc có `body` không rỗng hoặc `mediaId`; kiểm tra `mediaId` thuộc `uploader_id = currentUser` và chưa gắn vào bài viết/tin nhắn nào khác |
 | `POST` | `/api/v1/conversations/{conversationId}/read` | Participant | Đánh dấu đã đọc tin nhắn mới nhất |
 
 **`POST /api/v1/conversations/{conversationId}/messages` — Request & Response (`201 Created`):**
@@ -190,7 +193,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
   "createdAt": "2026-12-17T09:10:00Z"
 }
 ```
-*(Nếu là tin nhắn chỉ có văn bản thì `"media": null`. Với tin nhắn có `mediaId`, AI chạy Zero-Human-Eyes bất đồng bộ và bắn SSE `moderation.updated` tới cả 2 thành viên nếu nâng lên `PUBLISHED_FLAGGED` hoặc `HELD_FOR_REVIEW`, nhưng luôn giữ `review_status = NOT_REQUIRED` trừ khi có `Report` hoặc `Appeal`.)*
+*(Nếu là tin nhắn chỉ có văn bản thì `"media": null`. Với tin nhắn có `mediaId`, AI chạy Zero-Human-Eyes bất đồng bộ và bắn SSE `moderation.updated` tới cả 2 thành viên để **tạm ẩn khỏi khung chat (`HELD_FOR_REVIEW`)** khi `HIGH` hoặc **tự xóa mềm (`HIDDEN`)** khi `CRITICAL` — không làm mờ cho trẻ bấm xem — nhưng luôn giữ `review_status = NOT_REQUIRED` trừ khi có `Report` hoặc `Appeal`.)*
 
 ---
 
@@ -198,8 +201,8 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/reports` | User | Báo cáo nội dung (`entityType`: `POST\|COMMENT\|DIRECT_MESSAGE`, `entityId`, `reason`) |
-| `POST` | `/api/v1/appeals` | Owner | Gửi kháng nghị cho nội dung `HIDDEN`/`HELD_FOR_REVIEW` (`entityType`: `POST\|COMMENT\|DIRECT_MESSAGE`, `entityId`, `reason` — gồm cả tin nhắn ảnh DM bị tự rút ở mức `CRITICAL`) |
+| `POST` | `/api/v1/reports` | User | Báo cáo nội dung (`entityType`: `POST\|COMMENT\|DIRECT_MESSAGE`, `entityId`, `reason`); áp dụng Rate Limiting & kiểm tra tuổi tài khoản tối thiểu khi tính lưới an toàn `>= 3` báo cáo để chống **Report Bombing** |
+| `POST` | `/api/v1/appeals` | Owner | Gửi kháng nghị cho nội dung `HIDDEN`/`HELD_FOR_REVIEW` (`entityType`: `POST\|COMMENT\|DIRECT_MESSAGE`, `entityId`, `reason` — gồm cả bài viết có ảnh/tin nhắn ảnh DM bị tự xóa mềm ở mức `CRITICAL` hoặc tạm ẩn ở mức `HIGH`) |
 
 ---
 

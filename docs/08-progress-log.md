@@ -26,6 +26,77 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-18 07:20] — `P1-05` — Chốt 5 điều chỉnh kỹ thuật trước Chặng 2 (lệch schema `V1`→`V2`, Partial Unique Index `moderation_jobs`, PostgreSQL Docker thay H2, dọn `domain/` & Appeal `decision_version = 1`)
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE`
+- **Đã hoàn thành:**
+  - Bổ sung đầy đủ các `ALTER TABLE` còn thiếu trong đặc tả `V2__social_moderation_core.sql` (`03-database-design.md` & `P2-02` của `07-implementation-tasks.md`, không sửa `V1`):
+    - `posts.body DROP NOT NULL` (cho bài chỉ ảnh/share không caption), đổi `DEFAULT` trên `posts`/`comments` sang `visibility_status = 'PUBLISHED'` và `review_status = 'NOT_REQUIRED'`.
+    - `ai_analyses`: thêm 5 cột thiếu từ `V1` (`entity_type`, `entity_id`, `content_revision`, `lexicon_version`, `threshold`), nới `ai_label` lên `VARCHAR(32)` và chuyển `signals_json` sang `JSONB`.
+    - `audit_logs`: `ALTER COLUMN after_visibility DROP NOT NULL` (cho thao tác Admin không đổi trạng thái hiển thị) và nới `entity_type` lên `VARCHAR(32)`.
+  - Đổi ràng buộc chống trùng job trên `moderation_jobs` sang **Partial Unique Index** `uq_jobs_active_revision ON moderation_jobs (entity_type, entity_id, content_revision) WHERE status IN ('QUEUED','PROCESSING','RETRY_WAIT')` để không văng lỗi `UNIQUE` khi tin nhắn DM có ảnh đã quét xong bị `Report` sau đó.
+  - Chốt chạy migration `V2`–`V5` và test Chặng 2+ trực tiếp trên **PostgreSQL 16 Docker / Testcontainers PostgreSQL** (không chạy trên H2 do Partial Index & `JSONB`).
+  - Ghi rõ việc gộp/xóa package `domain/` cũ của Chặng 1 sang `user/` & `post/` ở `P2-04`/`P2-06`, và làm rõ `POST /api/v1/appeals` hỗ trợ cả nội dung bị Policy Engine tự ẩn (`HELD_FOR_REVIEW`/`HIDDEN`) khi `decision_version = 1` chưa có bản ghi `moderation_decisions`.
+- **Tệp thay đổi chính:**
+  - `docs/03-database-design.md`
+  - `docs/02-business-flows.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Đối chiếu trực tiếp với `V1__init_schema.sql` và `application-local.yml`: không còn lệch cột/constraint hoặc xung đột `UNIQUE` trước khi viết `V2`.
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2 (`P2-01` và `P2-02`/`P2-03`).
+
+### [2026-12-18 07:15] — `P1-05` — Siết chặt Chính sách Ảnh Visual Safety (`CRITICAL` tự xóa mềm `HIDDEN`, `HIGH` tạm ẩn `HELD_FOR_REVIEW` chờ Mod xóa — bỏ làm mờ cho trẻ bấm xem)
+- **Phạm vi / Tầng:** `DOC` / `BE` / `FE` / `MOB`
+- **Đã hoàn thành:**
+  - Siết chặt Policy Engine (`v1.0`) cho nhánh **Hình ảnh Visual Safety (NSFW / bạo lực)** nhằm loại bỏ cơ chế "làm mờ cho trẻ bấm xem" trên Feed và Chat:
+    - **Bài viết công khai — Ảnh `CRITICAL` (`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`):** Policy Engine **tự động xóa mềm ngay (`visibility_status = HIDDEN`, `review_status = NOT_REQUIRED`)**, phát SSE `moderation.updated` gỡ khỏi Feed tức thì, evict cache và chặn tải ảnh (`403`/`404`). Không đẩy vào hàng chờ bắt Moderator duyệt lại; chỉ lưu bằng chứng kín phục vụ `audit_logs` và mở cho Mod xem khi tác giả chủ động gửi `Appeal` nếu AI nhận nhầm.
+    - **Bài viết công khai — Ảnh `HIGH` (`0.70 <= visual_nsfw/visual_violence < 0.85`):** Policy Engine **tạm ẩn ngay khỏi Feed (`HELD_FOR_REVIEW`, không làm mờ cho trẻ bấm xem)** và đẩy lên hàng chờ `QUEUED` để Moderator xem trên `MediaEvidenceViewer` rồi quyết định Xóa (`HIDE`) hay Khôi phục (`APPROVE`). *(Nhánh văn bản/OCR đơn thuần giữ nguyên: `HIGH` → `PUBLISHED_FLAGGED` + `QUEUED`, `CRITICAL` → `HELD_FOR_REVIEW` + `QUEUED`).*
+    - **Tin nhắn 1–1 có ảnh (Zero-Human-Eyes Shield — `RULE-S07`):** Bỏ làm mờ cho bấm xem trong khung chat trẻ em: mức **`HIGH`** tự động **tạm ẩn (`HELD_FOR_REVIEW`)**, mức **`CRITICAL`** tự động **xóa mềm (`HIDDEN`)**, và cả hai đều **giữ `review_status = NOT_REQUIRED`** (tuyệt đối không tự đẩy lên hàng chờ Moderator trừ khi có `Report` hoặc `Appeal`).
+    - **Lớp làm mờ mặc định (blur + nút mở xem):** Chỉ giữ lại trên **UI Kiểm duyệt viên (`MediaEvidenceViewer`)** để bảo vệ sức khỏe tinh thần nhân viên kiểm duyệt.
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`
+  - `README.md`
+  - `docs/architecture.md`
+  - `docs/01-srs-and-use-cases.md`
+  - `docs/02-business-flows.md`
+  - `docs/03-database-design.md`
+  - `docs/api-contracts.md`
+  - `docs/05-project-rules.md`
+  - `docs/06-project-structure.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Đối chiếu chéo toàn bộ 11 tệp: không còn chỗ nào cho phép trẻ em bấm mở ảnh làm mờ ở mức `HIGH`/`CRITICAL` trên Feed hay Chat; giữ nguyên 18 bảng (`V1`–`V5`), 8 Chặng, `RULE-S07` (Zero-Human-Eyes) và khả năng `Appeal` + `audit_logs`.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai Chặng 2 (`P2-01` hoặc `P2-02`/`P2-03`).
+
+### [2026-12-18 07:05] — `P1-05` — Chốt Chiến lược Tối ưu/Cache phân tầng & Bổ sung Bảo mật, Stranger DM Protection, Search và Observability
+- **Phạm vi / Tầng:** `DOC` / `BE` / `AI` / `FE` / `OPS`
+- **Đã hoàn thành:**
+  - **Chiến lược Tối ưu & Cache phân tầng (`RULE-P01`):** Chốt mô hình dùng lớp trừu tượng **Spring Cache + Caffeine** từ Chặng 2 (`P2-04`, `P2-06` — khử trùng `POST /posts/{id}/view` 10–15 phút, JWT blacklist, profile cơ bản, `friendIds`/`blockedUserIds`, `policy_version`, `queue/stats` TTL ngắn; **tuyệt đối không cache DM & hàng chờ kiểm duyệt; evict ngay khi `CRITICAL`/Moderator ẩn nội dung**) và **nâng cấp sang Redis 7 ở Chặng 8 (`P8-04`)** kèm đo benchmark Trước/Sau (`EXPLAIN ANALYZE`, SQL query/request, P95 latency, Cache Hit Ratio qua Spring Boot Actuator). Bổ sung tránh `N+1` (DTO Projection/batch query), bật Gzip, `ETag` + `Cache-Control: private, must-revalidate` cho Media (giữ RBAC), HikariCP + HTTP Keep-Alive Pool (Chặng 3), và AI dedup/cache theo `(sha256_checksum, model_version)` / hash text + chạy song song OCR & Visual Safety (Chặng 4, 6).
+  - **Bổ sung An toàn & Chống lạm dụng (giữ nguyên 18 bảng CSDL, 8 Chặng):**
+    - **Stranger DM Protection (`RULE-S07`):** Chỉ **hai người dùng đã là bạn bè (`friendships.status = 'ACCEPTED'`) và không chặn nhau** mới được mở hội thoại và nhắn tin 1–1 (trả `403 FORBIDDEN` nếu chưa kết bạn).
+    - **JWT Revocation & Đổi mật khẩu (`RULE-S04`):** Thu hồi/blacklist JWT trong Cache khi `logout` hoặc đổi mật khẩu (`PATCH /api/v1/auth/password`).
+    - **Rate Limiting (`429`) & Chống Report Bombing (`RULE-S06`):** Giới hạn tần suất `login`, `register`, `upload`, `create`, `reports` + kiểm tra tuổi tài khoản tối thiểu khi tính lưới an toàn `>= 3` báo cáo; kiểm duyệt từ cấm/an toàn hồ sơ tại `PATCH /users/me`.
+    - **Tách `MediaStorageService` interface & Dọn ảnh mồ côi (`RULE-S05`):** Chạy `OrphanMediaCleanupJob` hằng ngày xóa `post_media` chưa gắn Post/DM quá `24h`.
+  - **Bổ sung UX & Vận hành:** Thêm tìm kiếm người dùng (`GET /api/v1/users/search?q=...`), lọc từ khóa Feed (`GET /api/v1/feed?...&q=...`), Correlation ID `X-Request-Id` xuyên suốt 3 tầng và GitHub Actions CI (`.github/workflows/ci.yml` ở Chặng 8).
+  - **Chốt rõ Ngoài phạm vi / Hướng phát triển tương lai:** Đưa **Thông báo lưu trữ (Persistent Notifications — giữ gọn 18 bảng, dùng SSE + `/me/moderation`)**, Xác minh độ tuổi & Tài khoản Phụ huynh (Parental Control), Cảnh cáo leo thang tự động (Strike), Quên mật khẩu Email/SMS OTP và S3/MinIO vào Mục 5 của `01-srs-and-use-cases.md` & `architecture.md`.
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`
+  - `docs/architecture.md`
+  - `docs/01-srs-and-use-cases.md`
+  - `docs/02-business-flows.md`
+  - `docs/api-contracts.md`
+  - `docs/05-project-rules.md`
+  - `docs/06-project-structure.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Đối chiếu chéo toàn bộ 9 tệp tài liệu: giữ nguyên **18 bảng (`V1`–`V5`)**, **8 Chặng**, toàn bộ mã task (`P2-01`–`P8-05`) và toàn bộ bất biến an toàn (`Advisory-Only AI`, `Publish-First`, `RULE-S07` DM Privacy + Zero-Human-Eyes Shield).
+- **Bước tiếp theo:**
+  - Bắt đầu Chặng 2: `P2-01` (Tailwind CSS & `StatusBadge` trên `frontend/`), `P2-02` & `P2-03` (Flyway `V2` & `V3`), và `P2-04` (Auth, JWT Revocation, Spring Cache + Caffeine, `X-Request-Id`, `RateLimitFilter`, Actuator).
+
 ### [2026-12-17 16:30] — `P1-05` — Bổ sung Gửi Ảnh trong Tin nhắn 1–1 (`direct_messages`) & Lá chắn Không có Mắt Người (Zero-Human-Eyes Shield)
 - **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE` / `MOB`
 - **Đã hoàn thành:**

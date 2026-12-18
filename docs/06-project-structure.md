@@ -77,7 +77,11 @@ lamDoAnBanMoi/
 │   └── skills/                                 # Bộ skill UI/UX Pro Max (`ui-ux-pro-max` + 6 sub-skills)
 ├── .github/
 │   └── pull_request_template.md
-├── docker-compose.yml                          # Full-stack orchestration (DB, Backend, AI, Frontend)
+├── .github/
+│   ├── pull_request_template.md
+│   └── workflows/
+│       └── ci.yml                              # (Chặng 8) GitHub Actions CI chạy mvnw test, pytest, npm run build
+├── docker-compose.yml                          # Full-stack orchestration (DB, Backend, AI, Frontend; bổ sung Redis 7 ở Chặng 8)
 ├── README.md
 ├── .gitignore
 ├── docs/
@@ -125,16 +129,20 @@ backend/
     │   │   │   └── HashUtils.java              # SHA-256 request_hash & file checksum
     │   │   ├── config/
     │   │   │   ├── SecurityConfig.java
+    │   │   │   ├── CacheConfig.java            # Spring Cache + Caffeine từ Chặng 2 (nâng cấp Redis ở Chặng 8)
+    │   │   │   ├── RateLimitFilter.java        # Giới hạn tần suất login/register/upload/create/reports (429)
+    │   │   │   ├── RequestIdFilter.java        # Correlation ID (X-Request-Id) gắn MDC log xuyên suốt 3 tầng
     │   │   │   ├── ViKidsProperties.java
     │   │   │   ├── AsyncSchedulingConfig.java
     │   │   │   ├── DevDataSeeder.java          # Seed admin, mod1, mod2, user1, user2 ở profile local/dev
     │   │   │   └── WebConfig.java
     │   │   ├── health/
     │   │   │   └── HealthController.java
-    │   │   ├── auth/                           # UC-01: Register, Login, Logout, Me, JWT
+    │   │   ├── auth/                           # UC-01: Register, Login, Logout (JWT revocation), Change Password, Me, JWT
     │   │   │   ├── AuthController.java
     │   │   │   ├── AuthService.java
     │   │   │   ├── AuthDtos.java
+    │   │   │   ├── TokenBlacklistService.java  # Thu hồi JWT vào Cache tới hết hạn khi logout / đổi mật khẩu
     │   │   │   ├── JwtTokenProvider.java
     │   │   │   └── JwtAuthenticationFilter.java
     │   │   ├── user/                           # Hồ sơ công khai & cập nhật profile
@@ -159,11 +167,13 @@ backend/
     │   │   │   ├── CommentController.java
     │   │   │   ├── CommentService.java
     │   │   │   └── CommentDtos.java
-    │   │   ├── media/                          # UC-02, UC-04 & UC-08: Upload & phục vụ ảnh IMAGE (<=5MB) dùng chung cho Post & DM (RBAC theo post/DM) + OCR & Visual Safety metadata
+    │   │   ├── media/                          # UC-02, UC-04 & UC-08: Upload & phục vụ ảnh IMAGE (<=5MB) dùng chung cho Post & DM (RBAC + ETag) + dọn ảnh mồ côi 24h + OCR & Visual Safety metadata
     │   │   │   ├── PostMediaEntity.java
     │   │   │   ├── PostMediaRepository.java
     │   │   │   ├── MediaController.java
-    │   │   │   ├── MediaStorageService.java
+    │   │   │   ├── MediaStorageService.java    # Interface lưu trữ tệp (sẵn sàng chuyển sang S3/MinIO)
+    │   │   │   ├── LocalMediaStorageService.java
+    │   │   │   ├── OrphanMediaCleanupJob.java  # @Scheduled dọn ảnh chưa gắn Post/DM quá 24h
     │   │   │   └── MediaDtos.java
     │   │   ├── friendship/                     # UC-04: Kết bạn, lời mời & Chặn người dùng (Block)
     │   │   │   ├── FriendshipEntity.java
@@ -355,7 +365,7 @@ frontend/
     │   ├── feed/{PostComposer.tsx, PostCard.tsx, SharePostModal.tsx, FeedList.tsx}
     │   ├── comments/{CommentTree.tsx, CommentForm.tsx}
     │   ├── friends/{FriendActionButtons.tsx, FriendList.tsx}
-    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx} # Hỗ trợ gửi/xem ảnh (<=5MB), tự làm mờ HIGH + nút Báo cáo/Chặn nhanh, ẩn ngay khi CRITICAL
+    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx} # Hỗ trợ gửi/xem ảnh (<=5MB), không làm mờ cho trẻ bấm xem: ẩn ngay khi HIGH (HELD_FOR_REVIEW) hoặc tự xóa mềm khi CRITICAL (HIDDEN) kèm nút Báo cáo/Chặn nhanh
     │   ├── reports/ReportModal.tsx
     │   ├── appeals/AppealModal.tsx
     │   └── moderation/
@@ -418,7 +428,7 @@ mobile/
     │   ├── feed/                               # PostComposer (text + expo-image-picker <= 5MB), PostCard, SharePostModal
     │   ├── comments/                           # CommentTree (depth <= 32), CommentForm
     │   ├── friends/                            # FriendActionButtons, FriendList
-    │   ├── chat/                               # ConversationList, ChatWindow (chọn/chụp ảnh <= 5MB & blur/ẩn realtime qua SSE foreground)
+    │   ├── chat/                               # ConversationList, ChatWindow (chọn/chụp ảnh <= 5MB & tự tạm ẩn HIGH / xóa mềm CRITICAL realtime qua SSE foreground, không làm mờ cho bấm xem)
     │   ├── reports/                            # ReportModal (POST / COMMENT / DIRECT_MESSAGE)
     │   └── appeals/                            # AppealModal (gửi kháng nghị cho nội dung HIDDEN / HELD_FOR_REVIEW)
     ├── hooks/

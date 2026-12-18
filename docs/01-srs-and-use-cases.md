@@ -29,7 +29,7 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 | Đăng bài (văn bản + ảnh), sửa/xóa mềm nội dung của mình | ✗ | ✓ | ✓ | ✓ |
 | Bình luận đa cấp (`parent_id`), thả tim bài viết/bình luận, chia sẻ bài viết | ✗ | ✓ | ✓ | ✓ |
 | Gửi/chấp nhận lời mời kết bạn, hủy kết bạn, chặn người dùng (`Block`) | ✗ | ✓ | ✓ | ✓ |
-| Nhắn tin riêng tư 1–1 (`Direct Message`: văn bản & ảnh `IMAGE` ≤ 5MB) với người không bị chặn | ✗ | ✓ | ✓ | ✓ |
+| Nhắn tin riêng tư 1–1 (`Direct Message`: văn bản & ảnh `IMAGE` ≤ 5MB) với bạn bè (`ACCEPTED`) | ✗ | ✓ | ✓ | ✓ |
 | Xem trạng thái kiểm duyệt nội dung **của chính mình** (`PUBLISHED`, `PUBLISHED_FLAGGED`, `HELD_FOR_REVIEW`, `HIDDEN`) | ✗ | ✓ | ✓ | ✓ |
 | Báo cáo (`Report`) bài viết, bình luận hoặc tin nhắn vi phạm | ✗ | ✓ | ✓ | ✓ |
 | Gửi kháng nghị (`Appeal`) đối với nội dung của mình bị ẩn/tạm giữ | ✗ | ✓ | ✓ | ✓ |
@@ -40,7 +40,7 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 
 > **Quy tắc kiểm soát hiển thị tại API (Bắt buộc):**
 > - Mọi nội dung ở trạng thái `PENDING_MODERATION`, `HELD_FOR_REVIEW`, `HIDDEN`, `DELETED_BY_AUTHOR` **không bao giờ được trả về** cho Guest hoặc User khác (kể cả qua API chia sẻ hay tải ảnh).
-> - Tin nhắn riêng tư (`direct_messages`, gồm cả ảnh đính kèm `media_id`) chỉ 2 người tham gia hội thoại xem được; ảnh trong DM có lá chắn **Zero-Human-Eyes Shield** (AI tự làm mờ khi `HIGH`, tự ẩn khi `CRITICAL`, nhưng luôn giữ `review_status = NOT_REQUIRED` — **không bao giờ tự đẩy lên hàng chờ Moderator**). Moderator chỉ được phép xem đoạn tin nhắn + ảnh (làm mờ mặc định) **kèm ngữ cảnh tối thiểu (10 tin gần nhất) khi có người tham gia chủ động gửi `Report` hoặc người gửi gửi `Appeal`** (`RULE-S07`).
+> - Tin nhắn riêng tư (`direct_messages`, gồm cả ảnh đính kèm `media_id`) chỉ 2 người tham gia hội thoại xem được; ảnh trong DM có lá chắn **Zero-Human-Eyes Shield** (AI tự **tạm ẩn `HELD_FOR_REVIEW` khi `HIGH`** và **tự xóa mềm `HIDDEN` khi `CRITICAL`** — không làm mờ cho trẻ bấm xem, nhưng luôn giữ `review_status = NOT_REQUIRED` — **không bao giờ tự đẩy lên hàng chờ Moderator**). Moderator chỉ được phép xem đoạn tin nhắn + ảnh (làm mờ mặc định trên UI Mod) **kèm ngữ cảnh tối thiểu (10 tin gần nhất) khi có người tham gia chủ động gửi `Report` hoặc người gửi gửi `Appeal`** (`RULE-S07`).
 
 ---
 
@@ -50,7 +50,7 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 - **Phân vai giữa 2 ứng dụng Client:**
   - **Web Frontend (`frontend/`):** Hỗ trợ đầy đủ cả trải nghiệm người dùng cuối (`UC-01`–`UC-05`) lẫn toàn bộ khu vực vận hành Kiểm duyệt viên 24/7 (`UC-10`–`UC-12`) và Quản trị hệ thống (`UC-13`).
   - **Android Mobile App (`mobile/`, React Native + Expo):** Chuyên trải nghiệm người dùng cuối (`USER` role — bao phủ toàn bộ `UC-01`–`UC-05`), lưu JWT an toàn bằng `expo-secure-store`, chọn/chụp ảnh upload ≤ `5MB` và cập nhật trạng thái kiểm duyệt/tin nhắn realtime qua SSE khi mở ứng dụng (foreground). **Không xây dựng** màn hình Moderator 24/7 Dashboard hay Admin Panel trên Android.
-- **UC-01 — Xác thực & Hồ sơ cá nhân:** Đăng ký, đăng nhập (JWT), đăng xuất, xem/cập nhật hồ sơ cơ bản (`displayName`, `bio`, `avatarUrl`); mật khẩu băm bằng BCrypt.
+- **UC-01 — Xác thực, Tìm kiếm & Hồ sơ cá nhân:** Đăng ký, đăng nhập (JWT), đăng xuất (thu hồi/blacklist JWT ngay lập tức), đổi mật khẩu (`PATCH /api/v1/auth/password`), tìm kiếm người dùng để kết bạn (`GET /api/v1/users/search?q=...`), xem/cập nhật hồ sơ cơ bản (`displayName`, `bio`, `avatarUrl` — có kiểm duyệt từ cấm/an toàn hồ sơ để tránh lách luật); mật khẩu băm bằng BCrypt.
 - **UC-02 — Bài viết & Hình ảnh (`IMAGE`):** Tạo bài viết văn bản (hỗ trợ `Idempotency-Key`), đính kèm ảnh (`image/jpeg`, `image/png`, `image/webp` ≤ 5MB); kiểm tra magic bytes MIME thực tế, dung lượng tối đa, SHA-256 checksum; sửa bài (tăng `content_revision`), xóa mềm (`DELETED_BY_AUTHOR`).
 - **UC-03 — Bình luận đa cấp & Tương tác (Like, Share):**
   - Bình luận gốc hoặc trả lời lồng nhau (`parent_id`, `depth <= 32`), giữ đúng trình tự thời gian của cuộc hội thoại kéo dài.
@@ -59,7 +59,7 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 - **UC-04 — Kết bạn, Chặn & Nhắn tin riêng tư (Friendship & Direct Messaging):**
   - Gửi lời mời kết bạn, chấp nhận, từ chối, hủy kết bạn, xem danh sách bạn bè & lời mời đang chờ.
   - **Chặn người dùng (`BLOCKED`):** Khi A chặn B, hai bên không thể nhắn tin, không thể gửi lời mời kết bạn, và B không thể bình luận/trả lời vào bài của A (biện pháp bảo vệ chủ động chống quấy rối).
-  - Nhắn tin 1–1 realtime (SSE): tạo/mở cuộc hội thoại giữa 2 người dùng, gửi/nhận **tin nhắn văn bản và/hoặc hình ảnh (`IMAGE` ≤ `5MB` dùng chung `POST /api/v1/media/upload`)**, đánh dấu đã đọc, và cho phép **Báo cáo tin nhắn quấy rối** (khi đó cửa sổ 10 tin nhắn gần nhất + ảnh nếu có được đưa vào hàng chờ Moderator kèm phân tích AI). Riêng tin nhắn có đính kèm ảnh được kích hoạt tự động **Zero-Human-Eyes Shield** (AI quét OCR + Visual Safety để tự làm mờ cảnh báo `HIGH` hoặc tự rút `CRITICAL` bảo vệ trẻ em mà vẫn giữ `review_status = NOT_REQUIRED`, tuyệt đối không mở cho Moderator khi chưa có `Report`/`Appeal`).
+  - Nhắn tin 1–1 realtime (SSE) & **Bảo vệ khỏi người lạ (Stranger DM Protection):** Chỉ **hai người dùng đã kết bạn (`ACCEPTED`) và không chặn nhau** mới được mở hội thoại và gửi/nhận **tin nhắn văn bản và/hoặc hình ảnh (`IMAGE` ≤ `5MB` dùng chung `POST /api/v1/media/upload`)**, đánh dấu đã đọc, và cho phép **Báo cáo tin nhắn quấy rối** (khi đó cửa sổ 10 tin nhắn gần nhất + ảnh nếu có được đưa vào hàng chờ Moderator kèm phân tích AI). Riêng tin nhắn có đính kèm ảnh được kích hoạt tự động **Zero-Human-Eyes Shield** (AI quét OCR + Visual Safety để **tạm ẩn ngay `HELD_FOR_REVIEW` khi `HIGH`** hoặc **tự động xóa mềm `HIDDEN` khi `CRITICAL`** — không làm mờ cho trẻ bấm xem — nhưng vẫn giữ `review_status = NOT_REQUIRED`, tuyệt đối không mở cho Moderator khi chưa có `Report`/`Appeal`).
 - **UC-05 — Theo dõi kiểm duyệt cá nhân, Báo cáo & Kháng nghị:**
   - Xem bảng trạng thái kiểm duyệt nội dung của chính mình (`/me/moderation`).
   - Gửi `Report` cho bài viết, bình luận hoặc tin nhắn (chống báo cáo trùng trên cùng `content_revision`).
@@ -73,7 +73,7 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 - **UC-08 — Kiểm duyệt Hình ảnh (Image OCR & Visual Safety: Khiêu dâm / Bạo lực):**
   - **OCR tiếng Việt:** Trích xuất `ocr_text` + tọa độ `ocr_boxes_json` từ ảnh đính kèm bài viết bằng `PaddleOCR` / `VietOCR`, đưa `ocr_text` qua cùng bộ nhận diện văn bản độc hại.
   - **Visual Safety (Pretrained):** Chấm điểm `visual_nsfw` (khiêu dâm/khỏa thân) và `visual_violence` (bạo lực/máu me/vũ khí) lưu vào `visual_safety_json`.
-  - **Hợp nhất theo Policy 5 mức (`LOW`, `REVIEW`, `HIGH`, `CRITICAL`, `UNKNOWN`):** Ghi rõ điểm từng nguồn (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`); ở mức `REVIEW` (`0.35–0.70`, hoặc caption–OCR mâu thuẫn / độ tin cậy OCR thấp) giữ `PUBLISHED` + `QUEUED`, mức `HIGH` (`0.70–0.85` ảnh / `0.70–0.90` văn bản) chuyển `PUBLISHED_FLAGGED` + `QUEUED`, chỉ khi chạm ngưỡng **`CRITICAL`** (`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85` hoặc `toxicity_score >= 0.90`) Policy Engine mới tự động rút tạm sang `HELD_FOR_REVIEW` + `QUEUED` (làm mờ ảnh mặc định trên UI Moderator).
+  - **Hợp nhất theo Policy 5 mức (`LOW`, `REVIEW`, `HIGH`, `CRITICAL`, `UNKNOWN`):** Ghi rõ điểm từng nguồn (`caption_or_text`, `ocr`, `visual_nsfw`, `visual_violence`); ở mức `REVIEW` (`0.35–0.70`, hoặc caption–OCR mâu thuẫn / độ tin cậy OCR thấp) giữ `PUBLISHED` + `QUEUED`; mức `HIGH` văn bản/OCR (`0.70–0.90`) chuyển `PUBLISHED_FLAGGED` + `QUEUED`; **riêng ảnh Visual Safety mức `HIGH` (`0.70–0.85`) tạm ẩn ngay khỏi Feed (`HELD_FOR_REVIEW`, không làm mờ cho trẻ bấm xem) + `QUEUED`** để Moderator quyết định xóa (`HIDE`) hay khôi phục (`APPROVE`); **ảnh Visual Safety mức `CRITICAL` (`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`) tự động xóa mềm ngay (`HIDDEN` + `NOT_REQUIRED`)** khỏi trẻ em (không bắt Mod duyệt lại, chỉ lưu bằng chứng cho `audit_logs` & `Appeal` nếu AI nhận nhầm); văn bản `CRITICAL` (`toxicity_score >= 0.90`) rút tạm `HELD_FOR_REVIEW` + `QUEUED`. Làm mờ mặc định chỉ áp dụng trên UI Moderator (`MediaEvidenceViewer`).
 - **UC-09 — Policy Engine, Tính điểm Ưu tiên (`priority_score`) & Cập nhật Realtime:** Backend áp dụng `policy_version = "v1.0"` (5 mức `risk_tier`), tính `priority_score` theo tác động (`W_tier`, `report_count`, `view_count`, `age_minutes`), lưu `ai_analyses` + `attack_events` + `audit_logs`, và phát sự kiện SSE (gỡ bài ngay trên UI nếu rút tạm do `CRITICAL`).
 
 ### 3.3. Phân hệ Kiểm duyệt viên người Việt 24/7 & Quản trị (Moderator / Admin)
@@ -93,9 +93,9 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 
 | Hạng mục | Yêu cầu cụ thể |
 | :--- | :--- |
-| **Hiệu năng & Bất đồng bộ** | API tạo bài/bình luận/share/tin nhắn không chờ AI suy luận; Worker xử lý độc lập có connect timeout `3s`, read timeout `15s–60s`, retry backoff tối đa 3 lần. |
+| **Hiệu năng, Cache & Bất đồng bộ** | API tạo bài/bình luận/share/tin nhắn không chờ AI suy luận; Worker xử lý độc lập có connect timeout `3s`, read timeout `15s–60s`, retry backoff tối đa 3 lần. Áp dụng chiến lược tối ưu phân tầng: **Spring Cache + Caffeine** từ Chặng 2 (khử trùng `view_count`, JWT blacklist, profile/friend/block list, policy config, `queue/stats`; tuyệt đối không cache DM & hàng chờ kiểm duyệt; evict ngay khi `CRITICAL`/Moderator ẩn nội dung), sẵn sàng nâng cấp **Redis 7** ở Chặng 8; tránh `N+1`, bật Gzip, `ETag` cho media (giữ chặt RBAC), dedup kết quả AI theo `sha256_checksum` ảnh/hash text, dọn ảnh mồ côi sau `24h`, `X-Request-Id` xuyên suốt 3 tầng và Spring Boot Actuator. |
 | **Toàn vẹn & Chống tranh chấp** | Ghi nội dung + tạo `ModerationJob` + ghi `AuditLog` trong 1 `@Transactional`. Chống ghi đè bằng `content_revision` và `decision_version`; khóa job bằng `FOR UPDATE SKIP LOCKED`; khóa duyệt bằng `review_claims`. |
-| **An toàn & Quyền riêng tư** | Kiểm tra RBAC bắt buộc ở Spring Boot; kênh nội bộ dùng `Authorization: Bearer <AI_SERVICE_TOKEN>` (constant-time); tin nhắn riêng tư chỉ mở cho Moderator khi có `Report`; upload ảnh kiểm tra magic bytes + giới hạn `5MB`. |
+| **An toàn, Chống lạm dụng & Quyền riêng tư** | Kiểm tra RBAC bắt buộc ở Spring Boot; kênh nội bộ dùng `Authorization: Bearer <AI_SERVICE_TOKEN>` (constant-time); **chỉ bạn bè (`ACCEPTED`) mới được nhắn tin 1–1**, tin nhắn riêng tư chỉ mở cho Moderator khi có `Report`/`Appeal`; upload ảnh kiểm tra magic bytes + giới hạn `5MB`; JWT revocation khi logout/đổi mật khẩu; Rate Limiting chống brute-force login/spam upload/đăng bài và chống **Report Bombing** (`>= 3` báo cáo kèm kiểm tra tuổi tài khoản tối thiểu). |
 | **Truy vết & Dữ liệu cải tiến AI** | `ai_analyses`, `moderation_decisions`, `audit_logs` là append-only; tách `ai_label` khỏi `human_label` + lưu `edge_case_tags` để làm tập dữ liệu đánh giá sai số AI trên tiếng lóng/mỉa mai/ảnh meme OCR. |
 | **Trải nghiệm & Đa nền tảng** | Giao diện Web (Next.js + Tailwind CSS) responsive mượt trên Desktop (`>= 1280px`) & Mobile (`375px`); ứng dụng Android (`mobile/`, React Native + Expo + NativeWind) tối ưu thao tác cảm ứng, không cắt cụt bình luận dài hoặc vỡ cây hội thoại lồng nhau. |
 
@@ -103,4 +103,6 @@ Tài liệu đặc tả phạm vi chức năng, vai trò người dùng và yêu
 
 ## 5. Ngoài phạm vi / Hướng phát triển tương lai
 - Kiểm duyệt và gửi tệp **Audio, Video (kể cả trong tin nhắn 1–1), Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** nằm ngoài phạm vi triển khai hiện tại và là hướng mở rộng cho các phiên bản sau của hệ thống.
+- **Thông báo lưu trữ (Persistent Notifications trong DB)** nằm ngoài phạm vi hiện tại để giữ kiến trúc gọn ở **18 bảng CSDL** (người dùng nhận cập nhật realtime qua SSE và theo dõi kiểm duyệt cá nhân tại `/me/moderation`).
+- **Xác minh độ tuổi & Tài khoản Phụ huynh (Age Gate / Parental Control)**, **Hệ thống Cảnh cáo leo thang tự động (Graduated Strike System)**, **Quên mật khẩu qua Email/SMS OTP** và **Lưu trữ tệp phân tán S3/MinIO** (đã tách sẵn `MediaStorageService` interface) thuộc định hướng mở rộng sau đồ án.
 - **Push Notification chạy nền (FCM)**, phiên bản ứng dụng **iOS** và màn hình **Moderator/Admin trên thiết bị di động** nằm ngoài phạm vi hiện tại (ứng dụng `mobile/` tập trung Android với SSE foreground cho người dùng cuối `USER`; Moderator 24/7 & Admin vận hành trên Web Desktop).
