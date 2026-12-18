@@ -99,21 +99,21 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/feed?page=1&size=20&tab=all\|friends&q=...` | Public / User | Feed công khai (`PUBLISHED`, `PUBLISHED_FLAGGED`), hỗ trợ lọc bài của bạn bè và tìm kiếm từ khóa tùy chọn `q`; **tự động ẩn bài viết 2 chiều (`BLOCKED`)** của người đã chặn hoặc người đã chặn mình |
-| `POST` | `/api/v1/posts` | User | Tạo bài viết mới hoặc bài chia sẻ (`body <= 5000` ký tự, `mediaIds.size() <= 4`, `sharedPostId`), header `Idempotency-Key`; **Publish-First** (trả ngay `visibilityStatus = PUBLISHED`) và đẩy job AI bất đồng bộ |
-| `GET` | `/api/v1/posts/{postId}` | Public / Owner / Mod | Xem chi tiết bài viết (kiểm soát hiển thị RBAC và **chặn 2 chiều `BLOCKED`** giữa tác giả và người xem) |
+| `GET` | `/api/v1/feed?page=1&size=20&tab=all\|friends&q=...` | Public / User | Feed công khai (`PUBLISHED`, `PUBLISHED_FLAGGED`), chỉ trả bài ngoài nhóm (`group_id IS NULL`), bài nhóm `PUBLIC` và bài nhóm `PRIVATE` mà người gọi là thành viên `APPROVED` (Guest tuyệt đối không thấy bài nhóm `PRIVATE`); hỗ trợ lọc bài của bạn bè và tìm kiếm từ khóa tùy chọn `q`; **tự động ẩn bài viết 2 chiều (`BLOCKED`)** của người đã chặn hoặc người đã chặn mình |
+| `POST` | `/api/v1/posts` | User | Tạo bài viết mới, bài trong nhóm cộng đồng hoặc bài chia sẻ (`body <= 5000` ký tự, `mediaIds.size() <= 4`, `sharedPostId`, tùy chọn **`groupId: "uuid \| null"`** kiểm tra tác giả là thành viên `APPROVED` của nhóm), header `Idempotency-Key`; **cấm chia sẻ (`sharedPostId`) bài viết từ nhóm `PRIVATE` ra ngoài (`403 FORBIDDEN`)**; **Publish-First** (trả ngay `visibilityStatus = PUBLISHED`) và đẩy job AI bất đồng bộ |
+| `GET` | `/api/v1/posts/{postId}` | Public / Owner / Mod | Xem chi tiết bài viết (kiểm soát hiển thị RBAC, **kiểm tra thành viên `APPROVED` nếu bài thuộc nhóm `PRIVATE`** trừ Mod/Admin khi bài vào hàng chờ, và **chặn 2 chiều `BLOCKED`** giữa tác giả và người xem) |
 | `POST` | `/api/v1/posts/{postId}/view` | Public / Auth | Ghi nhận lượt xem bài viết (khử trùng theo `userId`/IP trong cửa sổ `10–15 phút` chống spam F5), cập nhật `viewCount` và tính lại `priorityScore` |
 | `PATCH` | `/api/v1/posts/{postId}` | Owner | Sửa bài viết (tăng `contentRevision`, giữ `PUBLISHED` Publish-First và đẩy job AI mới) |
-| `DELETE` | `/api/v1/posts/{postId}` | Owner | Xóa mềm (`DELETED_BY_AUTHOR`) |
+| `DELETE` | `/api/v1/posts/{postId}` | Owner / Group Owner | Xóa mềm (`DELETED_BY_AUTHOR`, hoặc Chủ nhóm `OWNER` xóa bài vi phạm nội quy trong nhóm kèm ghi `audit_logs`) |
 | `POST` / `DELETE` | `/api/v1/posts/{postId}/like` | User | Thả tim / Bỏ tim bài viết (idempotent) |
-| `POST` | `/api/v1/media/upload` | User | Upload ảnh (`IMAGE`: `image/jpeg`, `image/png`, `image/webp`) kèm **nén tự động 2 lớp + xóa sạch EXIF/GPS cho 100% ảnh + trần DoS `20MB`**, trả `mediaId` — **dùng chung 100% cho cả bài viết và tin nhắn 1–1**: Client tự nén/resize ảnh `> 5MB` (`<= 2048px`) trước khi gửi; Backend đặt trần cứng `spring.servlet.multipart.max-file-size=20MB` (chỉ trả `413 PAYLOAD_TOO_LARGE` khi `> 20MB`), kiểm tra magic bytes MIME thực tế, **luôn chạy `ImageCompressionService` chuẩn hóa hướng EXIF và xóa sạch toàn bộ siêu dữ liệu EXIF / GPS / thông tin thiết bị cho 100% ảnh (kể cả `<= 5MB`)** để bảo vệ vị trí nhà/trường học của trẻ em; nếu vẫn `> 5MB` mới nén/resize xuống `<= 5MB`, rồi mới tính `sha256_checksum` trên tệp cuối và lưu `post_media.file_size_bytes <= 5MB` |
-| `GET` | `/api/v1/media/{mediaId}` | Public / Owner / Participant / Mod | Tải/xem tệp ảnh kèm kiểm tra RBAC bắt buộc + trả **`X-Content-Type-Options: nosniff`**, `Content-Type` chỉ trong whitelist (`image/jpeg`, `image/png`, `image/webp`), `ETag` (theo `sha256_checksum` + `visibility_status`) và `Cache-Control: private, must-revalidate` (hỗ trợ `304 Not Modified`): (1) nếu gắn vào `posts` → kiểm tra theo `posts.visibility_status`; (2) nếu gắn vào `direct_messages` → **chỉ 2 thành viên hội thoại** được tải khi `PUBLISHED`/`PUBLISHED_FLAGGED` (chặn người nhận nếu đã bị rút `HELD_FOR_REVIEW`/`HIDDEN`), Guest & User thứ 3 luôn nhận `403`/`404`, **Moderator/Admin** chỉ được tải khi tin nhắn đã có `Report` hoặc `Appeal` (`review_status IN ('QUEUED','UNDER_REVIEW','APPEALED','APPROVED','REJECTED','RESOLVED')`) |
-| `GET` | `/api/v1/posts/{postId}/comments?page=1&size=50` | Public / Owner / Mod | Danh sách bình luận & cây trả lời theo trình tự thời gian |
+| `POST` | `/api/v1/media/upload` | User | Upload ảnh (`IMAGE`: `image/jpeg`, `image/png`, `image/webp`) kèm **nén tự động 2 lớp + xóa sạch EXIF/GPS cho 100% ảnh + trần DoS `20MB`**, trả `mediaId` — **dùng chung 100% cho bài viết (gồm bài trong nhóm) và tin nhắn (`DIRECT`/`GROUP`)**: Client tự nén/resize ảnh `> 5MB` (`<= 2048px`) trước khi gửi; Backend đặt trần cứng `spring.servlet.multipart.max-file-size=20MB` (chỉ trả `413 PAYLOAD_TOO_LARGE` khi `> 20MB`), kiểm tra magic bytes MIME thực tế, **luôn chạy `ImageCompressionService` chuẩn hóa hướng EXIF và xóa sạch toàn bộ siêu dữ liệu EXIF / GPS / thông tin thiết bị cho 100% ảnh (kể cả `<= 5MB`)** để bảo vệ vị trí nhà/trường học của trẻ em; nếu vẫn `> 5MB` mới nén/resize xuống `<= 5MB`, rồi mới tính `sha256_checksum` trên tệp cuối và lưu `post_media.file_size_bytes <= 5MB` |
+| `GET` | `/api/v1/media/{mediaId}` | Public / Owner / Participant / Mod | Tải/xem tệp ảnh kèm kiểm tra RBAC bắt buộc + trả **`X-Content-Type-Options: nosniff`**, `Content-Type` chỉ trong whitelist (`image/jpeg`, `image/png`, `image/webp`), `ETag` (theo `sha256_checksum` + `visibility_status`) và `Cache-Control: private, must-revalidate` (hỗ trợ `304 Not Modified`): (1) nếu gắn vào `posts` → kiểm tra theo `posts.visibility_status` **và tư cách thành viên `APPROVED` nếu bài thuộc nhóm `PRIVATE`**; (2) nếu gắn vào `direct_messages` (`DIRECT` & `GROUP`) → **chỉ các thành viên hiện tại trong `conversation_participants`** được tải khi `PUBLISHED`/`PUBLISHED_FLAGGED` (chặn người nhận nếu đã bị rút `HELD_FOR_REVIEW`/`HIDDEN` hoặc đã bị chặn 2 chiều `BLOCKED` với người gửi), Guest & người ngoài luôn nhận `403`/`404`, **Moderator/Admin** chỉ được tải khi tin nhắn đã có `Report` hoặc `Appeal` (`review_status IN ('QUEUED','UNDER_REVIEW','APPEALED','APPROVED','REJECTED','RESOLVED')`) |
+| `GET` | `/api/v1/posts/{postId}/comments?page=1&size=50` | Public / Owner / Mod | Danh sách bình luận & cây trả lời theo trình tự thời gian (**kiểm tra thành viên `APPROVED` nếu bài thuộc nhóm `PRIVATE`**, trừ Mod/Admin khi bài vào hàng chờ) |
 | `POST` | `/api/v1/posts/{postId}/comments` | User | Tạo bình luận / trả lời (`body <= 2000` ký tự, `parentId`), header `Idempotency-Key`; **Publish-First** (`PUBLISHED`) và đẩy job AI bất đồng bộ |
 | `PATCH` | `/api/v1/comments/{commentId}` | Owner | Sửa bình luận (tăng `contentRevision`, giữ `PUBLISHED` Publish-First và đẩy job AI mới) |
 | `DELETE` | `/api/v1/comments/{commentId}` | Owner | Xóa mềm bình luận |
 | `POST` / `DELETE` | `/api/v1/comments/{commentId}/like` | User | Thả tim / Bỏ tim bình luận |
-| `GET` | `/api/v1/me/moderation-items?page=1&size=20` | User | Xem trạng thái kiểm duyệt tất cả **bài viết, bình luận và tin nhắn 1–1 (`DIRECT_MESSAGE`) của chính người gửi** bị tạm giữ/ẩn (`HELD_FOR_REVIEW`, `HIDDEN`), trả kèm nội dung/caption tóm tắt và thời gian tạo để người gửi nhận diện và gửi kháng nghị (`POST /api/v1/appeals`) |
+| `GET` | `/api/v1/me/moderation-items?page=1&size=20` | User | Xem trạng thái kiểm duyệt tất cả **bài viết (gồm bài trong nhóm), bình luận và tin nhắn (`DIRECT_MESSAGE`, cả chat 1–1 & nhóm chat) của chính người gửi** bị tạm giữ/ẩn (`HELD_FOR_REVIEW`, `HIDDEN`), trả kèm nội dung/caption tóm tắt và thời gian tạo để người gửi nhận diện và gửi kháng nghị (`POST /api/v1/appeals`) |
 
 **`PostResponse` mẫu:**
 ```json
@@ -126,6 +126,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
     "avatarUrl": null
   },
   "body": "Hôm nay trời đẹp quá mọi người ơi!",
+  "group": null,
   "sharedPost": null,
   "media": [
     {
@@ -151,22 +152,28 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
   "updatedAt": "2026-12-16T08:00:02Z"
 }
 ```
+*(Trường `"group"` có dạng `{ "id": "group-uuid", "name": "CLB Vẽ Tranh", "privacy": "PUBLIC" }` nếu bài viết thuộc nhóm cộng đồng, hoặc `null` nếu là bài cá nhân.)*
 
 ---
 
-## 5. Nhóm Kết bạn, Chặn & Nhắn tin Riêng tư (Friendship & Direct Messaging)
+## 5. Nhóm Kết bạn, Chặn, Nhắn tin (1–1 & Nhóm chat) & Nhóm cộng đồng
 
+### 5.1. Kết bạn, Chặn, Nhắn tin 1–1 (`DIRECT`) & Nhóm chat (`GROUP` — không giới hạn thành viên)
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/friends?status=ACCEPTED\|PENDING_INCOMING\|PENDING_OUTGOING\|BLOCKED` | User | Danh sách bạn bè, lời mời đến/đi hoặc người đã chặn |
 | `POST` | `/api/v1/friends/requests` | User | Gửi lời mời kết bạn (`{ "targetUserId": "uuid" }`) |
 | `POST` | `/api/v1/friends/requests/{friendshipId}/accept` | User | Chấp nhận lời mời kết bạn |
 | `DELETE` | `/api/v1/friends/{targetUserId}` | User | Từ chối / Hủy lời mời / Hủy kết bạn |
-| `POST` / `DELETE` | `/api/v1/users/{targetUserId}/block` | User | Chặn / Bỏ chặn người dùng (ngăn nhắn tin, kết bạn, bình luận) |
-| `GET` | `/api/v1/conversations?page=1&size=20` | User | Danh sách cuộc hội thoại 1–1 sắp theo `lastMessageAt DESC`, mỗi phần tử trả thêm **`unreadCount`** (tính từ `conversation_participants.last_read_at`, không đổi schema DB) và **`lastMessagePreview`** để hiện badge chưa đọc trên Navbar Web & Bottom Tab Android |
-| `POST` | `/api/v1/conversations` | User | Mở hoặc lấy cuộc hội thoại 1–1 với `{ "participantId": "uuid" }` — **chỉ cho phép khi 2 người đã là bạn bè (`ACCEPTED`) và không chặn nhau** (Stranger DM Protection, trả `403 FORBIDDEN` nếu chưa kết bạn) |
-| `GET` | `/api/v1/conversations/{conversationId}/messages?page=1&size=30` | Participant | Tải lịch sử tin nhắn trong hội thoại |
-| `POST` | `/api/v1/conversations/{conversationId}/messages` | Participant | Gửi tin nhắn mới (`{ "body": "... (<= 2000 ký tự)", "mediaId": "uuid \| null" }`, header `Idempotency-Key`, yêu cầu 2 bên vẫn đang là bạn bè `ACCEPTED` và không chặn nhau); bắt buộc có `body` không rỗng hoặc `mediaId`; kiểm tra `mediaId` thuộc `uploader_id = currentUser` và chưa gắn vào bài viết/tin nhắn nào khác |
+| `POST` / `DELETE` | `/api/v1/users/{targetUserId}/block` | User | Chặn / Bỏ chặn người dùng (ngăn nhắn tin 1–1, kết bạn, mời vào nhóm, bình luận, ẩn bài 2 chiều; trong cùng nhóm chat ẩn nội dung tin của người bị chặn bằng placeholder & không đẩy SSE) |
+| `GET` | `/api/v1/conversations?page=1&size=20` | User | Danh sách hội thoại (`DIRECT` & `GROUP`) sắp theo `lastMessageAt DESC`; **không trả toàn bộ mảng thành viên**, mỗi phần tử chỉ trả `type`, `name`, `avatarUrl`, `memberCount`, tối đa `3–4` `previewParticipants`, **`unreadCount`** (tính từ `conversation_participants.last_read_at`, không đổi schema DB) và **`lastMessagePreview`** |
+| `POST` | `/api/v1/conversations` | User | Mở hội thoại 1–1 (`{ "type": "DIRECT", "participantId": "uuid" }` — chỉ cho phép khi 2 người đã là bạn bè `ACCEPTED` và không chặn nhau, trả `403` nếu chưa kết bạn) **hoặc** tạo **Nhóm chat** (`{ "type": "GROUP", "name": "...", "avatarUrl": "...", "participantIds": [...] }` — **không giới hạn tổng số thành viên**, tối đa **`50` `userId`/lượt mời** kèm Rate Limiting `429`, mọi người được mời đều phải là bạn bè `ACCEPTED` và không chặn nhau; `name` kiểm duyệt từ cấm, `avatarUrl` preset whitelist) |
+| `GET` | `/api/v1/conversations/{conversationId}/members?q=&page=1&size=20` | Participant | Danh sách đầy đủ thành viên hội thoại có phân trang (`PageResponse`) & **tìm kiếm thành viên theo `q`** (tái sử dụng GIN `pg_trgm` trên `users(username, display_name)`) kèm `role` (`OWNER` \| `MEMBER`) & `joinedAt` |
+| `PATCH` | `/api/v1/conversations/{conversationId}` | Group Owner | Chủ nhóm chat (`OWNER`) đổi tên nhóm (`name`, kiểm duyệt từ cấm) hoặc `avatarUrl` (preset whitelist an toàn) |
+| `POST` | `/api/v1/conversations/{conversationId}/members` | Participant | Mời thêm bạn bè vào Nhóm chat (`{ "participantIds": [...] }` — tối đa **`50` `userId`/lượt** kèm Rate Limiting `429`, đều là bạn bè `ACCEPTED` và không chặn nhau) |
+| `DELETE` | `/api/v1/conversations/{conversationId}/members/{userId}` | Self / Group Owner | Tự rời nhóm chat hoặc `OWNER` gỡ thành viên (khi `OWNER` rời nhóm mà vẫn còn người khác, tự động chuyển `OWNER` cho thành viên tham gia sớm nhất `ORDER BY joined_at ASC`; nếu là người cuối cùng thì giữ lịch sử hội thoại rỗng) |
+| `GET` | `/api/v1/conversations/{conversationId}/messages?page=1&size=30` | Participant | Tải lịch sử tin nhắn trong hội thoại (`DIRECT` & `GROUP`); trong nhóm chat nếu người xem đã chặn người gửi (`BLOCKED`), API thay nội dung bằng placeholder (*"Tin nhắn từ người bạn đã chặn"*) và ẩn `media` |
+| `POST` | `/api/v1/conversations/{conversationId}/messages` | Participant | Gửi tin nhắn mới (`{ "body": "... (<= 2000 ký tự)", "mediaId": "uuid \| null" }`, header `Idempotency-Key`; với `DIRECT` yêu cầu 2 bên vẫn là bạn bè `ACCEPTED` và không chặn nhau, với `GROUP` yêu cầu là thành viên hiện tại); bắt buộc có `body` không rỗng hoặc `mediaId`; kiểm tra `mediaId` thuộc `uploader_id = currentUser` và chưa gắn vào bài viết/tin nhắn nào khác; bắn SSE chạy `@Async` ngoài `@Transactional` chỉ tới thành viên đang online (loại trừ người đã chặn người gửi) |
 | `POST` | `/api/v1/conversations/{conversationId}/read` | Participant | Đánh dấu đã đọc tin nhắn mới nhất |
 
 **`POST /api/v1/conversations/{conversationId}/messages` — Request & Response (`201 Created`):**
@@ -194,7 +201,22 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
   "createdAt": "2026-12-17T09:10:00Z"
 }
 ```
-*(Nếu là tin nhắn chỉ có văn bản thì `"media": null`. Với tin nhắn có `mediaId`, AI chạy Zero-Human-Eyes bất đồng bộ và bắn SSE `moderation.updated` tới cả 2 thành viên để **tạm ẩn khỏi khung chat (`HELD_FOR_REVIEW`)** khi `HIGH` hoặc **tự xóa mềm (`HIDDEN`)** khi `CRITICAL` — không làm mờ cho trẻ bấm xem — nhưng luôn giữ `review_status = NOT_REQUIRED` trừ khi có `Report` hoặc `Appeal`.)*
+*(Nếu là tin nhắn chỉ có văn bản thì `"media": null`. Với tin nhắn có `mediaId` — cả `DIRECT` 1–1 & `GROUP` nhóm chat — AI chạy Zero-Human-Eyes bất đồng bộ và bắn SSE `moderation.updated` `@Async` tới các thành viên đang online để **tạm ẩn khỏi khung chat (`HELD_FOR_REVIEW`)** khi `HIGH` hoặc **tự xóa mềm (`HIDDEN`)** khi `CRITICAL` — không làm mờ cho trẻ bấm xem — nhưng luôn giữ `review_status = NOT_REQUIRED` trừ khi có `Report` hoặc `Appeal`.)*
+
+### 5.2. Nhóm cộng đồng (`Community Groups` — không giới hạn thành viên)
+| Method | Endpoint | Quyền | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/groups?q=&filter=all\|joined&page=1&size=20` | Public / User | **Tìm kiếm & khám phá nhóm cộng đồng** (dùng GIN `pg_trgm` trên `groups.name`) hoặc lọc nhóm đã tham gia (`filter=joined`); trả cả nhóm `PUBLIC` và `PRIVATE`, nhưng nhóm `PRIVATE` **chỉ trả metadata cơ bản** (`id`, `name`, `description`, `avatarUrl`, `privacy`, `memberCount`, `membershipStatus`) để tìm và xin tham gia — tuyệt đối không lộ bài viết hay danh sách thành viên |
+| `POST` | `/api/v1/groups` | User | Tạo nhóm cộng đồng mới (`{ "name", "description", "avatarUrl", "privacy": "PUBLIC" \| "PRIVATE" }`; `name` & `description` kiểm duyệt từ cấm trước khi lưu; `avatarUrl` validate preset whitelist an toàn; người tạo tự động thành `OWNER` / `APPROVED`) |
+| `GET` | `/api/v1/groups/{groupId}` | Public / User | Chi tiết nhóm kèm `membershipStatus` (`NONE` \| `PENDING` \| `APPROVED`), `myRole` (`OWNER` \| `MEMBER` \| `null`) và `memberCount` |
+| `PATCH` | `/api/v1/groups/{groupId}` | Group Owner | Chủ nhóm (`OWNER`) cập nhật `name`, `description` (kiểm duyệt từ cấm), `avatarUrl` (preset whitelist) hoặc `privacy` (`PUBLIC` \| `PRIVATE`) |
+| `POST` | `/api/v1/groups/{groupId}/join` | User | Tham gia nhóm: vào ngay nếu `PUBLIC` (`APPROVED`), hoặc tạo đơn chờ duyệt nếu `PRIVATE` (`PENDING`) |
+| `DELETE` | `/api/v1/groups/{groupId}/leave` | Member | Rời nhóm cộng đồng; nếu `OWNER` rời nhóm mà vẫn còn thành viên `APPROVED`, tự động chuyển `OWNER` cho thành viên tham gia sớm nhất (`ORDER BY joined_at ASC`), nếu là người cuối cùng thì đánh dấu `groups.status = 'ARCHIVED'` |
+| `GET` | `/api/v1/groups/{groupId}/members?status=APPROVED\|PENDING&q=&page=1&size=20` | Member / Group Owner | Danh sách & **tìm kiếm thành viên trong nhóm theo `q`** (`username`/`displayName`, tái sử dụng GIN `pg_trgm` trên `users(username, display_name)`) có phân trang (`PageResponse`; nhóm `PRIVATE` chỉ mở cho thành viên `APPROVED`, lọc `status=PENDING` chỉ dành cho `OWNER`) |
+| `POST` | `/api/v1/groups/{groupId}/members` | Group Owner | Chủ nhóm mời bạn bè (`{ "userIds": [...] }` — tối đa **`50` `userId`/lượt** kèm Rate Limiting `429`, đều là bạn bè `ACCEPTED` và không chặn nhau) |
+| `POST` | `/api/v1/groups/{groupId}/members/{userId}/approve` | Group Owner | Chủ nhóm duyệt đơn tham gia nhóm `PRIVATE` (`PENDING` → `APPROVED`) |
+| `DELETE` | `/api/v1/groups/{groupId}/members/{userId}` | Group Owner | Chủ nhóm từ chối đơn `PENDING` hoặc gỡ thành viên khỏi nhóm |
+| `GET` | `/api/v1/groups/{groupId}/posts?q=&page=1&size=20` | Public / Member | Bảng tin & **tìm kiếm bài viết trong nhóm theo `q`** (`posts.group_id = groupId`, tái sử dụng GIN `pg_trgm` trên `posts(body)`, kiểm tra RBAC chặt thành viên `APPROVED` với nhóm `PRIVATE` và loại trừ bài viết của tài khoản bị chặn 2 chiều `BLOCKED`) |
 
 ---
 
@@ -294,7 +316,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 3. Các loại sự kiện (`event:`):
    - `moderation.updated`:
      - **Với `POST` / `COMMENT`:** gửi cho tác giả nội dung và cập nhật realtime trên Feed/Thread khi văn bản/OCR đạt mức `HIGH` (`PUBLISHED_FLAGGED`), văn bản/OCR đạt mức `CRITICAL` tự rút tạm (`HELD_FOR_REVIEW`), **ảnh Visual Safety mức `HIGH` (`0.70–0.85`) tạm ẩn ngay (`HELD_FOR_REVIEW`, `QUEUED`)**, hoặc **ảnh Visual Safety mức `CRITICAL` (`>= 0.85`) tự động xóa mềm ngay (`HIDDEN`, `NOT_REQUIRED`)**.
-     - **Với `DIRECT_MESSAGE` có ảnh (Zero-Human-Eyes Shield):** phát tới **cả 2 thành viên hội thoại** (Web & Android foreground) để tự động **tạm ẩn ngay (`HIGH` → `HELD_FOR_REVIEW`)** hoặc **tự động xóa mềm ngay (`CRITICAL` → `HIDDEN`)** kèm thẻ thông báo trạng thái (tuyệt đối không làm mờ để trẻ bấm xem), vẫn giữ **`review_status = NOT_REQUIRED`** trừ khi có `Report` hoặc `Appeal`.
+     - **Với `DIRECT_MESSAGE` có ảnh (Zero-Human-Eyes Shield — dùng chung cho `DIRECT` & `GROUP`):** phát `@Async` ngoài `@Transactional` tới **các thành viên đang mở kết nối SSE trong `conversation_participants`** (Web & Android foreground, loại trừ người đã chặn người gửi) để tự động **tạm ẩn ngay (`HIGH` → `HELD_FOR_REVIEW`)** hoặc **tự động xóa mềm ngay (`CRITICAL` → `HIDDEN`)** kèm thẻ thông báo trạng thái (tuyệt đối không làm mờ để trẻ bấm xem), vẫn giữ **`review_status = NOT_REQUIRED`** trừ khi có `Report` hoặc `Appeal`.
      ```json
      {
        "entityType": "POST",
@@ -320,7 +342,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
      }
      ```
      *(Lưu ý chống treo bài: nếu kết nối SSE của Moderator đang `ON_DUTY` bị ngắt quá `2–3 phút` không nối lại, Backend tự chuyển `is_on_duty = false` và nhả toàn bộ `review_claims`.)*
-   - `dm.message_received` *(gửi cho người nhận tin nhắn)*: đẩy tin nhắn mới vào màn hình chat.
+   - `dm.message_received` *(gửi `@Async` ngoài `@Transactional` tới các thành viên đang mở kết nối SSE trong hội thoại `DIRECT`/`GROUP`, loại trừ người gửi và người đã chặn người gửi)*: đẩy tin nhắn mới vào màn hình chat.
 
 ---
 
