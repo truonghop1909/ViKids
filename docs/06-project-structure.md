@@ -27,7 +27,7 @@ lamDoAnBanMoi/
 │   ├── architecture.md                         # Kiến trúc 3 tầng, AI Text / Image (OCR & Visual Safety) / Context & Mod 24/7
 │   ├── 01-srs-and-use-cases.md                 # SRS, Use Cases (Social + AI + Mod 24/7) & RBAC
 │   ├── 02-business-flows.md                    # Luồng nghiệp vụ, State Machine, Policy v1.0 & Quyết định KT
-│   ├── 03-database-design.md                   # CSDL 18 bảng PostgreSQL 16, ERD & Flyway V1–V5
+│   ├── 03-database-design.md                   # CSDL 20 bảng PostgreSQL 16, ERD & Flyway V1–V5
 │   ├── api-contracts.md                        # Giao kèo REST API (đủ JSON), Admin, SSE & Internal AI
 │   ├── 05-project-rules.md                     # Quy tắc kỹ thuật, bảo mật, ML & DoD
 │   ├── 06-project-structure.md                 # Cây thư mục dự án (tài liệu này)
@@ -180,7 +180,7 @@ backend/
     │   │   │   ├── FriendshipController.java
     │   │   │   ├── FriendshipService.java
     │   │   │   └── FriendshipDtos.java
-    │   │   ├── chat/                           # UC-04: Nhắn tin riêng tư 1–1 (văn bản & ảnh media_id), Zero-Human-Eyes Shield & ngữ cảnh khi bị Report/Appeal
+    │   │   ├── chat/                           # UC-04: Nhắn tin 1–1 (DIRECT) & Nhóm chat (GROUP, không giới hạn thành viên, phân trang members, @Async SSE fan-out, placeholder khi chặn), Zero-Human-Eyes Shield & ngữ cảnh khi bị Report/Appeal
     │   │   │   ├── ConversationEntity.java
     │   │   │   ├── ConversationParticipantEntity.java
     │   │   │   ├── DirectMessageEntity.java
@@ -189,6 +189,14 @@ backend/
     │   │   │   ├── ChatController.java
     │   │   │   ├── ChatService.java
     │   │   │   └── ChatDtos.java
+    │   │   ├── group/                          # UC-04: Nhóm cộng đồng (PUBLIC / PRIVATE, không giới hạn thành viên, duyệt đơn, RBAC nhóm kín)
+    │   │   │   ├── GroupEntity.java
+    │   │   │   ├── GroupMemberEntity.java
+    │   │   │   ├── GroupRepository.java
+    │   │   │   ├── GroupMemberRepository.java
+    │   │   │   ├── GroupController.java
+    │   │   │   ├── GroupService.java
+    │   │   │   └── GroupDtos.java
     │   │   ├── moderation/                     # UC-06..UC-11: Hàng đợi, Worker, Policy Engine, Duyệt 24/7
     │   │   │   ├── entity/
     │   │   │   │   ├── ModerationJobEntity.java
@@ -246,9 +254,9 @@ backend/
     │       └── db/migration/
     │           ├── V1__init_schema.sql
     │           ├── V2__social_moderation_core.sql
-    │           ├── V3__social_interactions_and_chat.sql
+    │           ├── V3__social_interactions_and_chat.sql # 8 bảng (gồm groups, group_members, conversations GROUP & ALTER TABLE posts ADD group_id)
     │           ├── V4__harassment_events.sql
-    │           └── V5__moderator_duty_status.sql # (Chặng 5) Bổ sung is_on_duty, duty_updated_at & partial index trên users (giữ nguyên 18 bảng)
+    │           └── V5__moderator_duty_status.sql # (Chặng 5) Bổ sung is_on_duty, duty_updated_at & partial index trên users (giữ nguyên 20 bảng)
     └── test/
         ├── java/com/vikids/social/
         │   ├── ViKidsApplicationTests.java
@@ -346,7 +354,10 @@ frontend/
     │   ├── posts/[postId]/page.tsx             # Chi tiết bài viết, Share, Like & Cây bình luận kéo dài
     │   ├── profile/[username]/page.tsx         # Trang cá nhân, nút Kết bạn / Chặn / Nhắn tin / Báo cáo người dùng (USER)
     │   ├── friends/page.tsx                    # Quản lý bạn bè, lời mời & danh sách chặn
-    │   ├── messages/page.tsx                   # Nhắn tin riêng tư 1–1 realtime + nút Báo cáo tin nhắn
+    │   ├── groups/
+    │   │   ├── page.tsx                        # Khám phá Nhóm cộng đồng & danh sách nhóm đã tham gia
+    │   │   └── [groupId]/page.tsx              # Chi tiết nhóm, bảng tin trong nhóm, quản lý thành viên & duyệt đơn PRIVATE
+    │   ├── messages/page.tsx                   # Nhắn tin 1–1 & Nhóm chat (GROUP) realtime + nút Báo cáo tin nhắn
     │   ├── me/moderation/page.tsx              # Theo dõi trạng thái kiểm duyệt & kháng nghị cá nhân
     │   ├── moderation/                         # Khu vực Kiểm duyệt viên người Việt 24/7
     │   │   ├── layout.tsx                      # Sidebar + nút gạt DutyToggle (ON_DUTY/OFF_DUTY) + thanh SLA / Queue Stats
@@ -364,7 +375,8 @@ frontend/
     │   ├── feed/{PostComposer.tsx, PostCard.tsx, SharePostModal.tsx, FeedList.tsx} # PostComposer tự nén/resize ảnh >5MB (<=2048px, <=5MB) bằng Canvas/browser-image-compression
     │   ├── comments/{CommentTree.tsx, CommentForm.tsx}
     │   ├── friends/{FriendActionButtons.tsx, FriendList.tsx}
-    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx} # Tự nén ảnh >5MB (Canvas/browser-image-compression -> <=5MB), không làm mờ cho trẻ bấm xem: ẩn ngay khi HIGH (HELD_FOR_REVIEW) hoặc tự xóa mềm khi CRITICAL (HIDDEN) kèm nút Báo cáo/Chặn nhanh
+    │   ├── groups/{GroupCard.tsx, CreateGroupModal.tsx, GroupMemberPanel.tsx, GroupFeed.tsx}
+    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx} # Hỗ trợ chat 1–1 & Nhóm chat (tạo nhóm, phân trang thành viên, placeholder khi chặn), tự nén ảnh >5MB (Canvas/browser-image-compression -> <=5MB), không làm mờ cho trẻ bấm xem: ẩn ngay khi HIGH (HELD_FOR_REVIEW) hoặc tự xóa mềm khi CRITICAL (HIDDEN) kèm nút Báo cáo/Chặn nhanh
     │   ├── reports/ReportModal.tsx             # Hỗ trợ POST / COMMENT / DIRECT_MESSAGE / USER
     │   ├── appeals/AppealModal.tsx
     │   └── moderation/
@@ -385,7 +397,8 @@ frontend/
         └── types/                              # TypeScript interfaces khớp 100% docs/api-contracts.md
             ├── auth.ts
             ├── content.ts
-            ├── social.ts                       # Friends, Block, Conversations, DirectMessages
+            ├── social.ts                       # Friends, Block, Conversations (DIRECT & GROUP), DirectMessages
+            ├── group.ts                        # Community Groups & GroupMembers
             ├── moderation.ts
             └── events.ts
 ```
@@ -407,13 +420,15 @@ mobile/
 │   │   ├── login.tsx                           # Đăng nhập
 │   │   └── register.tsx                        # Đăng ký
 │   ├── (tabs)/
-│   │   ├── _layout.tsx                         # Bottom Tab Navigation (Feed, Bạn bè, Tin nhắn, Cá nhân)
+│   │   ├── _layout.tsx                         # Bottom Tab Navigation (Feed, Nhóm, Bạn bè, Tin nhắn, Cá nhân)
 │   │   ├── index.tsx                           # Social Feed (Tất cả / Bạn bè) + nút đăng bài
+│   │   ├── groups.tsx                          # Khám phá Nhóm cộng đồng & danh sách nhóm đã tham gia
 │   │   ├── friends.tsx                         # Danh sách bạn bè, lời mời kết bạn & danh sách chặn
-│   │   ├── messages.tsx                        # Danh sách hội thoại 1–1
+│   │   ├── messages.tsx                        # Danh sách hội thoại 1–1 & Nhóm chat (kèm unreadCount)
 │   │   └── profile.tsx                         # Hồ sơ cá nhân, lối vào /me/moderation & Đăng xuất
 │   ├── posts/[postId].tsx                      # Chi tiết bài viết, thả tim, chia sẻ & cây bình luận đa cấp
-│   ├── chat/[conversationId].tsx               # Cửa sổ chat 1–1 realtime + nút Báo cáo tin nhắn
+│   ├── groups/[groupId].tsx                    # Chi tiết Nhóm cộng đồng, bảng tin nhóm & quản lý thành viên
+│   ├── chat/[conversationId].tsx               # Cửa sổ chat 1–1 & Nhóm chat realtime + nút Báo cáo tin nhắn
 │   ├── me/moderation.tsx                       # Theo dõi trạng thái kiểm duyệt nội dung cá nhân & Kháng nghị
 │   └── profile/[username].tsx                  # Hồ sơ người dùng khác (Kết bạn / Chặn / Nhắn tin / Báo cáo người dùng)
 └── src/
@@ -427,7 +442,8 @@ mobile/
     │   ├── feed/                               # PostComposer (text + expo-image-picker + expo-image-manipulator tự nén <= 5MB, <= 2048px), PostCard, SharePostModal
     │   ├── comments/                           # CommentTree (depth <= 32), CommentForm
     │   ├── friends/                            # FriendActionButtons, FriendList
-    │   ├── chat/                               # ConversationList, ChatWindow (expo-image-picker + expo-image-manipulator tự nén <= 5MB & tự tạm ẩn HIGH / xóa mềm CRITICAL realtime qua SSE foreground, không làm mờ cho bấm xem)
+    │   ├── groups/                             # GroupCard, CreateGroupModal, GroupMemberSheet, GroupFeed
+    │   ├── chat/                               # ConversationList, ChatWindow (1–1 & Nhóm chat, expo-image-picker + expo-image-manipulator tự nén <= 5MB, placeholder khi chặn & tự tạm ẩn HIGH / xóa mềm CRITICAL realtime qua SSE foreground, không làm mờ cho bấm xem)
     │   ├── reports/                            # ReportModal (POST / COMMENT / DIRECT_MESSAGE / USER)
     │   └── appeals/                            # AppealModal (gửi kháng nghị cho nội dung HIDDEN / HELD_FOR_REVIEW)
     ├── hooks/
@@ -443,6 +459,7 @@ mobile/
             ├── auth.ts
             ├── content.ts
             ├── social.ts
+            ├── group.ts
             ├── moderation.ts
             └── events.ts
 ```

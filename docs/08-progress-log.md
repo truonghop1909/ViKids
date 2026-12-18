@@ -26,6 +26,40 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-18 10:25] — `P1-05` — Hoàn thiện đặc tả 3 phạm vi Tìm kiếm Nhóm cộng đồng & Tìm kiếm Thành viên Nhóm chat (`?q=`, tái sử dụng GIN `pg_trgm`)
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE` / `MOB`
+- **Đã hoàn thành:**
+  - **Tìm kiếm thành viên Nhóm chat:** Mở rộng `GET /api/v1/conversations/{conversationId}/members?q=&page=1&size=20` tái sử dụng GIN `pg_trgm` trên `users(username, display_name)`.
+  - **Đủ 3 phạm vi tìm kiếm Nhóm cộng đồng (không thêm bảng/index mới):**
+    1. **Tìm kiếm nhóm (`GET /api/v1/groups?q=&filter=all|joined&page=1&size=20`):** dùng GIN `pg_trgm` trên `groups(name)`, trả cả nhóm `PUBLIC` và `PRIVATE` nhưng nhóm `PRIVATE` **chỉ trả metadata cơ bản** (`id`, `name`, `description`, `avatarUrl`, `privacy`, `memberCount`, `membershipStatus`) để tìm và xin tham gia — tuyệt đối không lộ bài viết hay thành viên.
+    2. **Tìm kiếm bài viết trong nhóm (`GET /api/v1/groups/{groupId}/posts?q=&page=1&size=20`):** tái sử dụng GIN `pg_trgm` trên `posts(body)`, khóa chặt RBAC nhóm `PRIVATE` và loại trừ chặn 2 chiều `BLOCKED`.
+    3. **Tìm kiếm thành viên trong nhóm (`GET /api/v1/groups/{groupId}/members?status=APPROVED|PENDING&q=&page=1&size=20`):** tái sử dụng GIN `pg_trgm` trên `users(username, display_name)` (chỉ `OWNER` xem `PENDING`, chỉ thành viên `APPROVED` xem danh sách thành viên nhóm `PRIVATE`).
+  - Cập nhật đồng bộ UI Web (`P2-13`, `P2-15` có thanh tìm kiếm nhóm, bài trong nhóm & thành viên Debounce `300–400ms`), Mobile Android (`P7-02`, `P7-04`) và test tích hợp (`P8-01`).
+- **Tệp thay đổi chính (7 tệp bổ sung hoàn thiện bộ 11 tệp Phương án 3):**
+  - `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/api-contracts.md`, `docs/05-project-rules.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Quét toàn văn toàn bộ 11 tài liệu đặc tả: thống nhất **20 bảng** (`V1`–`V5`, **0** dòng ghi nhầm `"18 bảng"`), đủ 4 endpoint `?q=` cho nhóm cộng đồng & nhóm chat tái sử dụng GIN `pg_trgm`, nhóm `PRIVATE` chỉ trả metadata cơ bản khi tìm kiếm và bị khóa chặt ở Feed/Post/Comments/Members/Media + cấm Share `403`, giữ nguyên 2 Partial Unique Index trên `reports` và xóa sạch EXIF/GPS cho 100% ảnh upload.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai Chặng 2 (`P2-01` → `P2-02` → `P2-03` → `P2-04`) theo `docs/07-implementation-tasks.md` và `RULE-W02`.
+
+### [2026-12-18 10:15] — `P1-05` — Tích hợp Phương án 3: Nhóm chat (`GROUP`) & Nhóm cộng đồng (`groups`, không giới hạn thành viên), nâng CSDL 18 → 20 bảng & chốt đồng bộ bảo mật/hiệu năng/UX
+- **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE` / `MOB`
+- **Đã hoàn thành:**
+  - **Cơ sở dữ liệu (18 → 20 bảng, giữ nguyên Flyway `V1`–`V5`, không sửa `V1`):**
+    - Mở rộng `conversations` (`type IN ('DIRECT','GROUP')`, `name`, `avatar_url`, `created_by`) & `conversation_participants` (`role IN ('OWNER','MEMBER')`, index `(user_id, conversation_id)` & `(conversation_id, joined_at ASC)`) trong `V3__social_interactions_and_chat.sql` để hỗ trợ **Nhóm chat (`GROUP` — 0 bảng mới)** dùng chung `direct_messages` (`entity_type = 'DIRECT_MESSAGE'`).
+    - Thêm đúng 2 bảng Nhóm cộng đồng trong `V3`: **`groups`** (có GIN `pg_trgm` trên `groups(name)`) và **`group_members`** (index `(user_id, status)` & `(group_id, status, joined_at DESC)`), sau đó chạy `ALTER TABLE posts ADD COLUMN group_id UUID NULL REFERENCES groups(id)` + partial index `(group_id, visibility_status, created_at DESC) WHERE group_id IS NOT NULL` ngay trong `V3` (KHÔNG tạo FK sang `groups` ở `V2`).
+  - **Nghiệp vụ, Bảo mật & Hiệu năng cho nhóm không giới hạn thành viên:**
+    - **Nhóm chat (`GROUP`):** Không giới hạn tổng số thành viên, giới hạn batch mời tối đa `50` bạn bè `ACCEPTED`/lượt (+ Rate Limiting `429`); phân trang thành viên tại `GET /conversations/{id}/members`; `GET /conversations` chỉ trả `type`, `name`, `avatarUrl`, `memberCount`, `3–4` `previewParticipants`, `unreadCount`, `lastMessagePreview`; khi `OWNER` rời nhóm tự chuyển quyền theo `ORDER BY joined_at ASC`; khi A chặn (`BLOCKED`) B trong cùng nhóm chat, API tự ẩn tin nhắn của B với A bằng placeholder (*"Tin nhắn từ người bạn đã chặn"*) & không đẩy SSE của B cho A; bắn SSE chạy `@Async` ngoài `@Transactional` chỉ fan-out tới thành viên đang online; giữ nguyên Zero-Human-Eyes Shield (`RULE-S07`) cho ảnh trong cả `DIRECT` & `GROUP`.
+    - **Nhóm cộng đồng (`groups`):** Tạo nhóm `PUBLIC`/`PRIVATE` (`name`/`description` kiểm duyệt từ cấm, `avatarUrl` preset whitelist), `OWNER` duyệt/gỡ thành viên, mời tối đa `50` bạn bè/lượt, sửa nhóm, xóa bài vi phạm nội quy (ghi `audit_logs`), tự chuyển `OWNER` khi rời nhóm hoặc `ARCHIVED` nếu là người cuối cùng; tái sử dụng 100% Publish-First + AI 3 trọng tâm + Mod 24/7; khóa chặt rò rỉ nhóm `PRIVATE` ở Feed/Post/Comments/Media, **cấm Share bài nhóm `PRIVATE` ra ngoài (`403 FORBIDDEN`)** và tuyệt đối không cache bài nhóm `PRIVATE` vào cache Feed công khai.
+  - **Cập nhật API, Cây thư mục & Task List:** Bổ sung đầy đủ endpoint Nhóm chat (Mục 5.1) & Nhóm cộng đồng (Mục 5.2) trong `docs/api-contracts.md`, mở rộng `POST /posts` (`groupId`) & `PostResponse.group`; thêm `com.vikids.social.group/`, Web `/groups` & `/groups/[groupId]`, Mobile `(tabs)/groups.tsx` & `groups/[groupId].tsx` trong `docs/06-project-structure.md`; thêm mới `P2-14` `[BE]` và `P2-15` `[FE]` trong `docs/07-implementation-tasks.md` (không đổi mã task cũ `P2-01`..`P2-13`, `P3-*`..`P8-*`) và cập nhật `P2-03`, `P2-06`, `P2-07`, `P2-10`, `P2-13`, `P6-04`, `P7-02`..`P7-04`, `P8-01`, `P8-03`.
+  - **Xác minh đồng bộ trọn bộ Phần 2:** Đảm bảo 2 Partial Unique Index trên `reports` (`uq_reports_content_revision` & `uq_reports_user_open`), `W_tier = 25` & `MIN(reports.created_at)` cho `USER`, strip 100% EXIF/GPS (kể cả `<= 5MB`), khóa `/moderation/preview` & `/actuator/metrics`, `nosniff`, SSE Heartbeat `25–30s`, `pg_trgm` (`posts`, `users`, `groups`), `unreadCount`, cap thụt lề 3 cấp và đồng hồ đếm ngược `leaseUntil` đã đồng bộ 100%.
+- **Tệp thay đổi chính (11 tệp):**
+  - `AGENTS.md`, `README.md`, `docs/architecture.md`, `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/api-contracts.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Quét toàn văn 10 tài liệu đặc tả (`AGENTS.md`, `README.md`, `docs/*.md` trừ log lịch sử cũ): **0** tham chiếu cũ còn ghi `"18 bảng"`; thống nhất **20 bảng** (`V1`–`V5`), `posts.group_id` nằm trong `V3` sau `groups`, không giới hạn tổng số thành viên (batch `50`/lượt), phân trang thành viên, `@Async` SSE fan-out, khóa chặt nhóm `PRIVATE`, 2 Partial Unique Index trên `reports` và xóa sạch EXIF/GPS 100% ảnh.
+- **Bước tiếp theo:**
+  - Bắt đầu triển khai Chặng 2 (`P2-01` → `P2-02` → `P2-03` → `P2-04`) theo `docs/07-implementation-tasks.md` và `RULE-W02`.
+
 ### [2026-12-18 09:35] — `P1-05` — Đợt tinh chỉnh kỹ thuật cuối cùng trước Chặng 2 (Sửa 4 điểm SQL/logic `USER`, Strip 100% EXIF/GPS bảo vệ vị trí trẻ em, Gia cố Bảo mật, Index FK/`pg_trgm`, SSE Heartbeat & Tối ưu UX)
 - **Phạm vi / Tầng:** `DOC` / `DB` / `BE` / `FE` / `MOB`
 - **Đã hoàn thành:**
