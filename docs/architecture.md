@@ -2,7 +2,7 @@
 
 ## 1. Tầm nhìn & Trọng tâm cốt lõi
 
-**ViKids** là **mạng xã hội an toàn dành cho trẻ em Việt Nam** với đầy đủ tính năng tương tác quen thuộc (**đăng bài, đăng ảnh, thả tim, bình luận đa cấp, chia sẻ bài viết, kết bạn/chặn và nhắn tin riêng tư 1–1**), tập trung bảo vệ trẻ em khỏi ngôn từ độc hại, bắt nạt mạng lặp lại, hình ảnh/meme chứa chữ phản cảm, nội dung NSFW & bạo lực. **Trọng tâm nghiên cứu và kỹ thuật** của nền tảng đặt vào **3 nhánh AI kiểm duyệt đa phương thức theo ngữ cảnh** kết hợp **Đội ngũ Kiểm duyệt viên con người người Việt 24/7**:
+**ViKids** là **mạng xã hội an toàn dành cho trẻ em Việt Nam** với đầy đủ tính năng tương tác quen thuộc (**đăng bài, đăng ảnh, thả tim, bình luận đa cấp, chia sẻ bài viết, kết bạn/chặn, nhắn tin 1–1, nhóm chat `GROUP` và nhóm cộng đồng `groups` không giới hạn thành viên**), tập trung bảo vệ trẻ em khỏi ngôn từ độc hại, bắt nạt mạng lặp lại, hình ảnh/meme chứa chữ phản cảm, nội dung NSFW & bạo lực. **Trọng tâm nghiên cứu và kỹ thuật** của nền tảng đặt vào **3 nhánh AI kiểm duyệt đa phương thức theo ngữ cảnh** kết hợp **Đội ngũ Kiểm duyệt viên con người người Việt 24/7**:
 
 1. **Văn bản (Text):** Quét caption bài viết, caption bài chia sẻ, bình luận và tin nhắn bị báo cáo bằng mô hình ngôn ngữ tiếng Việt (`ViSoBERT` / `PhoBERT` đối chứng với `TF-IDF+SVM`) và từ điển từ cấm/chửi thề/teencode có phiên bản.
 2. **Hình ảnh (OCR chữ trên ảnh/meme & Visual Safety phát hiện khiêu dâm/bạo lực):**
@@ -19,7 +19,7 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 
 | Tầng | Công nghệ lựa chọn | Trách nhiệm chính |
 | :--- | :--- | :--- |
-| **Web Frontend (`frontend/`, `:3000`)** | Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS | Giao diện Social Web (Feed, Post + Ảnh, Like, Comment Tree, Share, Friends, Chat) và toàn bộ **Moderator 24/7 Dashboard & Admin Panel**. Chỉ gọi Spring Boot (`:8080`). |
+| **Web Frontend (`frontend/`, `:3000`)** | Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS | Giao diện Social Web (Feed, Post + Ảnh, Like, Comment Tree, Share, Friends, Nhóm cộng đồng, Chat 1–1 & Nhóm chat) và toàn bộ **Moderator 24/7 Dashboard & Admin Panel**. Chỉ gọi Spring Boot (`:8080`). |
 | **Android Mobile (`mobile/`)** | React Native + Expo (Expo Router) + TypeScript + NativeWind | Ứng dụng di động Android ngang hàng với Web, chuyên trải nghiệm **Social người dùng cuối (`USER` role)**. Không xây Moderator/Admin Dashboard. Chỉ gọi Spring Boot (`:8080`), **cấm** kết nối PostgreSQL (`:5432`) hoặc gọi Python AI (`:8000`) hay chứa `AI_SERVICE_TOKEN`. |
 | **Core Backend (`backend/`, `:8080`)** | Java 21 + Spring Boot 3.4.5 + Spring Security (JWT) + Spring Data JPA + Flyway + Spring Cache (Caffeine → Redis Chặng 8) + Actuator | Sở hữu duy nhất PostgreSQL (`:5432`), nghiệp vụ mạng xã hội, Auth/RBAC, Policy Engine (`policy_version`), Moderation Worker, Cache/Rate Limit, Audit Logs, `X-Request-Id` và kênh Realtime SSE dùng chung cho cả Web và Android. |
 | **AI Service (`ai-service/`, `:8000`)** | Python 3.12 + FastAPI + Pydantic v2 + PyTorch / Transformers / OCR / CLIP | Dịch vụ suy luận AI độc lập (`advisory-only`): phân loại văn bản độc hại tiếng Việt, phân tích ngữ cảnh/target/lặp lại, OCR chữ tiếng Việt trên ảnh/meme và phân loại an toàn thị giác (NSFW/bạo lực), tối ưu `lifespan` warm-up, `torch.inference_mode()` và dedup/cache theo `sha256_checksum` ảnh / hash text. **Không truy cập PostgreSQL.** |
@@ -32,7 +32,7 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 ```text
 [ Nguồn nội dung cần kiểm duyệt ]
   ├── Văn bản: Caption bài viết / Caption bài chia sẻ / Bình luận / Tin nhắn bị báo cáo
-  └── Hình ảnh: Ảnh / Meme / Ảnh chụp màn hình (bài viết & ảnh gửi trong tin nhắn 1–1)
+  └── Hình ảnh: Ảnh / Meme / Ảnh chụp màn hình (bài viết kể cả trong nhóm cộng đồng & ảnh gửi trong chat 1–1 / nhóm chat)
         ├──► OCR tiếng Việt (PaddleOCR / VietOCR) ──► ocr_text + ocr_boxes
         └──► Visual Safety Pretrained (CLIP / SigLIP / ViT NSFW) ──► visual_nsfw + visual_violence
                                           │
@@ -73,7 +73,7 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
   - `0.35 <= score < 0.70` (`REVIEW`, kể cả caption/OCR mâu thuẫn hoặc độ tin cậy OCR thấp) → giữ `PUBLISHED`, đưa vào hàng chờ Kiểm duyệt viên (`QUEUED`).
   - `HIGH`: với văn bản/OCR đơn thuần (`0.70 <= toxicity_score < 0.90`) → chuyển `PUBLISHED_FLAGGED` + `QUEUED`; **riêng Hình ảnh Visual Safety (`0.70 <= visual_nsfw/visual_violence < 0.85`)** → **tạm ẩn ngay khỏi Feed (`HELD_FOR_REVIEW`, không làm mờ để trẻ bấm xem)** + SSE gỡ khỏi UI + đẩy vào hàng chờ `QUEUED` để **Moderator quyết định Xóa (`HIDE`) hay Khôi phục (`APPROVE`)**.
   - **`CRITICAL`:** với văn bản/OCR cực đoan (`toxicity_score >= 0.90`) → rút tạm sang `HELD_FOR_REVIEW` + `QUEUED` (`W_tier = 75`); **riêng Hình ảnh Visual Safety (`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`)** → Policy Engine **tự động xóa mềm ngay sang `HIDDEN` + `NOT_REQUIRED`** (gỡ khỏi Feed công khai tức thì qua SSE `moderation.updated`, chặn tải ảnh `403/404`, **không đẩy hàng chờ bắt Mod duyệt lại**, chỉ giữ bằng chứng kín cho `audit_logs` và mở khi tác giả gửi `Appeal` nếu AI nhận nhầm). Lớp làm mờ mặc định (blur + nút mở xem) chỉ dùng trên **UI Moderator** (`MediaEvidenceViewer`) để bảo vệ mắt nhân viên kiểm duyệt.
-  - **Bảo vệ ảnh trong Tin nhắn 1–1 không có mắt người (Zero-Human-Eyes Shield):** Ảnh gửi trong `direct_messages` (chỉ hỗ trợ `IMAGE` ≤ 5MB, chỉ giữa bạn bè `ACCEPTED`) đi qua cùng nhánh OCR + Visual Safety (**không làm mờ cho trẻ bấm xem**) để tự động **tạm ẩn khỏi khung chat (`HIGH` → `HELD_FOR_REVIEW`)** hoặc **tự động xóa mềm ngay (`CRITICAL` → `HIDDEN`)**, nhưng **luôn giữ `review_status = NOT_REQUIRED`** (tuyệt đối không tự đẩy lên màn hình Kiểm duyệt viên); con người chỉ được xem kèm 10 tin ngữ cảnh khi có `Report` hoặc `Appeal` (`RULE-S07`).
+  - **Bảo vệ ảnh trong Tin nhắn 1–1 & Nhóm chat không có mắt người (Zero-Human-Eyes Shield):** Ảnh gửi trong `direct_messages` (dùng chung cho cả `DIRECT` 1–1 và `GROUP` nhóm chat không giới hạn thành viên — chỉ mời bạn bè `ACCEPTED` tối đa `50` người/lượt, đẩy SSE `@Async` ngoài `@Transactional`) đi qua cùng nhánh OCR + Visual Safety (**không làm mờ cho trẻ bấm xem**) để tự động **tạm ẩn khỏi khung chat (`HIGH` → `HELD_FOR_REVIEW`)** hoặc **tự động xóa mềm ngay (`CRITICAL` → `HIDDEN`)**, nhưng **luôn giữ `review_status = NOT_REQUIRED`** (tuyệt đối không tự đẩy lên màn hình Kiểm duyệt viên); con người chỉ được xem kèm 10 tin ngữ cảnh khi có `Report` hoặc `Appeal` (`RULE-S07`). Mọi bài viết trong nhóm cộng đồng (`posts.group_id`) đều chạy 100% Publish-First & kiểm duyệt AI + Mod 24/7; nhóm `PRIVATE` khóa chặt RBAC tại Feed/Post/Comments/Media và cấm chia sẻ ra ngoài.
 
 ### 3.3. Nhánh ngữ cảnh hội thoại & hành vi bắt nạt trực tuyến (Context & Repeated Harassment)
 - Một bình luận độc hại đơn lẻ **chưa đủ kết luận là bắt nạt trực tuyến**.
@@ -96,8 +96,8 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 ---
 
 ## 5. Ngoài phạm vi / Hướng phát triển tương lai
-- Mở rộng kiểm duyệt đa phương tiện cho **Audio, Video (kể cả gửi Video/Audio trong tin nhắn 1–1), Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** không nằm trong phạm vi triển khai hiện tại và được định hướng cho các phiên bản phát triển tiếp theo sau đồ án.
-- **Thông báo lưu trữ trong CSDL (Persistent Notifications)** (giữ gọn **18 bảng CSDL**, dùng SSE + `/me/moderation`), **Xác minh độ tuổi & Tài khoản Phụ huynh (Parental Control)**, **Cảnh cáo leo thang tự động (Strike System)**, **Quên mật khẩu qua Email/SMS OTP** và **Lưu trữ ảnh phân tán S3/MinIO** (đã tách sẵn interface `MediaStorageService`) nằm trong hướng phát triển tiếp theo.
+- Mở rộng kiểm duyệt đa phương tiện cho **Audio, Video (kể cả gửi Video/Audio trong tin nhắn 1–1 & nhóm chat), Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** không nằm trong phạm vi triển khai hiện tại và được định hướng cho các phiên bản phát triển tiếp theo sau đồ án.
+- **Thông báo lưu trữ trong CSDL (Persistent Notifications)** (giữ gọn **20 bảng CSDL**, dùng SSE + `/me/moderation` + `unreadCount`), **Xác minh độ tuổi & Tài khoản Phụ huynh (Parental Control)**, **Cảnh cáo leo thang tự động (Strike System)**, **Quên mật khẩu qua Email/SMS OTP** và **Lưu trữ ảnh phân tán S3/MinIO** (đã tách sẵn interface `MediaStorageService`) nằm trong hướng phát triển tiếp theo.
 - Mở rộng ứng dụng di động sang **Push Notification chạy nền (FCM)** và **phiên bản iOS** (hiện tại `mobile/` tập trung Android và nhận cập nhật realtime qua SSE khi ứng dụng đang mở — foreground; bàn làm việc Moderator 24/7 & Admin giữ tập trung trên Web Desktop).
 - **Bảo mật & Mã hóa dữ liệu nhạy cảm (Định hướng nâng cấp Production):**
   - **Mã hóa dữ liệu lưu trữ (Encryption at Rest — AES-256-GCM + KMS/Vault):** Áp dụng mã hóa ở tầng ứng dụng (Application-level Encryption) cho dữ liệu định danh nhạy cảm (PII như `users.email`) và nội dung tin nhắn riêng tư (`direct_messages.body`), kết hợp Server-Side Encryption (`SSE-KMS`) cho tệp ảnh khi chuyển sang S3/MinIO kèm chính sách xoay vòng khóa (Key Rotation).
