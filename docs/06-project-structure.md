@@ -124,7 +124,8 @@ backend/
     │   │   │   ├── exception/                  # ResourceNotFoundException, ForbiddenException, ConflictException...
     │   │   │   ├── GlobalExceptionHandler.java
     │   │   │   ├── PageResponse.java           # Chuẩn { items, page, size, totalItems, totalPages, hasNext }
-    │   │   │   └── HashUtils.java              # SHA-256 request_hash & file checksum
+    │   │   │   ├── HashUtils.java              # SHA-256 request_hash & file checksum
+    │   │   │   └── ProfanityMasker.java        # Che nhanh ~20–30 từ chửi tục nặng thành *** CHỈ ở tầng DTO (USER/GUEST & SSE dm.message_received), bật/tắt qua vikids.profanity-mask.enabled; không ghi đè DB/AI/Moderator
     │   │   ├── config/
     │   │   │   ├── SecurityConfig.java
     │   │   │   ├── CacheConfig.java            # Spring Cache + Caffeine từ Chặng 2 (nâng cấp Redis 7 ở Chặng 8): cache hiệu năng + toàn bộ bộ đếm Chống spam 5 lớp (Rate Limit phân tầng, dup:{userId}:{entityType}:{hash}, strike/cooldown:{userId}, false_report:{reporterId} — 0 bảng DB mới)
