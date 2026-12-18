@@ -26,6 +26,30 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-18 15:52] — `P2-01` — Cài đặt Tailwind CSS, Design Tokens nền ViKids, UI dùng chung & `StatusBadge` 6 màu chuẩn
+- **Phạm vi / Tầng:** `FE`
+- **Đã hoàn thành:**
+  - Xác nhận skill `ui-ux-pro-max` đã sẵn sàng tại `.agents/skills/ui-ux-pro-max/SKILL.md` và áp dụng định hướng giao diện sáng sủa, thân thiện, độ tương phản cao (`>= 4.5:1`) cho trẻ em/học sinh Việt Nam (ưu tiên tuyệt đối quy chuẩn `AGENTS.md` và `docs/*`).
+  - Cài đặt **Tailwind CSS v4** (`tailwindcss`, `@tailwindcss/postcss`, `postcss`) cùng `lucide-react` vào `frontend/package.json` và cấu hình `frontend/postcss.config.mjs`.
+  - Thiết lập bộ design tokens nền ViKids (màu chủ đạo Learning Blue `#2563eb`, nền xanh sáng `#f4f8ff`, điểm nhấn vàng/hồng thân thiện, font ưu tiên hiển thị rõ dấu tiếng Việt, focus-visible và `prefers-reduced-motion`) trong `frontend/src/app/globals.css`.
+  - Xây dựng bộ component UI dùng chung theo đúng cây thư mục `docs/06-project-structure.md`:
+    - `frontend/src/components/ui/StatusBadge.tsx`: đủ **6 trạng thái & 6 màu chuẩn** khớp 100% bảng Mục 10 `docs/04-api-contracts.md` (`PENDING_MODERATION`, `PUBLISHED`, `PUBLISHED_FLAGGED`, `HELD_FOR_REVIEW`, `HIDDEN`, `DELETED_BY_AUTHOR`).
+    - `frontend/src/components/ui/Modal.tsx`, `EmptyState.tsx`, `Pagination.tsx` (khớp chuẩn `PageResponse` có `page` bắt đầu từ `1`).
+    - `frontend/src/components/layout/Navbar.tsx`: khung thanh điều hướng nền responsive (sẵn sàng nối `useAuth` và menu ở `P2-11`).
+  - Nâng cấp `frontend/src/app/layout.tsx` và `frontend/src/app/page.tsx` sang Tailwind CSS responsive trên Desktop/Mobile, giữ nguyên luồng kiểm tra kết nối 3 tầng (`/api/v1/health`) và sandbox thử nghiệm AI (`/api/v1/moderation/preview`), đồng thời bổ sung khu vực hiển thị trực quan bộ 6 màu `StatusBadge`.
+- **Tệp thay đổi chính:**
+  - `frontend/package.json`, `frontend/package-lock.json`, `frontend/postcss.config.mjs`
+  - `frontend/src/app/globals.css`, `frontend/src/app/layout.tsx`, `frontend/src/app/page.tsx`
+  - `frontend/src/components/layout/Navbar.tsx`
+  - `frontend/src/components/ui/StatusBadge.tsx`, `frontend/src/components/ui/Modal.tsx`, `frontend/src/components/ui/EmptyState.tsx`, `frontend/src/components/ui/Pagination.tsx`
+  - `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `cd frontend` → `npx tsc --noEmit`: **PASS** (0 lỗi TypeScript `strict: true`).
+  - `cd frontend` → `npm run build`: **PASS** (Next.js 15.2.4 production build thành công, static routes sạch).
+  - Xác nhận không chỉnh sửa `backend/`, `ai-service/` hay `V1__init_schema.sql`.
+- **Bước tiếp theo:**
+  - Thực hiện `P2-02` (Flyway `V2__social_moderation_core.sql`) hoặc `P2-11` (API client, Types, Auth & Navbar tích hợp).
+
 ### [2026-12-18 15:20] — `P1-05` — Bổ sung ghi chú định hướng mở rộng *Luồng trung gian xác minh tài khoản & thẻ học sinh* (Mục 5 — Ngoài phạm vi hiện tại)
 - **Phạm vi / Tầng:** `DOC`
 - **Đã hoàn thành:**
