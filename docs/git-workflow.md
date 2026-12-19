@@ -75,7 +75,7 @@ git push
 
 ---
 
-### 3.2. Nhịp 2 — Hoàn thành trọn vẹn 1 Task *(hoặc cụm 2–3 task liên quan)* → Quy trình 7 bước
+### 3.2. Nhịp 2 — Hoàn thành trọn vẹn 1 Task *(hoặc cụm 2–3 task liên quan)* → Quy trình 8 bước
 
 Áp dụng cho từng task trong [07-implementation-tasks.md](07-implementation-tasks.md) (VD: `P2-01`, cụm `P2-02 + P2-03`, cụm `P2-04 + P2-05`...):
 
@@ -86,30 +86,38 @@ git push
    git checkout -b feat/<tang>-<ten-task>
    ```
 2. **Code và commit nhỏ theo từng bước logic** trên nhánh vừa tách (theo Nhịp 1).
-3. **Kiểm tra Tiêu chí Hoàn thành (DoD) trước khi mở PR:**
-   - Chạy kiểm thử tự động tầng vừa sửa:
-     - Backend: `cd backend; .\mvnw.cmd test`
-     - AI Service: `cd ai-service; pytest`
-     - Web Frontend: `cd frontend; npm run build`
-     - Mobile Android: `cd mobile; npx tsc --noEmit` *(và `npx expo export --platform android` khi kiểm tra đóng gói)*
+3. **Chạy kiểm thử tự động tầng vừa sửa:**
+   - Backend: `cd backend; .\mvnw.cmd test`
+   - AI Service: `cd ai-service; pytest`
+   - Web Frontend: `cd frontend; npm run build`
+   - Mobile Android: `cd mobile; npx tsc --noEmit` *(và `npx expo export --platform android` khi kiểm tra đóng gói)*
+4. **AI Code Review độc lập qua `git diff` *(tách conversation mới — khuyến nghị mạnh)*:**
+   - Mục tiêu: loại bỏ thiên kiến xác nhận (confirmation bias) và nhiễu ngữ cảnh của phiên viết code, đối chiếu độc lập toàn bộ diff với `AGENTS.md` và bộ tài liệu `docs/02`–`07`.
+   - Trước khi review, **commit các thay đổi trên nhánh `feat/*`** (hoặc ít nhất kiểm tra `git status --short` để đảm bảo phiên review không bỏ sót file mới tạo chưa stage).
+   - Mở **1 conversation mới** trong cùng workspace và gọi ngắn gọn skill `.agents/skills/vikids-code-review/SKILL.md`:
+     > *"Review `git diff` cho Task `<Ma-Task>` theo skill `vikids-code-review`."*
+   - Xử lý kết quả theo mức độ ưu tiên:
+     - Nếu có **🔴 Blocker**: sửa ngay trên cùng nhánh `feat/*` (có thể mang danh sách Blocker quay lại conversation viết code gốc để vá), chạy lại kiểm thử ở Bước 3 rồi review lại phần vừa sửa.
+     - Nếu `PASS` hoặc chỉ còn mục nhỏ đã xử lý → chuyển sang Bước 5.
+5. **Hoàn tất Tiêu chí Hoàn thành (DoD), cập nhật `origin/dev` và Push:**
    - Đánh dấu `[x]` ở [07-implementation-tasks.md](07-implementation-tasks.md) và thêm 1 mục mới lên đầu [08-progress-log.md](08-progress-log.md) (`RULE-W01`), sau đó commit riêng:
      ```powershell
      git add docs/07-implementation-tasks.md docs/08-progress-log.md
      git commit -m "docs(progress): complete <Ma-Task> and update progress log"
      ```
    - Rà soát `git status` và `git diff origin/dev...HEAD` để chắc chắn không dính `.env`, mật khẩu, hay file rác.
-4. **Cập nhật lại theo `origin/dev` mới nhất và Push:**
-   ```powershell
-   git fetch origin
-   git rebase origin/dev
-   git push -u origin feat/<tang>-<ten-task>
-   ```
-   *(Nếu có nhiều người cùng làm chung 1 nhánh `feat/*`, dùng `git merge origin/dev` thay cho `rebase` để tránh phải force-push.)*
-5. **Mở Pull Request vào `dev` & Self-Review:**
+   - Đồng bộ `origin/dev` và đẩy nhánh lên GitHub:
+     ```powershell
+     git fetch origin
+     git rebase origin/dev
+     git push -u origin feat/<tang>-<ten-task>
+     ```
+     *(Nếu có nhiều người cùng làm chung 1 nhánh `feat/*`, dùng `git merge origin/dev` thay cho `rebase` để tránh phải force-push.)*
+6. **Mở Pull Request vào `dev` & Self-Review:**
    - Kiểm tra đúng chiều merge trên GitHub: **`base: dev` ← `compare: feat/<tang>-<ten-task>`** *(không để nhầm `base: main`)*.
    - Điền đầy đủ khung mô tả từ `.github/pull_request_template.md`.
    - Đọc kỹ toàn bộ tab **Files changed** (self-review) trước khi bấm **Squash and merge** (hoặc **Merge pull request**).
-6. **Xóa nhánh sau khi Merge:**
+7. **Xóa nhánh sau khi Merge:**
    - Trên GitHub: bấm **Delete branch** (hoặc để tự xóa nếu đã bật *Automatically delete head branches*).
    - Ở máy local:
      ```powershell
@@ -118,7 +126,7 @@ git push
      git branch -d feat/<tang>-<ten-task>
      git fetch --prune
      ```
-7. **Kiểm tra nhanh cây lịch sử:**
+8. **Kiểm tra nhanh cây lịch sử:**
    ```powershell
    git log --oneline --decorate --graph -n 10
    ```
@@ -256,4 +264,5 @@ Git chỉ quay lui **mã nguồn**, **không tự quay lui bảng/dữ liệu tr
 | Hoàn tác PR đã merge lên `dev` / `main` | Bấm nút **Revert** trên GitHub PR (hoặc `git revert <hash>`) |
 | Chạy thử/demo bản ổn định theo tag | `git checkout -b demo/<ten> <tag>` |
 | Lỡ `reset --hard` nhầm, cần cứu commit cũ | `git reflog` → `git checkout -b rescue/fix <hash>` |
+| Xem toàn bộ diff nhánh hiện tại so với `dev` trước khi review | `git status --short; git diff origin/dev...HEAD` |
 | Dọn tên nhánh remote đã bị xóa | `git fetch --prune` |

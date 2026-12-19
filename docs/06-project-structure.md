@@ -17,7 +17,8 @@ lamDoAnBanMoi/
 │       ├── design/                             # Sub-skill thiết kế tổng hợp
 │       ├── design-system/                      # Sub-skill kiến trúc design tokens & component specs
 │       ├── slides/                             # Sub-skill trình chiếu HTML
-│       └── ui-styling/                         # Sub-skill Tailwind CSS & shadcn/ui styling
+│       ├── ui-styling/                         # Sub-skill Tailwind CSS & shadcn/ui styling
+│       └── vikids-code-review/                 # Skill checklist review git diff độc lập (SKILL.md)
 ├── .github/
 │   └── pull_request_template.md                # Mẫu Pull Request kèm checklist DoD của ViKids
 ├── docker-compose.yml                          # PostgreSQL 16 + Adminer
