@@ -1,10 +1,9 @@
-# Profile chay nhanh local khong can Docker (H2 che do tuong thich PostgreSQL)
+# Profile local tu Chang 2 dung truc tiep PostgreSQL 16 Docker (khong dung H2 do V2-V5 dung pg_trgm, Partial Index & JSONB)
 spring:
   datasource:
-    url: jdbc:h2:mem:vikids;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
-    driver-class-name: org.h2.Driver
-    username: sa
-    password: ""
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/vikids}
+    username: ${DB_USERNAME:vikids}
+    password: ${DB_PASSWORD:vikids_dev_password}
   jpa:
     hibernate:
       ddl-auto: validate
