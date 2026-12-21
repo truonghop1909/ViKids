@@ -1,0 +1,54 @@
+@startuml
+title ViKids - Sơ đồ Use Case Chi tiết: Kiểm duyệt viên 24/7 (MODERATOR)
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 18
+skinparam ranksep 85
+skinparam roundcorner 10
+skinparam ArrowColor #334155
+skinparam ActorBorderColor #1E3A8A
+skinparam ActorBackgroundColor #DBEAFE
+skinparam UsecaseBorderColor #2563EB
+skinparam UsecaseBackgroundColor #EFF6FF
+
+actor "Kiểm duyệt viên\n24/7\n(MODERATOR)" as Mod
+
+rectangle "Hệ thống ViKids — Phạm vi MODERATOR (Web Desktop)" {
+  usecase "Bật/tắt ca trực\n(ON_DUTY / OFF_DUTY)" as M1
+  usecase "Xem hàng chờ ưu tiên (priority_score DESC)\n& Nhận chia bài tự động (Auto-Dispatch)" as M2
+  usecase "Kéo mục kế tiếp (queue/next)\n& Nhận/Nhả khóa mềm (Claim — 10 phút)" as M3
+  usecase "Thẩm định Bài viết & Bình luận\n(APPROVE / PUBLISH_FLAGGED / HIDE / RESTORE)" as M4
+  usecase "Thẩm định Tin nhắn (DIRECT_MESSAGE)\n(RULE-S07: 1 ảnh HIGH vs 10 tin ngữ cảnh)" as M5
+  usecase "Xem bằng chứng AI, OCR, Chuỗi hội thoại\n& Ảnh làm mờ mềm (MediaEvidenceViewer)" as M_Evid
+  usecase "Xử lý báo cáo Tài khoản (USER)\n(APPROVE / SUSPEND_USER — chỉ role USER)" as M6
+  usecase "Xử lý báo cáo Nhóm cộng đồng (GROUP)\n(APPROVE / SUSPEND_GROUP / RESTORE_GROUP)" as M7
+  usecase "Giải quyết Kháng nghị (Appeal)\n(UPHELD / REJECTED — Nội dung & Nhóm)" as M8
+  usecase "Gắn human_label &\n8 thẻ edge_case_tags" as M_Tag
+  usecase "Nhập lý do bắt buộc (reason)\n& Ghi nhật ký (audit_logs)" as M_Log
+  usecase "Xem thống kê hàng chờ (queue/stats)\n& Danh sách Moderator ON_DUTY" as M9
+}
+
+Mod -- M1
+Mod -- M2
+Mod -- M3
+Mod -- M4
+Mod -- M5
+Mod -- M6
+Mod -- M7
+Mod -- M8
+Mod -- M9
+
+M4 ..> M_Evid : <<include>>
+M5 ..> M_Evid : <<include>>
+
+M4 ..> M_Tag : <<include>>
+M5 ..> M_Tag : <<include>>
+
+M4 ..> M_Log : <<include>>
+M5 ..> M_Log : <<include>>
+M6 ..> M_Log : <<include>>
+M7 ..> M_Log : <<include>>
+M8 ..> M_Log : <<include>>
+@enduml

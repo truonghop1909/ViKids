@@ -1,0 +1,107 @@
+@startuml
+title ViKids - Kiến trúc 3 tầng & Triển khai Hệ thống
+
+top to bottom direction
+skinparam linetype ortho
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam roundcorner 10
+skinparam nodesep 40
+skinparam ranksep 55
+
+<style>
+title {
+  FontName Arial
+  FontSize 16
+  FontStyle bold
+  FontColor #0F172A
+}
+package {
+  BackgroundColor #F8FAFC
+  BorderColor #93C5FD
+  FontName Arial
+  FontStyle bold
+  FontColor #1E3A8A
+}
+rectangle {
+  BackgroundColor #EFF6FF
+  BorderColor #2563EB
+  FontName Arial
+  FontColor #0F172A
+}
+database {
+  BackgroundColor #EFF6FF
+  BorderColor #2563EB
+  FontName Arial
+  FontColor #0F172A
+}
+folder {
+  BackgroundColor #EFF6FF
+  BorderColor #2563EB
+  FontName Arial
+  FontColor #0F172A
+}
+arrow {
+  LineColor #2563EB
+  LineThickness 1.5
+  FontName Arial
+  FontSize 11
+  FontColor #1E293B
+}
+legend {
+  BackgroundColor #FEF2F2
+  BorderColor #DC2626
+  FontName Arial
+  FontSize 11
+  FontColor #7F1D1D
+}
+</style>
+
+' =============================================================================
+' TẦNG 1: CLIENT
+' =============================================================================
+package "Tầng Client" as TierClient {
+  rectangle "<b>Web Frontend (:3000)</b>\nNext.js 15 + React 19 + Tailwind CSS\n• Social Web (USER / Guest)\n• Moderator 24/7 Dashboard & Admin Panel" as WebApp
+  rectangle "<b>Android Mobile App</b>\nReact Native + Expo + NativeWind\n• Chỉ vai trò USER (không có Mod / Admin)\n• JWT lưu expo-secure-store & SSE Foreground" as MobileApp
+  WebApp -[hidden]right- MobileApp
+}
+
+' =============================================================================
+' TẦNG 2: XỬ LÝ NGHIỆP VỤ & SUY LUẬN AI
+' =============================================================================
+package "Tầng Xử lý Nghiệp vụ & Suy luận AI" as TierApp {
+  rectangle "<b>Core Backend (:8080)</b>\nJava 21 + Spring Boot 3.4.5\n• REST API, Auth/JWT & RBAC\n• Policy Engine v1.0 & ModerationWorker\n• Auto-Dispatch 24/7, SSE & Chống spam 5 lớp" as Backend
+  rectangle "<b>AI Service (:8000 — Advisory-Only)</b>\nPython 3.12 + FastAPI\n• Text / Context: ViSoBERT / PhoBERT\n• OCR tiếng Việt: PaddleOCR / VietOCR\n• Visual Safety: CLIP / SigLIP (NSFW & Bạo lực)" as AIService
+}
+
+' =============================================================================
+' TẦNG 3: LƯU TRỮ & HẠ TẦNG
+' =============================================================================
+package "Tầng Lưu trữ & Hạ tầng" as TierInfra {
+  database "<b>PostgreSQL 16 (:5432)</b>\n• 20 bảng (Flyway V1–V5)\n• JSONB, pg_trgm\n• FOR UPDATE SKIP LOCKED" as PostgresDB
+  database "<b>Cache Layer</b>\n• Spring Cache (Caffeine → Redis 7 :6379)\n• Rate Limit, Cooldown & SSE Ticket" as CacheLayer
+  folder "<b>Local Media Storage</b>\n• storage/uploads/\n• Ảnh UUID đã xóa 100% EXIF/GPS (≤ 5MB)" as MediaStorage
+  PostgresDB -[hidden]right- CacheLayer
+  CacheLayer -[hidden]right- MediaStorage
+}
+
+' =============================================================================
+' 6 LUỒNG KẾT NỐI CHÍNH
+' =============================================================================
+WebApp --> Backend : "REST API (JWT) & SSE"
+MobileApp --> Backend : "REST API (JWT) & SSE"
+Backend -right-> AIService : "HTTP nội bộ\n(Bearer Token)"
+Backend --> PostgresDB : "JPA / Flyway"
+Backend --> CacheLayer : "Spring Cache"
+Backend --> MediaStorage : "Đọc/Ghi ảnh (RBAC)"
+
+' =============================================================================
+' RANH GIỚI BẢO MẬT
+' =============================================================================
+legend bottom
+  <b>Ranh giới Bảo mật:</b>
+  • Web (:3000) & Android chỉ giao tiếp qua Core Backend (:8080), <b>cấm</b> gọi trực tiếp AI Service (:8000) hoặc PostgreSQL (:5432).
+  • AI Service (:8000) hoạt động theo nguyên tắc <b>Advisory-Only</b>, <b>cấm</b> kết nối PostgreSQL và không tự ẩn/xóa bài hay khóa tài khoản.
+end legend
+
+@enduml

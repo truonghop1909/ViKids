@@ -1,0 +1,272 @@
+@startuml
+title ViKids - Sơ đồ Cơ sở Dữ liệu Tổng quan (20 bảng PostgreSQL 16 — Flyway V1–V5)
+
+hide circle
+skinparam linetype ortho
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam roundcorner 8
+skinparam nodesep 25
+skinparam ranksep 35
+
+<style>
+title {
+  FontName Arial
+  FontSize 16
+  FontStyle bold
+  FontColor #0F172A
+}
+package {
+  BackgroundColor #F8FAFC
+  BorderColor #93C5FD
+  FontName Arial
+  FontStyle bold
+  FontColor #1E3A8A
+}
+entity {
+  BackgroundColor #FFFFFF
+  BorderColor #2563EB
+  HeaderBackgroundColor #EFF6FF
+  FontName Arial
+  FontColor #0F172A
+}
+class {
+  BackgroundColor #FFFFFF
+  BorderColor #2563EB
+  HeaderBackgroundColor #EFF6FF
+  FontName Arial
+  FontColor #0F172A
+}
+arrow {
+  LineColor #334155
+  FontName Arial
+  FontSize 10
+  FontColor #334155
+}
+note {
+  BackgroundColor #EFF6FF
+  BorderColor #2563EB
+  FontName Arial
+  FontColor #1E293B
+}
+</style>
+
+' =============================================================================
+' CỤM 1: SOCIAL CORE & MEDIA (6 BẢNG)
+' =============================================================================
+package "Cụm 1: Social Core & Media (6 bảng)" as PkgSocial {
+  entity "users" as users {
+    * id : uuid <<PK>>
+    --
+    * username : varchar(30) <<UK>>
+    * email : varchar(254) <<UK>>
+    role, status, is_on_duty
+    review_status, priority_score
+  }
+
+  entity "posts" as posts {
+    * id : uuid <<PK>>
+    --
+    * author_id : uuid <<FK>>
+    shared_post_id : uuid <<FK>>
+    group_id : uuid <<FK>>
+    visibility_status, review_status
+  }
+
+  entity "post_media" as post_media {
+    * id : uuid <<PK>>
+    --
+    post_id : uuid <<FK>>
+    * uploader_id : uuid <<FK>>
+    sha256_checksum, ocr_boxes_json
+    visual_safety_json
+  }
+
+  entity "comments" as comments {
+    * id : uuid <<PK>>
+    --
+    * post_id : uuid <<FK>>
+    parent_id : uuid <<FK>>
+    * author_id : uuid <<FK>>
+    depth (≤ 32), visibility_status
+  }
+
+  entity "post_likes" as post_likes {
+    * post_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+  }
+
+  entity "comment_likes" as comment_likes {
+    * comment_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+  }
+}
+
+' =============================================================================
+' CỤM 2: SOCIAL GRAPH, CHAT & NHÓM CỘNG ĐỒNG (6 BẢNG)
+' =============================================================================
+package "Cụm 2: Social Graph, Chat & Groups (6 bảng)" as PkgGraphChat {
+  entity "friendships" as friendships {
+    * id : uuid <<PK>>
+    --
+    * user_low_id : uuid <<FK>>
+    * user_high_id : uuid <<FK>>
+    * requester_id : uuid <<FK>>
+    status (PENDING|ACCEPTED|BLOCKED)
+  }
+
+  entity "conversations" as conversations {
+    * id : uuid <<PK>>
+    --
+    * type (DIRECT|GROUP)
+    created_by : uuid <<FK>>
+  }
+
+  entity "conversation_participants" as conv_part {
+    * conversation_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+    --
+    role (OWNER|MEMBER)
+  }
+
+  entity "direct_messages" as direct_messages {
+    * id : uuid <<PK>>
+    --
+    * conversation_id : uuid <<FK>>
+    * sender_id : uuid <<FK>>
+    media_id : uuid <<FK,UK>>
+    visibility_status, review_status
+  }
+
+  entity "groups" as groups {
+    * id : uuid <<PK>>
+    --
+    * created_by : uuid <<FK>>
+    privacy (PUBLIC|PRIVATE)
+    status, review_status, priority_score
+  }
+
+  entity "group_members" as group_members {
+    * group_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+    --
+    role, status (PENDING|APPROVED)
+  }
+}
+
+' =============================================================================
+' CỤM 3: KIỂM DUYỆT AI, HÀNG CHỜ 24/7 & KIỂM TOÁN (8 BẢNG)
+' =============================================================================
+package "Cụm 3: Moderation, AI & Audit (8 bảng)" as PkgMod {
+  entity "moderation_jobs" as mod_jobs {
+    * id : uuid <<PK>>
+    --
+    request_id : uuid <<UK>>
+    entity_type, entity_id
+    status, outcome, lease_until
+  }
+
+  entity "ai_analyses" as ai_analyses {
+    * id : uuid <<PK>>
+    --
+    * job_id : uuid <<FK>>
+    toxicity_score, ai_label
+    decision_authority = advisory
+  }
+
+  entity "attack_events" as attack_events {
+    * id : uuid <<PK>>
+    --
+    * ai_analysis_id : uuid <<FK>>
+    actor_user_id, target_user_id
+    is_repeated_part
+  }
+
+  entity "moderation_decisions" as mod_decisions {
+    * id : uuid <<PK>>
+    --
+    * reviewer_id : uuid <<FK>>
+    entity_type, entity_id
+    action, human_label, reason
+  }
+
+  entity "review_claims" as review_claims {
+    * entity_type : varchar(32) <<PK>>
+    * entity_id : uuid <<PK>>
+    --
+    * reviewer_id : uuid <<FK>>
+    lease_until (+10m)
+  }
+
+  entity "reports" as reports {
+    * id : uuid <<PK>>
+    --
+    * reporter_id : uuid <<FK>>
+    entity_type, entity_id, status
+  }
+
+  entity "appeals" as appeals {
+    * id : uuid <<PK>>
+    --
+    * author_id : uuid <<FK>>
+    resolved_by : uuid <<FK>>
+    entity_type, entity_id, outcome
+  }
+
+  entity "audit_logs" as audit_logs {
+    * id : uuid <<PK>>
+    --
+    actor_id : uuid <<FK>>
+    entity_type, entity_id
+    event_type, reason
+  }
+}
+
+' =============================================================================
+' QUAN HỆ CHÍNH TRONG & GIỮA 3 CỤM
+' =============================================================================
+' Cụm 1
+users ||--o{ posts : writes
+users ||--o{ comments : writes
+users ||--o{ post_media : uploads
+users ||--o{ post_likes : likes
+users ||--o{ comment_likes : likes
+posts |o--o{ posts : shares
+posts |o--o{ post_media : has
+posts ||--o{ post_likes : receives
+posts ||--o{ comments : contains
+comments |o--o{ comments : replies_to
+comments ||--o{ comment_likes : receives
+
+' Cụm 1 ↔ Cụm 2
+users ||--o{ friendships : requests
+users ||--o{ conversations : creates
+users ||--o{ conv_part : joins
+users ||--o{ direct_messages : sends
+users ||--o{ groups : creates
+users ||--o{ group_members : joins
+groups |o--o{ posts : contains
+groups ||--o{ group_members : has
+conversations ||--o{ conv_part : has
+conversations ||--o{ direct_messages : contains
+post_media |o--o| direct_messages : attached_to
+
+' Cụm 1 ↔ Cụm 3
+users ||--o{ mod_decisions : decides
+users ||--o{ review_claims : claims
+users ||--o{ reports : submits
+users ||--o{ appeals : submits / resolves
+users |o--o{ audit_logs : acts
+mod_jobs ||--o| ai_analyses : produces
+ai_analyses ||--o{ attack_events : extracts
+
+note bottom of PkgMod
+  <b>Lưu ý thiết kế (Tổng đúng 20 bảng — Flyway V1–V5):</b>
+  • V1 (6 bảng): users, posts, comments, moderation_jobs, ai_analyses, audit_logs
+  • V2 (+5 bảng): post_media, moderation_decisions, review_claims, reports, appeals
+  • V3 (+8 bảng): post_likes, comment_likes, friendships, conversations, conversation_participants, direct_messages, groups, group_members
+  • V4 (+1 bảng): attack_events | V5 (0 bảng mới): bổ sung is_on_duty, duty_updated_at trên users
+  • Liên kết đa hình (entity_type + entity_id) được thể hiện chi tiết tại sơ đồ erd-02-moderation-ai-audit.puml.
+end note
+
+@enduml
