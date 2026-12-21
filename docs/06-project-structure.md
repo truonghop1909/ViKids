@@ -40,7 +40,7 @@ lamDoAnBanMoi/
 │       ├── Architecture/                       # 1 sơ đồ kiến trúc & triển khai hệ thống (system-architecture-deployment.puml)
 │       ├── Database/                           # 3 sơ đồ ERD PlantUML (erd-00..02.puml) + lược đồ DBML 20 bảng (vikids-erd-20-tables.dbml)
 │       ├── Sequences/                          # 5 sơ đồ tuần tự (Publish-First, AI Async, RULE-S07, Mod 24/7, Report/Appeal)
-│       └── Usecases/                           # 6 sơ đồ Use Case (Overview, Guest, USER, MODERATOR, ADMIN, AI Service)
+│       └── Use Case/                           # 5 sơ đồ Use Case (Overview, Guest, USER, MODERATOR, ADMIN)
 ├── backend/                                    # Java 21 + Spring Boot 3.4.5 (:8080)
 │   ├── .mvn/wrapper/maven-wrapper.properties
 │   ├── pom.xml
@@ -110,7 +110,7 @@ lamDoAnBanMoi/
 │   ├── 08-progress-log.md                      # Nhật ký tiến độ tích lũy
 │   ├── 09-ml-evaluation-report.md              # (Chặng 4 & 8) Báo cáo thực nghiệm AI & Error Analysis
 │   ├── git-workflow.md                         # Quy trình Git, PR, Release & Backup/Rollback
-│   └── diagrams/                               # Sơ đồ PlantUML (.puml) & DBML: Architecture/, Database/, Sequences/, Usecases/
+│   └── diagrams/                               # Sơ đồ PlantUML (.puml) & DBML: Architecture/, Database/, Sequences/, Use Case/
 ├── scripts/
 │   ├── dev-up.ps1                              # Khởi chạy nhanh toàn bộ stack trên Windows
 │   └── smoke-test.ps1                          # Kiểm thử end-to-end nhanh 3 tầng
