@@ -3,14 +3,17 @@ title Sequence Diagram - Kiểm duyệt AI Bất đồng bộ & Policy Engine v1
 
 autonumber
 hide footbox
+scale max 1100 width
 <style>
 participant {
-  Padding 12
+  Padding 8
 }
 </style>
+skinparam dpi 300
 skinparam shadowing false
 skinparam defaultFontName Arial
-skinparam maxMessageSize 220
+skinparam defaultFontSize 12
+skinparam maxMessageSize 180
 skinparam sequenceMessageAlign center
 skinparam responseMessageBelowArrow true
 skinparam ParticipantBackgroundColor #EFF6FF
@@ -26,65 +29,60 @@ participant "AI Service\n(FastAPI :8000)" as AI
 participant "Spring Cache\n& SSE" as Realtime
 actor "Người dùng &\nModerator" as Client
 
-loop Quét hàng đợi định kỳ (Thread Pool riêng)
-    Worker -> DB: SELECT moderation_jobs FOR UPDATE SKIP LOCKED → PROCESSING\n& Gom ngữ cảnh gốc (bài gốc, tối đa 15 bình luận, post_media)
-    activate Worker
-    DB --> Worker: Payload ngữ cảnh & sha256_checksum ảnh
+== 1. Nhận job & Chặn ảnh trùng sha256 (Lớp 2) ==
+activate Worker
+Worker -> DB: Lấy job (SKIP LOCKED → PROCESSING) & gom ngữ cảnh
+DB --> Worker: Ngữ cảnh (≤ 15 cmt, post_media) & sha256 ảnh
 
-    alt Ảnh trùng sha256_checksum từng bị HIDE / CRITICAL (Lớp 2)
-        Worker -> DB: Đặt HIDDEN + NOT_REQUIRED, ghi audit_logs & xong job (bỏ qua AI)
-        Worker ->> Realtime: Evict cache & phát SSE moderation.updated
-        Realtime -->> Client: Gỡ ảnh tức thì & khóa tải 403/404
-    else Không trùng ảnh cấm → Gọi AI Service (NGOÀI DB Transaction)
-        Worker -> AI: POST /api/v1/moderate/text hoặc /multimodal (Bearer Token)
-        activate AI
-        AI -> AI: Dedup/Cache + chạy song song:\n1) Text/Context (ViSoBERT + Harassment)\n2) OCR tiếng Việt (PaddleOCR/VietOCR)\n3) Visual Safety (CLIP/SigLIP + Educational Prompts)
-        AI --> Worker: 200 OK (decision_authority="advisory", 4 source_scores, signals)\nhoặc Lỗi mạng / 5xx / Timeout
-        deactivate AI
+opt Ảnh trùng sha256 vi phạm HIDE / CRITICAL (Lớp 2 — dừng sớm)
+    Worker -> DB: Đặt HIDDEN + NOT_REQUIRED, ghi audit_logs & đóng job
+    DB --> Worker: COMMIT OK
+    Worker ->> Realtime: Evict cache & SSE moderation.updated
+    Realtime -->> Client: Gỡ ảnh tức thì (khóa tải 403/404)
+end
 
-        alt AI lỗi / Timeout
-            Worker -> DB: Chuyển RETRY_WAIT (backoff 5s→15s→30s, tối đa 3 lần);\nhết retry → FAILED_PERMANENTLY, giữ PUBLISHED + UNKNOWN + QUEUED (W=15)
-            Worker ->> Realtime: Phát SSE queue.item_updated & kích hoạt Auto-Dispatch
-        else 200 OK (Advisory Output)
+== 2. Gọi AI (NGOÀI DB Transaction) & Policy Engine v1.0 (không trùng sha256) ==
+Worker -> AI: POST /moderate/text hoặc /multimodal\n(Bearer Token)
+activate AI
+AI -> AI: Chạy song song: Text (ViSoBERT), OCR & Visual Safety
+AI --> Worker: 200 OK (advisory + 4 source_scores) / Lỗi / Timeout
+deactivate AI
 
-            Worker -> DB: Kiểm tra Stale Revision (content_revision & expected_decision_version)
-            alt Bài đã bị sửa hoặc Moderator đã duyệt
-                Worker -> DB: Đánh dấu job STALE_IGNORED (không ghi đè)
-            else Khớp phiên bản
-                Worker -> Worker: Chạy Policy Engine v1.0 (5 mức)\n& tính priority_score
-                note right of Worker
-                  **Policy Engine v1.0 (5 mức rủi ro):**
-                  • LOW (< 0.35): PUBLISHED + NOT_REQUIRED
-                  • REVIEW (0.35–0.70): PUBLISHED + QUEUED (W=25)
-                  • HIGH văn bản (0.70–0.90):
-                    PUBLISHED_FLAGGED + QUEUED (W=60)
-                  • HIGH ảnh (Visual 0.70–0.85 / OCR 0.70–0.90):
-                    HELD_FOR_REVIEW (Khung mờ cứng) + QUEUED (W=60)
-                  • CRITICAL văn bản (≥ 0.90):
-                    HELD_FOR_REVIEW + QUEUED (W=75)
-                  • CRITICAL ảnh (Visual ≥ 0.85):
-                    HIDDEN (tự xóa mềm) + NOT_REQUIRED
-                  • UNKNOWN (AI lỗi hết retry): PUBLISHED + QUEUED (W=15)
-                end note
+alt AI lỗi / 5xx / Timeout (lần 1–2)
+    Worker -> DB: Đặt job RETRY_WAIT (5s → 15s → 30s; chưa đẩy Mod)
+    DB --> Worker: COMMIT OK
+else AI lỗi / 5xx / Timeout (hết 3 lần)
+    Worker -> DB: Đặt job FAILED_PERMANENTLY; giữ visibility=PUBLISHED,\nrisk_tier=UNKNOWN, review=QUEUED & audit_logs
+    DB --> Worker: COMMIT OK
+    Worker ->> Realtime: SSE queue.item_updated & Auto-Dispatch (W=15)
+else 200 OK (Advisory Output)
+    Worker -> DB: Đối chiếu Stale Revision\n(content_revision, decision_version)
+    DB --> Worker: Kết quả đối chiếu
 
-                Worker -> DB: @Transactional: Lưu ai_analyses, attack_events, JSONB ảnh,\ncập nhật trạng thái thực thể, audit_logs & đóng job
-                DB --> Worker: COMMIT OK
-
-                opt Mức HIGH / CRITICAL (Chống spam Lớp 3)
-                    Worker -> Realtime: Tăng strike:{authorId} (Cooldown 15p/2h) & Evict cache
-                end
-
-                opt ≥ 5 mục QUEUED cùng lúc (Lớp 4) hoặc ≥ 5 strike/24h (Lớp 3)
-                    Worker -> DB: Đẩy thực thể USER lên QUEUED & tính lại priority_score
-                end
-
-                opt Đổi hiển thị hoặc vào QUEUED
-                    Worker ->> Realtime: Phát SSE moderation.updated / queue.item_updated & Auto-Dispatch
-                    Realtime -->> Client: Cập nhật UI (Khung mờ cứng / Gỡ bài) & giao Moderator
-                end
-            end
+    alt Đã sửa bài hoặc Moderator đã duyệt
+        Worker -> DB: Đánh dấu job STALE_IGNORED (không ghi đè)
+        DB --> Worker: COMMIT OK
+    else Khớp phiên bản
+        Worker -> Worker: Policy Engine v1.0 (5 mức) & tính priority_score
+        note over Worker, DB
+          **Policy Engine v1.0 (5 mức — ranh giới Văn bản vs Ảnh):**
+          • **LOW:** PUBLISHED + NOT_REQUIRED | **REVIEW / UNKNOWN:** PUBLISHED + QUEUED
+          • **HIGH (Văn bản):** PUBLISHED_FLAGGED + QUEUED
+          • **HIGH (Ảnh Visual/OCR):** HELD_FOR_REVIEW (khung mờ cứng, khóa 403/404) + QUEUED (W=60)
+          • **CRITICAL (Văn bản):** HELD_FOR_REVIEW + QUEUED (W=75)
+          • **CRITICAL (Ảnh ≥ 0.85):** HIDDEN + NOT_REQUIRED (tự xóa mềm, khóa 403/404)
+        end note
+        Worker -> DB: @Transactional: Lưu ai_analyses, attack_events (nếu có),\ncập nhật trạng thái, audit_logs, đóng job (gom USER nếu ≥ 5 QUEUED)
+        DB --> Worker: COMMIT OK
+        opt HIGH / CRITICAL (không tăng strike với REVIEW / UNKNOWN)
+            Worker ->> Realtime: Tăng strike (Lớp 3), Evict cache & SSE moderation.updated
+            Realtime -->> Client: Cập nhật UI (Nhãn / Khung mờ cứng / Gỡ bài)
+        end
+        opt review=QUEUED (ảnh CRITICAL là HIDDEN + NOT_REQUIRED → không giao Mod)
+            Worker ->> Realtime: SSE queue.item_updated & Auto-Dispatch
+            Realtime -->> Client: Giao bài cho Moderator ON_DUTY
         end
     end
-    deactivate Worker
 end
+deactivate Worker
 @enduml

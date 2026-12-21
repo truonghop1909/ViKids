@@ -3,14 +3,17 @@ title Sequence Diagram - Chat 1-1 / Nhóm chat & Lá chắn RULE-S07
 
 autonumber
 hide footbox
+scale max 1100 width
 <style>
 participant {
-  Padding 12
+  Padding 8
 }
 </style>
+skinparam dpi 300
 skinparam shadowing false
 skinparam defaultFontName Arial
-skinparam maxMessageSize 220
+skinparam defaultFontSize 12
+skinparam maxMessageSize 180
 skinparam sequenceMessageAlign center
 skinparam responseMessageBelowArrow true
 skinparam ParticipantBackgroundColor #EFF6FF
@@ -20,64 +23,58 @@ skinparam ActorBorderColor #1E3A8A
 skinparam DatabaseBackgroundColor #F8FAFC
 skinparam DatabaseBorderColor #475569
 
-actor "Người gửi\n(Web / Android)" as Sender
-participant "Chat API & Worker\n(Spring Boot)" as BE
+actor "Người gửi\n(Web/Android)" as Sender
+participant "Chat API &\nWorker (BE)" as BE
 database "PostgreSQL 16" as DB
-participant "AI Service\n(FastAPI :8000)" as AI
-actor "Thành viên Chat &\nModerator" as Target
+participant "AI Service\n(FastAPI)" as AI
+actor "Thành viên\nChat" as Member
+actor "Moderator\n24/7" as Mod
 
 == 1. Gửi tin nhắn 1-1 (DIRECT) hoặc Nhóm chat (GROUP) ==
-Sender -> BE: POST /api/v1/conversations/{id}/messages\n(Idempotency-Key; body ≤ 2000 và/hoặc mediaId)
+Sender -> BE: POST /conversations/{id}/messages\n(Idempotency-Key; body / mediaId)
 activate BE
-BE -> DB: Kiểm tra thành viên, Stranger DM Protection\n(DIRECT phải là bạn ACCEPTED & không BLOCKED)
-DB --> BE: Kết quả kiểm tra quyền
+BE -> DB: Kiểm tra Idempotency-Key & quyền hội thoại:\nDIRECT (bạn ACCEPTED, không BLOCKED) | GROUP (conversation_participants)
+DB --> BE: Kết quả kiểm tra
 
-alt Chưa kết bạn / Bị chặn / Không thuộc nhóm chat
-    BE --> Sender: 403 Forbidden
+alt Sai quyền (403) / Replay (200) / Xung đột Key (409)
+    BE --> Sender: 403 Forbidden / 200 Replay / 409 Conflict
 else Hợp lệ
-    group @Transactional (Publish-First — Lưu bản gốc)
-        BE -> DB: INSERT direct_messages (PUBLISHED, NOT_REQUIRED)\n& cập nhật thời gian hội thoại
-        opt Có ảnh đính kèm (media_id IS NOT NULL)
-            BE -> DB: INSERT moderation_jobs (DIRECT_MESSAGE, QUEUED)
-        end
-        DB --> BE: COMMIT OK
-    end
-
-    BE -> BE: ProfanityMasker che *** ở tầng DTO (USER/GUEST)
-    BE -->> Target: @Async SSE dm.message_received\n(chỉ tới thành viên online, loại người đã BLOCKED)
-    BE --> Sender: 201 Created (Hiển thị ngay trên khung chat)
+    BE -> DB: @Transactional: INSERT direct_messages (PUBLISHED)\n+ INSERT moderation_jobs (chỉ khi có mediaId)
+    DB --> BE: COMMIT OK
+    BE -->> Member: @Async SSE dm.message_received\n(che *** ở DTO; loại người đã BLOCKED người gửi)
+    BE --> Sender: 201 Created
 end
 deactivate BE
 
-== 2. Hậu kiểm bảo vệ trẻ em theo RULE-S07 (Zero-Human-Eyes) ==
-alt Tin nhắn thuần văn bản (media_id IS NULL)
-    note over BE, DB
-      KHÔNG quét AI tự động (giữ PUBLISHED + NOT_REQUIRED).
-      Chỉ tạo ModerationJob & mở 10 tin ngữ cảnh khi có Báo cáo (Report).
-    end note
-else Tin nhắn có ảnh đính kèm (media_id IS NOT NULL)
-    activate BE
-    BE -> DB: Worker nhận job & kiểm tra trùng sha256_checksum (Lớp 2)
+== 2. Hậu kiểm ảnh chat theo RULE-S07 (Zero-Human-Eyes) ==
+note over BE, DB: Tin thuần văn bản không quét AI tự động (chỉ quét & mở 10 tin khi có Report).
+activate BE
+BE -> DB: Worker nhận job ảnh & kiểm tra trùng sha256 (Lớp 2)
+DB --> BE: Kết quả kiểm tra sha256
 
-    alt Ảnh trùng sha256_checksum từng bị HIDE / CRITICAL (Lớp 2)
-        BE -> DB: Đặt HIDDEN + NOT_REQUIRED, ghi audit_logs & đóng job (bỏ qua AI)
-        BE -->> Target: @Async SSE moderation.updated ẩn ảnh tức thì (khóa tải 403/404)
-    else Không trùng ảnh cấm → Gọi AI Service
-        BE -> AI: POST /api/v1/moderate/multimodal (OCR + Visual Safety)
-        activate AI
-        AI --> BE: 200 OK (Advisory scores & signals)
-        deactivate AI
+alt Trùng ảnh từng bị HIDE / CRITICAL (Lớp 2)
+    BE -> DB: Đặt HIDDEN + NOT_REQUIRED, audit_logs & đóng job
+    DB --> BE: COMMIT OK
+    BE -->> Member: @Async SSE moderation.updated (ẩn ngay, khóa 403/404)
+else Không trùng → Gọi AI (NGOÀI DB Transaction)
+    BE -> AI: POST /moderate/multimodal\n(OCR + Visual Safety)
+    activate AI
+    AI --> BE: 200 OK (Advisory scores) / Lỗi
+    deactivate AI
 
-        alt LOW / REVIEW / AI lỗi (UNKNOWN)
-            BE -> DB: Giữ PUBLISHED + NOT_REQUIRED (Zero-Human-Eyes)
-        else HIGH (Visual Safety 0.70-0.85 HOẶC OCR 0.70-0.90)
-            BE -> DB: Chuyển HELD_FOR_REVIEW + QUEUED (W_tier = 60, view_count = 0),\nghi ai_analyses + audit_logs, tăng strike (Lớp 3) & khóa tải media (403/404)
-            BE -->> Target: @Async SSE moderation.updated (Khung mờ cứng không nút xem)\n& Auto-Dispatch Moderator (Cổng 1 RULE-S07: chỉ xem 1 ảnh, contextMessages=[])
-        else CRITICAL (Visual ≥ 0.85 HOẶC OCR/Text ≥ 0.90)
-            BE -> DB: Tự xóa mềm HIDDEN + NOT_REQUIRED, ghi ai_analyses + audit_logs,\ntăng strike (Lớp 3) & khóa tải media (403/404)
-            BE -->> Target: @Async SSE moderation.updated ẩn ảnh tức thì (Zero-Human-Eyes;\nchỉ mở bằng chứng cho Moderator khi người gửi bấm Appeal)
-        end
+    alt LOW / REVIEW / AI lỗi (UNKNOWN)
+        BE -> DB: Giữ visibility=PUBLISHED, review=NOT_REQUIRED\n(Zero-Human-Eyes)
+        DB --> BE: COMMIT OK
+    else HIGH (Visual 0.70–0.85 hoặc OCR 0.70–0.90)
+        BE -> DB: Đặt HELD_FOR_REVIEW + QUEUED (W=60, view=0),\naudit_logs & khóa tải 403/404
+        DB --> BE: COMMIT OK
+        BE -->> Member: @Async SSE moderation.updated\n(Khung mờ cứng, không nút mở xem)
+        BE -->> Mod: Auto-Dispatch Cổng 1 (chỉ 1 ảnh, context=[])
+    else CRITICAL ảnh chat (Visual ≥ 0.85 hoặc OCR/Text ≥ 0.90)
+        BE -> DB: Tự xóa mềm HIDDEN + NOT_REQUIRED,\naudit_logs & khóa tải 403/404
+        DB --> BE: COMMIT OK
+        BE -->> Member: @Async SSE moderation.updated\n(ẩn ngay; Mod chỉ xem khi có Appeal)
     end
-    deactivate BE
 end
+deactivate BE
 @enduml

@@ -3,14 +3,17 @@ title Sequence Diagram - Kiểm duyệt viên 24/7 (ON_DUTY, Auto-Dispatch & Ra 
 
 autonumber
 hide footbox
+scale max 1100 width
 <style>
 participant {
-  Padding 12
+  Padding 8
 }
 </style>
+skinparam dpi 300
 skinparam shadowing false
 skinparam defaultFontName Arial
-skinparam maxMessageSize 220
+skinparam defaultFontSize 12
+skinparam maxMessageSize 180
 skinparam sequenceMessageAlign center
 skinparam responseMessageBelowArrow true
 skinparam ParticipantBackgroundColor #EFF6FF
@@ -26,63 +29,66 @@ database "PostgreSQL 16" as DB
 participant "Cache & SSE" as Realtime
 actor "Người dùng\n(Web / Android)" as User
 
-== 1. Bật trực (ON_DUTY) & Tự động chia bài (Auto-Dispatch) ==
-Mod -> BE: PATCH /api/v1/moderation/me/duty { "onDuty": true }
+== 1. Bật trực (ON_DUTY) & Auto-Dispatch ==
+Mod -> BE: PATCH /moderation/me/duty { "onDuty": true }
 activate BE
-BE -> DB: UPDATE users SET is_on_duty = true\n& chọn mục ưu tiên cao nhất (priority_score DESC, FOR UPDATE SKIP LOCKED)
-BE -> DB: INSERT review_claims (lease_until = +10m, tối đa 3 mục/Mod)\n& đặt review_status = UNDER_REVIEW
-DB --> BE: Giao mục thành công (Least-Loaded / Round-Robin)
-BE ->> Realtime: Phát SSE queue.item_assigned
-Realtime -->> Mod: Hiện mục mới tại tab "Được giao cho tôi" (đếm ngược 10p)
+BE -> DB: @Transactional: is_on_duty=true, chọn mục ưu tiên (SKIP LOCKED)\n& INSERT review_claims (lease +10p, tối đa 3 mục/Mod)
+DB --> BE: COMMIT OK (Least-Loaded / Round-Robin)
+BE ->> Realtime: SSE queue.item_assigned
+Realtime -->> Mod: Hiện mục mới (đếm ngược 10p)
+BE --> Mod: 200 OK { onDuty: true }
 deactivate BE
 
-== 2. Thẩm định toàn cảnh (POST / COMMENT / DIRECT_MESSAGE / USER / GROUP) ==
-Mod -> BE: GET /api/v1/moderation/{entityType}/{entityId}
+== 2. Thẩm định toàn cảnh ==
+Mod -> BE: GET /moderation/{entityType}/{entityId}
 activate BE
-BE -> DB: Truy vấn văn bản gốc (CHƯA che ***), kết quả AI, OCR boxes,\nvisual_safety, attack_events, reports & audit_logs
-DB --> BE: Hồ sơ thẩm định (DM Cổng 1: contextMessages=[]; Cổng 2: 10 tin)
-BE --> Mod: 200 OK (MediaEvidenceViewer làm mờ mềm mặc định + nút mở xem)
+BE -> DB: Lấy bản gốc (chưa che ***), AI, OCR, reports & audit_logs
+DB --> BE: Hồ sơ thẩm định (DM Cổng 1: context=[]; Cổng 2: 10 tin)
+BE --> Mod: 200 OK (MediaEvidenceViewer làm mờ mềm)
 deactivate BE
 
 == 3. Chốt quyết định chuẩn hóa ==
-Mod -> BE: POST /api/v1/moderation/{entityType}/{entityId}/decision\n(action, reason [bắt buộc], humanLabel, edgeCaseTags [8 thẻ])
+Mod -> BE: POST /moderation/{entityType}/{entityId}/decision\n(action, reason [bắt buộc], humanLabel, edgeCaseTags)
 activate BE
 
 alt Nội dung (POST / COMMENT / DIRECT_MESSAGE)
-    BE -> DB: @Transactional: Ghi moderation_decisions (decision_version++),\nxóa review_claims, đóng OPEN reports & ghi audit_logs
-    alt APPROVE / RESTORE (Hợp lệ / Khôi phục)
-        BE -> DB: Đặt PUBLISHED (mở lại GET /media/{id})
-        BE ->> Realtime: Evict cache, tăng false_report nếu có OPEN reports (Lớp 5) & SSE moderation.updated
-        Realtime -->> User: Gỡ khung mờ cứng / hiện lại nội dung gốc
-    else PUBLISH_FLAGGED (Cảnh báo nhẹ)
-        BE -> DB: Đặt PUBLISHED_FLAGGED
-        BE ->> Realtime: Evict cache & SSE moderation.updated
-        Realtime -->> User: Hiển thị nhãn cảnh báo nhẹ
-    else HIDE (Vi phạm)
-        BE -> DB: Đặt HIDDEN (khóa tải 403/404)
-        BE ->> Realtime: Evict cache, tăng strike:{authorId} (Lớp 3) & SSE moderation.updated
-        Realtime -->> User: Ẩn nội dung / đổi sang thẻ vi phạm + nút Gửi kháng nghị
+    BE -> DB: @Transactional: APPROVE (PUBLISHED, mở media) / FLAG (PUBLISHED_FLAGGED) /\nHIDE (HIDDEN, 403/404); decisions (version++), xóa claims, đóng reports & audit_logs
+    DB --> BE: COMMIT OK
+    BE ->> Realtime: Evict cache, tăng strike (HIDE) / false_report (APPROVE) & SSE
+    Realtime -->> User: Cập nhật UI (Gỡ khung mờ / Nhãn cảnh báo / Ẩn + Kháng nghị)
+else Tài khoản (USER)
+    alt SUSPEND_USER (RBAC chỉ role=USER; sai → trả 403)
+        BE -> DB: @Transactional: Đặt SUSPENDED + RESOLVED, xả hàng chờ (Lớp 4),\nghi decisions (version++), xóa review_claims, đóng reports & audit_logs
+        DB --> BE: COMMIT OK
+        BE ->> Realtime: Evict cache & đóng ngay SSE user bị khóa
+    else APPROVE
+        BE -> DB: @Transactional: Đặt RESOLVED, đóng reports, reset report_count=0,\npriority_score=0, ghi decisions, xóa review_claims & audit_logs
+        DB --> BE: COMMIT OK
+        BE ->> Realtime: Tăng false_report (Lớp 5)
     end
-else Tài khoản (entityType = USER)
-    alt SUSPEND_USER (Khóa tài khoản vi phạm)
-        BE -> DB: Kiểm tra RBAC: chỉ khóa role = 'USER' (cấm khóa mình/MOD/ADMIN -> 403)
-        BE -> DB: @Transactional: Đặt SUSPENDED + RESOLVED, đóng OPEN reports, xóa review_claims,\nXả hàng chờ hàng loạt (Lớp 4: ẩn bài/cmt/ảnh chat QUEUED/UNDER_REVIEW -> HIDDEN),\nghi moderation_decisions (rev = 0) & audit_logs
-        BE ->> Realtime: Evict cache & đóng ngay toàn bộ kết nối SSE của user bị khóa
-    else APPROVE (Không vi phạm)
-        BE -> DB: @Transactional: Đặt RESOLVED, đóng OPEN reports, reset report_count = 0 & priority_score = 0,\nxóa review_claims, ghi moderation_decisions (rev = 0) & audit_logs
-        BE ->> Realtime: Tăng false_report:{reporterId} (Lớp 5, TTL 24h)
-    end
-else Nhóm cộng đồng (entityType = GROUP -> APPROVE / SUSPEND_GROUP / RESTORE_GROUP)
-    BE -> DB: @Transactional: Cập nhật groups.status & review_status = RESOLVED, đóng OPEN reports,\nreset report_count/priority_score (nếu APPROVE), xóa review_claims,\nghi moderation_decisions (rev = 0) & audit_logs
-    BE ->> Realtime: Evict cache nhóm & Feed công khai (tăng false_report nếu APPROVE)
+else Nhóm cộng đồng (GROUP: APPROVE / SUSPEND_GROUP / RESTORE_GROUP)
+    BE -> DB: @Transactional: Cập nhật groups.status (ACTIVE/SUSPENDED) + RESOLVED,\nxóa review_claims, đóng reports, ghi decisions (version++) & audit_logs
+    DB --> BE: COMMIT OK
+    BE ->> Realtime: Evict cache nhóm/Feed (APPROVE: reset điểm & false_report)
 end
-BE --> Mod: 200 OK (Hoàn tất quyết định)
+BE --> Mod: 200 OK (hoặc 403 nếu sai RBAC)
 deactivate BE
 
-== 4. Cơ chế chống treo bài (OFF_DUTY / Logout / Mất SSE > 2-3 phút) ==
-Mod -> BE: Tắt OFF_DUTY / Logout (hoặc timeout SSE > 2-3p / Admin tắt cưỡng bức)
-activate BE
-BE -> DB: Đặt is_on_duty = false, xóa review_claims & khôi phục previous_review_status
-BE -> BE: Kích hoạt Auto-Dispatch chia lại ngay cho Moderator khác
-deactivate BE
+== 4. Cơ chế chống treo bài ==
+alt Moderator chủ động
+    Mod -> BE: Tắt OFF_DUTY / Logout
+    activate BE
+    BE -> DB: Đặt is_on_duty=false, xóa review_claims &\nkhôi phục review_status về QUEUED / APPEALED
+    DB --> BE: COMMIT OK
+    BE -> BE: Kích hoạt Auto-Dispatch chia lại cho Mod ON_DUTY khác
+    BE --> Mod: 200 OK
+    deactivate BE
+else Hệ thống / Admin
+    BE -> BE: Phát hiện mất SSE > 2–3p hoặc Admin tắt cưỡng bức
+    activate BE
+    BE -> DB: Đặt is_on_duty=false, xóa review_claims,\nkhôi phục review_status (QUEUED / APPEALED) & audit_logs
+    DB --> BE: COMMIT OK
+    BE -> BE: Kích hoạt Auto-Dispatch chia lại cho Mod ON_DUTY khác
+    deactivate BE
+end
 @enduml

@@ -4,18 +4,19 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Giai đoạn 1 — Base Project)
+## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01`, `P2-02`)
 
 ```text
 lamDoAnBanMoi/
 ├── AGENTS.md                                   # Quy tắc rút gọn cho AI coding agent (đồng bộ docs/05..08)
-├── .agents/                                    # Workspace AI Skills (Antigravity auto-discovery)
+├── .agents/                                    # [GITIGNORED] Workspace AI Skills (Antigravity auto-discovery, cài theo RULE-W02)
 │   └── skills/
 │       ├── ui-ux-pro-max/                      # Skill thiết kế UI/UX (SKILL.md, data/, scripts/search.py)
 │       ├── banner-design/                      # Sub-skill thiết kế banner
 │       ├── brand/                              # Sub-skill nhận diện thương hiệu
 │       ├── design/                             # Sub-skill thiết kế tổng hợp
 │       ├── design-system/                      # Sub-skill kiến trúc design tokens & component specs
+│       ├── postgres-best-practices/            # Skill best practices PostgreSQL 16 & Flyway (cài ở P2-02)
 │       ├── slides/                             # Sub-skill trình chiếu HTML
 │       ├── ui-styling/                         # Sub-skill Tailwind CSS & shadcn/ui styling
 │       └── vikids-code-review/                 # Skill checklist review git diff độc lập (SKILL.md)
@@ -35,10 +36,13 @@ lamDoAnBanMoi/
 │   ├── 07-implementation-tasks.md              # Danh sách task triển khai theo 8 chặng
 │   ├── 08-progress-log.md                      # Nhật ký tiến độ (cập nhật sau mỗi task hoàn thành)
 │   ├── git-workflow.md                         # Quy trình Git (3 nhịp độ), PR, Release & Backup/Rollback
-│   └── diagrams/                               # Sơ đồ PlantUML (.puml) đồng bộ Spec Freeze
+│   └── diagrams/                               # Sơ đồ PlantUML (.puml) & DBML đồng bộ Spec Freeze
+│       ├── Architecture/                       # 1 sơ đồ kiến trúc & triển khai hệ thống (system-architecture-deployment.puml)
+│       ├── Database/                           # 3 sơ đồ ERD PlantUML (erd-00..02.puml) + lược đồ DBML 20 bảng (vikids-erd-20-tables.dbml)
 │       ├── Sequences/                          # 5 sơ đồ tuần tự (Publish-First, AI Async, RULE-S07, Mod 24/7, Report/Appeal)
 │       └── Usecases/                           # 6 sơ đồ Use Case (Overview, Guest, USER, MODERATOR, ADMIN, AI Service)
 ├── backend/                                    # Java 21 + Spring Boot 3.4.5 (:8080)
+│   ├── .mvn/wrapper/maven-wrapper.properties
 │   ├── pom.xml
 │   ├── mvnw / mvnw.cmd
 │   ├── .env.example
@@ -54,18 +58,26 @@ lamDoAnBanMoi/
 │       │   └── resources/
 │       │       ├── application.yml
 │       │       ├── application-local.yml
-│       │       └── db/migration/V1__init_schema.sql
+│       │       └── db/migration/
+│       │           ├── V1__init_schema.sql
+│       │           └── V2__social_moderation_core.sql
 │       └── test/java/com/vikids/social/ViKidsApplicationTests.java
 ├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
 │   ├── requirements.txt
 │   ├── .env.example
 │   └── app/{__init__.py, config.py, main.py, schemas.py, service.py}
-└── frontend/                                   # Next.js 15 App Router + TypeScript (:3000)
+└── frontend/                                   # Next.js 15 App Router + TypeScript + Tailwind CSS v4 (:3000)
     ├── package.json
     ├── tsconfig.json
     ├── next.config.ts
+    ├── postcss.config.mjs
     ├── .env.example
-    └── src/app/{globals.css, layout.tsx, page.tsx}
+    ├── public/{logo-vikids.png, logo-vikids-icon.png}
+    └── src/
+        ├── app/{apple-icon.png, icon.png, globals.css, layout.tsx, page.tsx}
+        └── components/
+            ├── layout/Navbar.tsx
+            └── ui/{EmptyState.tsx, Modal.tsx, Pagination.tsx, StatusBadge.tsx}
 ```
 
 ---
@@ -78,7 +90,7 @@ lamDoAnBanMoi/
 lamDoAnBanMoi/
 ├── AGENTS.md
 ├── .agents/
-│   └── skills/                                 # Bộ skill UI/UX Pro Max (`ui-ux-pro-max` + 6 sub-skills)
+│   └── skills/                                 # [GITIGNORED] Workspace AI Skills cài theo RULE-W02 (ui-ux-pro-max + 6 sub-skills, postgres-best-practices, vikids-code-review, java-springboot, fastapi, expo, react-native-skills)
 ├── .github/
 │   ├── pull_request_template.md
 │   └── workflows/
@@ -98,7 +110,7 @@ lamDoAnBanMoi/
 │   ├── 08-progress-log.md                      # Nhật ký tiến độ tích lũy
 │   ├── 09-ml-evaluation-report.md              # (Chặng 4 & 8) Báo cáo thực nghiệm AI & Error Analysis
 │   ├── git-workflow.md                         # Quy trình Git, PR, Release & Backup/Rollback
-│   └── diagrams/                               # Sơ đồ PlantUML (.puml): Sequences/, Usecases/
+│   └── diagrams/                               # Sơ đồ PlantUML (.puml) & DBML: Architecture/, Database/, Sequences/, Usecases/
 ├── scripts/
 │   ├── dev-up.ps1                              # Khởi chạy nhanh toàn bộ stack trên Windows
 │   └── smoke-test.ps1                          # Kiểm thử end-to-end nhanh 3 tầng
@@ -348,10 +360,16 @@ frontend/
 ├── package.json
 ├── tsconfig.json
 ├── next.config.ts
+├── postcss.config.mjs                          # Cấu hình Tailwind CSS v4 (@tailwindcss/postcss)
 ├── .env.example
+├── public/
+│   ├── logo-vikids.png
+│   └── logo-vikids-icon.png
 └── src/
     ├── app/
-    │   ├── globals.css                         # Tailwind CSS setup
+    │   ├── apple-icon.png
+    │   ├── icon.png
+    │   ├── globals.css                         # Tailwind CSS setup & design tokens ViKids
     │   ├── layout.tsx                          # Root layout + AuthProvider + SseProvider
     │   ├── page.tsx                            # Social Feed (Tất cả / Bạn bè)
     │   ├── (auth)/
@@ -367,7 +385,7 @@ frontend/
     │   ├── me/moderation/page.tsx              # Theo dõi trạng thái kiểm duyệt & kháng nghị cá nhân
     │   ├── moderation/                         # Khu vực Kiểm duyệt viên người Việt 24/7
     │   │   ├── layout.tsx                      # Sidebar + nút gạt DutyToggle (ON_DUTY/OFF_DUTY) + thanh SLA / Queue Stats
-    │   │   ├── queue/page.tsx                  # Hàng chờ ưu tiên theo priority_score DESC (tab "Được giao cho tôi", nút "Nhận mục tiếp theo", lọc entityType gồm USER & riskTier=CRITICAL|HIGH|REVIEW|UNKNOWN)
+    │   │   ├── queue/page.tsx                  # Hàng chờ ưu tiên theo priority_score DESC (tab "Được giao cho tôi", nút "Nhận mục tiếp theo", lọc entityType gồm USER, GROUP & riskTier=CRITICAL|HIGH|REVIEW|UNKNOWN)
     │   │   ├── items/[entityType]/[id]/page.tsx# Chi tiết kiểm duyệt toàn cảnh (chuỗi cmt, ảnh/OCR, AI, ảnh chat HIGH chỉ mở đúng 1 ảnh khi AI tự đẩy / mở 10 tin khi Report/Appeal, hồ sơ USER hoặc Nhóm GROUP; Claim, Decision gồm SUSPEND_USER & SUSPEND_GROUP/RESTORE_GROUP)
     │   │   └── appeals/page.tsx                # Xử lý kháng nghị
     │   └── admin/

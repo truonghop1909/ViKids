@@ -15,15 +15,16 @@ skinparam UsecaseBackgroundColor #EFF6FF
 
 actor "Khách\n(Guest)" as Guest
 
-rectangle "Hệ thống ViKids — Phạm vi Khách (Guest)" {
+rectangle "Hệ thống ViKids — Phạm vi Khách" {
   usecase "Đăng ký tài khoản mới" as G1
   usecase "Đăng nhập hệ thống" as G2
-  usecase "Xem Bảng tin công khai\n(PUBLISHED / PUBLISHED_FLAGGED)" as G3
-  usecase "Tìm kiếm bài viết theo từ khóa\n(?q=)" as G3_ext
-  usecase "Xem chi tiết bài viết &\nCây bình luận công khai" as G4
-  usecase "Ghi nhận lượt xem bài viết\n(Khử trùng 10–15 phút)" as G4_inc
-  usecase "Tìm kiếm & Xem Nhóm cộng đồng\n(Bài viết PUBLIC; chỉ metadata PRIVATE)" as G5
-  usecase "Xem hồ sơ công khai người dùng\n(/api/v1/users/{username})" as G6
+  usecase "Xem bảng tin công khai" as G3
+  usecase "Tìm kiếm bài viết theo từ khóa" as G3_ext
+  usecase "Xem chi tiết bài viết\n& cây bình luận công khai" as G4
+  usecase "Ghi nhận lượt xem bài viết" as G4_inc
+  usecase "Tìm kiếm & xem nhóm cộng đồng" as G5
+  usecase "Xem & tìm kiếm bài viết\ntrong nhóm công khai" as G5_ext
+  usecase "Xem hồ sơ công khai người dùng" as G6
 }
 
 Guest -- G1
@@ -35,4 +36,5 @@ Guest -- G6
 
 G3 <.. G3_ext : <<extend>>
 G4 ..> G4_inc : <<include>>
+G5 <.. G5_ext : <<extend>>
 @enduml

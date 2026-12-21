@@ -3,14 +3,17 @@ title Sequence Diagram - Upload Ảnh an toàn & Đăng bài (100% Publish-First
 
 autonumber
 hide footbox
+scale max 1100 width
 <style>
 participant {
-  Padding 12
+  Padding 8
 }
 </style>
+skinparam dpi 300
 skinparam shadowing false
 skinparam defaultFontName Arial
-skinparam maxMessageSize 220
+skinparam defaultFontSize 12
+skinparam maxMessageSize 180
 skinparam sequenceMessageAlign center
 skinparam responseMessageBelowArrow true
 skinparam ParticipantBackgroundColor #EFF6FF
@@ -23,45 +26,49 @@ skinparam DatabaseBorderColor #475569
 actor "Người dùng\n(Web / Android)" as User
 participant "Social API\n(Spring Boot)" as API
 participant "Spring Cache\n(Caffeine/Redis)" as Cache
+database "Local Storage\n(MediaStorageSvc)" as Storage
 database "PostgreSQL 16" as DB
 
-== 1. Upload ảnh an toàn (tùy chọn, tối đa 4 ảnh/bài) ==
-User -> API: POST /api/v1/media/upload (Client nén 2 lớp ≤ 5MB; trần DoS ≤ 20MB)
+== 1. Upload ảnh an toàn (tối đa 4 ảnh/bài) ==
+User -> API: POST /api/v1/media/upload\n(Client ≤ 5MB; trần DoS 20MB)
 activate API
-API -> Cache: Kiểm tra Rate Limit Lớp 1 (upload) & Strike Cooldown Lớp 3
+API -> Cache: Kiểm tra Rate Limit Lớp 1 & Cooldown Lớp 3
 Cache --> API: Trạng thái hạn mức
 
-alt Vượt hạn mức / đang Cooldown hoặc ảnh > 20MB / sai Magic Bytes
-    API --> User: 429 Too Many Requests (+ Retry-After) / 413 / 400
+alt Vi phạm hạn mức / > 20MB / sai Magic Bytes
+    API --> User: 429 (+ Retry-After) / 413 / 400
 else Ảnh hợp lệ (JPEG / PNG / WEBP)
-    API -> API: Chuẩn hóa EXIF orientation, xóa sạch 100% EXIF/GPS,\nnén xuống ≤ 5MB (nếu > 5MB) & tính sha256_checksum
-    API -> DB: INSERT post_media (post_id = NULL, media_type = 'IMAGE')
-    DB --> API: Trả về mediaId
+    API -> API: ImageCompressionService: chuẩn hóa hướng EXIF,\nxóa 100% EXIF/GPS (mọi ảnh ≤ 20MB), nén ≤ 5MB & tính sha256
+    API -> Storage: Lưu file nhị phân (<uuid>.<ext>)
+    Storage --> API: OK
+    API -> DB: INSERT post_media (metadata, post_id = NULL)
+    DB --> API: mediaId
     API --> User: 201 Created { mediaId }
 end
 deactivate API
 
-== 2. Đăng bài viết 100% Publish-First (Feed / Nhóm cộng đồng / Share) ==
-User -> API: POST /api/v1/posts (Header: Idempotency-Key; Body: body, mediaIds, groupId, sharedPostId)
+== 2. Đăng bài viết 100% Publish-First ==
+User -> API: POST /api/v1/posts\n(Idempotency-Key; body, mediaIds, groupId)
 activate API
-API -> Cache: Kiểm tra Chống spam Lớp 1 (Rate Limit), Lớp 2 (dup SHA-256) & Lớp 3 (Cooldown)
+API -> Cache: Kiểm tra Chống spam Lớp 1, 2 (dup) & 3 (Cooldown)
 Cache --> API: Kết quả kiểm tra
 
 alt Vi phạm chống spam
-    API --> User: 429 Too Many Requests + Retry-After (không chạm DB)
+    API --> User: 429 Too Many Requests (+ Retry-After)
 else Hợp lệ
-    API -> DB: Kiểm tra Idempotency-Key + request_hash & RBAC nhóm\n(nhóm ACTIVE & thành viên APPROVED; cấm share bài PRIVATE)
-    DB --> API: Hợp lệ (hoặc trả bản replay 200 / lỗi 409 / 403)
+    API -> DB: Kiểm tra Idempotency-Key & RBAC nhóm\n(cấm share bài nhóm PRIVATE)
+    DB --> API: Kết quả kiểm tra
 
-    group @Transactional (Lưu nguyên bản gốc chưa che ***)
-        API -> DB: INSERT posts (PUBLISHED, NOT_REQUIRED, rev = 1)\n+ Gắn post_media.post_id
-        API -> DB: INSERT moderation_jobs (QUEUED) + INSERT audit_logs
-        DB --> API: COMMIT OK
+    alt Replay 200 / Xung đột 409 / Sai quyền 403
+        API --> User: 200 (Replay) / 409 Conflict / 403 Forbidden
+    else Hợp lệ
+        group @Transactional (Lưu nguyên bản gốc chưa che ***)
+            API -> DB: INSERT posts (visibility=PUBLISHED, review=NOT_REQUIRED,\ncontent_revision=1), gắn post_media, moderation_jobs (QUEUED) & audit_logs
+            DB --> API: COMMIT OK
+        end
+        API ->> Cache: Lưu dup hash (5–10p) & Evict cache\n(không cache bài nhóm PRIVATE vào Feed công khai)
+        API --> User: 201 Created (ProfanityMasker chỉ che *** ở DTO)
     end
-
-    API -> Cache: Lưu dup:{userId}:POST:{hash} (TTL 5-10p) & Evict cache liên quan
-    API -> API: ProfanityMasker che ~20-30 từ thô tục nặng -> *** (chỉ tầng DTO)
-    API --> User: 201 Created (Bài viết hiển thị ngay trên Feed / Nhóm)
 end
 deactivate API
 @enduml

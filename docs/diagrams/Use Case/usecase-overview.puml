@@ -1,0 +1,72 @@
+@startuml
+title ViKids - Sơ đồ Use Case Tổng quát (Toàn hệ thống)
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 25
+skinparam ranksep 90
+skinparam roundcorner 10
+skinparam ArrowColor #334155
+skinparam ActorBorderColor #1E3A8A
+skinparam ActorBackgroundColor #DBEAFE
+skinparam UsecaseBorderColor #2563EB
+skinparam UsecaseBackgroundColor #EFF6FF
+
+' === Cột 1: Actor bên trái ===
+actor "Học sinh /\nNgười dùng\n(USER)" as User
+actor "Khách\n(Guest)" as Guest
+actor "Quản trị viên\n(ADMIN)" as Admin
+
+' === Cột 2 & Cột 3: Khung hệ thống ===
+rectangle "Hệ thống Mạng xã hội An toàn cho Trẻ em ViKids" {
+  ' Cột 2: Use Case phía người dùng
+  usecase "Quản lý hồ sơ cá nhân,\nđổi mật khẩu & đăng xuất" as UC_Profile
+  usecase "Đăng, sửa, xóa bài viết,\nbình luận, thả tim & chia sẻ" as UC_Post
+  usecase "Kết bạn, chặn 2 chiều,\nnhắn tin & nhóm cộng đồng" as UC_ChatGroup
+  usecase "Theo dõi kiểm duyệt cá nhân,\nbáo cáo vi phạm & kháng nghị" as UC_Safety
+  usecase "Xem bảng tin, tìm kiếm\n& xem nhóm cộng đồng" as UC_Browse
+  usecase "Đăng nhập hệ thống" as UC_Login
+  usecase "Đăng ký tài khoản mới" as UC_Register
+  usecase "Quản lý tài khoản, phân quyền\n& giám sát ca trực" as UC_AdminAcc
+  usecase "Cấu hình chính sách kiểm duyệt\n& tra cứu nhật ký kiểm toán" as UC_AdminPolicy
+
+  ' Cột 3: Use Case phân tích AI nội bộ & Moderator
+  usecase "Phân tích nội dung bằng AI đa phương thức\n(Văn bản, OCR, hình ảnh & ngữ cảnh)" as UC_AI
+  usecase "Quản lý ca trực 24/7,\nhàng chờ ưu tiên & chia bài" as UC_ModQueue
+  usecase "Thẩm định nội dung, tài khoản,\nnhóm cộng đồng & ra quyết định" as UC_ModDecide
+  usecase "Giải quyết kháng nghị\nnội dung & nhóm cộng đồng" as UC_ModAppeal
+}
+
+' === Cột 4: Actor bên phải ===
+actor "Kiểm duyệt viên\n24/7\n(MODERATOR)" as Mod
+
+' === Liên kết Cột 1 -> Cột 2 ===
+User -- UC_Profile
+User -- UC_Post
+User -- UC_ChatGroup
+User -- UC_Safety
+User -- UC_Browse
+User -- UC_Login
+
+Guest -- UC_Browse
+Guest -- UC_Login
+Guest -- UC_Register
+
+Admin -- UC_AdminAcc
+Admin -- UC_AdminPolicy
+
+' === Liên kết Cột 2 -> Cột 3 (hiển thị + giữ đúng 2 cột bên trong khung) ===
+UC_Post <.. UC_AI : <<extend>>
+UC_ChatGroup <.. UC_AI : <<extend>>
+UC_Safety <.. UC_AI : <<extend>>
+
+UC_Browse -[hidden]-> UC_ModQueue
+UC_Login -[hidden]-> UC_ModDecide
+UC_Register -[hidden]-> UC_ModAppeal
+
+' === Liên kết Cột 3 -> Cột 4 ===
+UC_ModQueue -- Mod
+UC_ModDecide -- Mod
+UC_ModAppeal -- Mod
+@enduml

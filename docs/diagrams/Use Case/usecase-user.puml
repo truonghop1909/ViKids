@@ -1,0 +1,55 @@
+@startuml
+title ViKids - Sơ đồ Use Case Chi tiết: Học sinh / Người dùng (USER)
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 18
+skinparam ranksep 85
+skinparam roundcorner 10
+skinparam ArrowColor #334155
+skinparam ActorBorderColor #1E3A8A
+skinparam ActorBackgroundColor #DBEAFE
+skinparam UsecaseBorderColor #2563EB
+skinparam UsecaseBackgroundColor #EFF6FF
+
+actor "Học sinh /\nNgười dùng\n(USER)" as User
+
+rectangle "Hệ thống ViKids — Phạm vi Học sinh / Người dùng" {
+  usecase "Quản lý hồ sơ cá nhân" as U1
+  usecase "Đổi mật khẩu & đăng xuất" as U2
+  usecase "Xem bảng tin & tìm kiếm bài viết" as U3
+  usecase "Tìm kiếm người dùng, kết bạn\n& chặn người dùng" as U4
+  usecase "Tạo, tham gia & rời nhóm cộng đồng" as U5
+  usecase "Tìm kiếm bài viết & thành viên\ntrong nhóm cộng đồng" as U5_search
+  usecase "Quản trị nhóm cộng đồng\n(Chủ nhóm)" as U5_owner
+  usecase "Bình luận đa cấp, sửa & xóa bình luận" as U6
+  usecase "Thả tim & chia sẻ bài viết công khai" as U7
+  usecase "Đăng, chỉnh sửa & xóa bài viết" as U8
+  usecase "Nhắn tin 1–1 & nhóm chat" as U9
+  usecase "Tải lên ảnh an toàn\n(xóa EXIF/GPS)" as U_Media
+  usecase "Báo cáo nội dung, tài khoản\n& nhóm cộng đồng vi phạm" as U10
+  usecase "Theo dõi trạng thái\nkiểm duyệt cá nhân" as U11
+  usecase "Gửi kháng nghị\nquyết định kiểm duyệt" as U12
+  usecase "Nhận cập nhật kiểm duyệt\n& tin nhắn realtime" as U13
+}
+
+User -- U1
+User -- U2
+User -- U3
+User -- U4
+User -- U5
+User -- U6
+User -- U7
+User -- U8
+User -- U9
+User -- U10
+User -- U11
+User -- U12
+User -- U13
+
+U5 <.. U5_search : <<extend>>
+U5 <.. U5_owner : <<extend>>
+U8 <.. U_Media : <<extend>>
+U9 <.. U_Media : <<extend>>
+@enduml
