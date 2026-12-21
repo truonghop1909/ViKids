@@ -1,0 +1,38 @@
+@startuml
+title ViKids - Sơ đồ Use Case Chi tiết: Dịch vụ AI (Advisory-Only)
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 20
+skinparam ranksep 85
+skinparam roundcorner 10
+skinparam ArrowColor #334155
+skinparam ActorBorderColor #1E3A8A
+skinparam ActorBackgroundColor #DBEAFE
+skinparam UsecaseBorderColor #2563EB
+skinparam UsecaseBackgroundColor #EFF6FF
+
+actor "Dịch vụ AI\n(Python FastAPI)\nAdvisory-Only" as AI <<system>>
+
+rectangle "Hệ thống ViKids — Phạm vi Dịch vụ AI (UC-07, UC-08; verify_internal_token)" {
+  usecase "Phân tích Văn bản & Ngữ cảnh\n(/api/v1/moderate/text — trả advisory)" as AI1
+  usecase "Chấm điểm độc hại tiếng Việt\n(ViSoBERT / PhoBERT / TF-IDF+SVM & Lexicon)" as AI1_a
+  usecase "Phân tích ngữ cảnh hội thoại,\nXác định target & Bắt nạt lặp lại" as AI1_b
+
+  usecase "Phân tích Hình ảnh & Đa phương thức\n(/api/v1/moderate/multimodal)" as AI2
+  usecase "Trích xuất chữ tiếng Việt trên ảnh\n(Image OCR — PaddleOCR / VietOCR)" as AI2_a
+  usecase "Đánh giá An toàn Thị giác\n(Visual Safety — CLIP/SigLIP + Educational Prompts)" as AI2_b
+  usecase "Hợp nhất tín hiệu (caption, OCR, visual)\n& Trả kết quả advisory" as AI2_c
+}
+
+AI -- AI1
+AI -- AI2
+
+AI1 ..> AI1_a : <<include>>
+AI1 ..> AI1_b : <<include>>
+
+AI2 ..> AI2_a : <<include>>
+AI2 ..> AI2_b : <<include>>
+AI2 ..> AI2_c : <<include>>
+@enduml

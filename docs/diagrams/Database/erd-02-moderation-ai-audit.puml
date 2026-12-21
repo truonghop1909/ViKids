@@ -1,0 +1,273 @@
+@startuml
+title ViKids - ERD Chi tiết Cụm Kiểm duyệt AI, Hàng chờ 24/7, Báo cáo, Kháng nghị & Audit (8 bảng + Thực thể liên kết)
+
+hide circle
+skinparam linetype ortho
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam roundcorner 8
+skinparam nodesep 25
+skinparam ranksep 35
+
+<style>
+title {
+  FontName Arial
+  FontSize 16
+  FontStyle bold
+  FontColor #0F172A
+}
+package {
+  BackgroundColor #F8FAFC
+  BorderColor #93C5FD
+  FontName Arial
+  FontStyle bold
+  FontColor #1E3A8A
+}
+entity {
+  BackgroundColor #FFFFFF
+  BorderColor #2563EB
+  HeaderBackgroundColor #EFF6FF
+  FontName Arial
+  FontColor #0F172A
+}
+class {
+  BackgroundColor #FFFFFF
+  BorderColor #2563EB
+  HeaderBackgroundColor #EFF6FF
+  FontName Arial
+  FontColor #0F172A
+}
+arrow {
+  LineColor #334155
+  FontName Arial
+  FontSize 10
+  FontColor #334155
+}
+note {
+  BackgroundColor #EFF6FF
+  BorderColor #2563EB
+  FontName Arial
+  FontColor #1E293B
+}
+</style>
+
+' =============================================================================
+' THỰC THỂ LIÊN KẾT TỪ CỤM SOCIAL (RÚT GỌN — THAM CHIẾU FK & ĐA HÌNH)
+' =============================================================================
+package "Thực thể tham chiếu từ Cụm Social (5 bảng)" as PkgRefs {
+  entity "users" as users <<Reference>> #F1F5F9 {
+    * id : uuid <<PK>>
+    --
+    role, status, is_on_duty
+    review_status, report_count
+    priority_score
+  }
+
+  entity "posts" as posts <<Reference>> #F1F5F9 {
+    * id : uuid <<PK>>
+    --
+    content_revision, decision_version
+    visibility_status, review_status
+    risk_tier, view_count, priority_score
+  }
+
+  entity "comments" as comments <<Reference>> #F1F5F9 {
+    * id : uuid <<PK>>
+    --
+    content_revision, decision_version
+    visibility_status, review_status
+    risk_tier, priority_score
+  }
+
+  entity "direct_messages" as direct_messages <<Reference>> #F1F5F9 {
+    * id : uuid <<PK>>
+    --
+    media_id : uuid <<FK>>
+    visibility_status, review_status
+    risk_tier, priority_score
+  }
+
+  entity "groups" as groups <<Reference>> #F1F5F9 {
+    * id : uuid <<PK>>
+    --
+    privacy, status
+    review_status, report_count
+    priority_score
+  }
+}
+
+' =============================================================================
+' NHÓM 3A: HÀNG ĐỢI & PHÂN TÍCH AI (3 BẢNG)
+' =============================================================================
+package "Hàng đợi & Phân tích AI Advisory-Only (3 bảng)" as PkgAi {
+  entity "moderation_jobs" as mod_jobs {
+    * id : uuid <<PK>>
+    --
+    request_id : uuid <<UK>>
+    * entity_type : varchar(32)
+    * entity_id : uuid
+    * content_revision : int
+    * expected_decision_version : int
+    policy_version : varchar(32)
+    * status : varchar(24)
+    outcome : varchar(24)
+    * attempts : int (≤ 3)
+    claim_token : uuid
+    lease_until : timestamptz
+    next_retry_at : timestamptz
+    last_error : varchar(255)
+    * created_at : timestamptz
+    * updated_at : timestamptz
+  }
+
+  entity "ai_analyses" as ai_analyses {
+    * id : uuid <<PK>>
+    --
+    * job_id : uuid <<FK>>
+    entity_type : varchar(32)
+    entity_id : uuid
+    content_revision : int
+    * model_version : varchar(100)
+    lexicon_version : varchar(64)
+    threshold : double precision
+    * toxicity_score : double precision
+    * ai_label : varchar(32)
+    * suggested_action : varchar(24)
+    * decision_authority : varchar(16)
+    * signals_json : jsonb
+    * analyzed_at : timestamptz
+  }
+
+  entity "attack_events" as attack_events {
+    * id : uuid <<PK>>
+    --
+    * ai_analysis_id : uuid <<FK>>
+    post_id : uuid
+    source_comment_id : uuid
+    actor_user_id : uuid
+    target_user_id : uuid
+    target_method : varchar(32)
+    target_confidence : varchar(16)
+    signal_type : varchar(32)
+    * is_repeated_part : boolean
+    evidence_comment_ids : jsonb
+    * event_timestamp : timestamptz
+  }
+}
+
+' =============================================================================
+' NHÓM 3B: KIỂM DUYỆT VIÊN 24/7, BÁO CÁO, KHÁNG NGHỊ & KIỂM TOÁN (5 BẢNG)
+' =============================================================================
+package "Kiểm duyệt viên 24/7, Báo cáo, Kháng nghị & Audit (5 bảng)" as PkgHuman {
+  entity "moderation_decisions" as mod_decisions {
+    * id : uuid <<PK>>
+    --
+    * entity_type : varchar(32)
+    * entity_id : uuid
+    * content_revision : int
+    * decision_version : int
+    * reviewer_id : uuid <<FK>>
+    * action : varchar(32)
+    human_label : varchar(32)
+    * edge_case_tags_json : jsonb
+    * reason : varchar(1000)
+    before_visibility : varchar(24)
+    after_visibility : varchar(24)
+    * decided_at : timestamptz
+  }
+
+  entity "review_claims" as review_claims {
+    * entity_type : varchar(32) <<PK>>
+    * entity_id : uuid <<PK>>
+    --
+    * content_revision : int
+    * reviewer_id : uuid <<FK>>
+    * previous_review_status : varchar(32)
+    * lease_until : timestamptz
+  }
+
+  entity "reports" as reports {
+    * id : uuid <<PK>>
+    --
+    * entity_type : varchar(32)
+    * entity_id : uuid
+    * content_revision : int
+    * reporter_id : uuid <<FK>>
+    * reason : varchar(1000)
+    * status : varchar(24)
+    * created_at : timestamptz
+  }
+
+  entity "appeals" as appeals {
+    * id : uuid <<PK>>
+    --
+    * entity_type : varchar(32)
+    * entity_id : uuid
+    * content_revision : int
+    * appealed_decision_version : int
+    * author_id : uuid <<FK>>
+    * reason : varchar(1000)
+    * status : varchar(24)
+    outcome : varchar(24)
+    resolution_reason : varchar(1000)
+    resolved_by : uuid <<FK>>
+    resolved_at : timestamptz
+    * created_at : timestamptz
+  }
+
+  entity "audit_logs" as audit_logs {
+    * id : uuid <<PK>>
+    --
+    * entity_type : varchar(32)
+    * entity_id : uuid
+    content_revision : int
+    decision_version : int
+    actor_id : uuid <<FK>>
+    * actor_role : varchar(16)
+    * event_type : varchar(32)
+    * reason : varchar(500)
+    before_visibility : varchar(24)
+    after_visibility : varchar(24)
+    policy_version : varchar(32)
+    * details_json : jsonb
+    * created_at : timestamptz
+  }
+}
+
+' =============================================================================
+' KHÓA NGOẠI CỨNG (NÉT LIỀN)
+' =============================================================================
+mod_jobs ||--o| ai_analyses : job_id (produces)
+ai_analyses ||--o{ attack_events : ai_analysis_id
+
+users ||--o{ mod_decisions : reviewer_id
+users ||--o{ review_claims : reviewer_id
+users ||--o{ reports : reporter_id
+users ||--o{ appeals : author_id / resolved_by
+users |o--o{ audit_logs : actor_id
+
+' =============================================================================
+' LIÊN KẾT ĐA HÌNH POLYMORPHIC (NÉT ĐỨT: entity_type + entity_id)
+' =============================================================================
+posts ||..o{ mod_jobs : "entity_type = POST"
+comments ||..o{ mod_jobs : "entity_type = COMMENT"
+direct_messages ||..o{ mod_jobs : "entity_type = DIRECT_MESSAGE"
+
+posts ||..o{ reports : "POST"
+comments ||..o{ reports : "COMMENT"
+direct_messages ||..o{ reports : "DIRECT_MESSAGE"
+groups ||..o{ reports : "GROUP"
+
+groups ||..o{ appeals : "GROUP (OWNER kháng nghị)"
+groups ||..o{ mod_decisions : "SUSPEND/RESTORE_GROUP"
+
+note bottom of PkgHuman
+  <b>Quy tắc bất biến & Liên kết đa hình (entity_type + entity_id):</b>
+  • <b>Append-Only:</b> ai_analyses, moderation_decisions, audit_logs (không UPDATE / DELETE).
+  • <b>Phạm vi đa hình 5 loại</b> (POST, COMMENT, DIRECT_MESSAGE, USER, GROUP) áp dụng cho
+    moderation_decisions, review_claims, reports, appeals và audit_logs (+ POLICY, SYSTEM).
+  • <b>reports:</b> dùng 2 Partial Unique Index (uq_reports_content_revision & uq_reports_entity_open)
+    để chặn trùng trong cùng đợt nhưng cho phép báo cáo lại khi USER/GROUP tái phạm sau RESOLVED.
+end note
+
+@enduml

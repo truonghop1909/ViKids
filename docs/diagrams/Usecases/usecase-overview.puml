@@ -1,0 +1,62 @@
+@startuml
+title ViKids - Sơ đồ Use Case Tổng quát (Toàn hệ thống)
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 20
+skinparam ranksep 90
+skinparam roundcorner 10
+skinparam ArrowColor #334155
+skinparam ActorBorderColor #1E3A8A
+skinparam ActorBackgroundColor #DBEAFE
+skinparam UsecaseBorderColor #2563EB
+skinparam UsecaseBackgroundColor #EFF6FF
+
+' Cột trái: 2 Actor người dùng cuối
+actor "Học sinh /\nNgười dùng\n(USER)" as User
+actor "Khách\n(Guest)" as Guest
+
+User -|> Guest
+
+' Cột giữa: Khung ranh giới hệ thống
+rectangle "Hệ thống Mạng xã hội An toàn cho Trẻ em ViKids" {
+  usecase "Quản trị hệ thống,\nPhân quyền, Policy & Audit Logs" as UC_Admin
+  usecase "Trực 24/7 (ON_DUTY),\nHàng chờ ưu tiên & Auto-Dispatch" as UC_ModQueue
+  usecase "Thẩm định Nội dung, USER,\nGROUP & Ra quyết định (RULE-S07)" as UC_ModDecide
+  usecase "Giải quyết Kháng nghị\n(Nội dung & Nhóm cộng đồng)" as UC_ModAppeal
+  usecase "Phân tích AI đa phương thức\n(Text, OCR, Visual Safety & Context)" as UC_AI
+
+  usecase "Quản lý hồ sơ cá nhân,\nĐổi mật khẩu & Tìm người dùng" as UC_Profile
+  usecase "Đăng/Sửa/Xóa bài, Upload ảnh,\nBình luận, Like & Share (Publish-First)" as UC_Post
+  usecase "Kết bạn, Chặn 2 chiều,\nChat 1-1/Nhóm & Nhóm cộng đồng" as UC_ChatGroup
+  usecase "Theo dõi kiểm duyệt cá nhân,\nBáo cáo & Gửi kháng nghị" as UC_Safety
+  usecase "Đăng ký & Đăng nhập" as UC_Auth
+  usecase "Xem Feed, Tìm kiếm bài\n& Xem Nhóm cộng đồng" as UC_Browse
+}
+
+' Cột phải: 3 Actor vận hành & hệ thống phụ trợ
+actor "Quản trị viên\n(ADMIN)" as Admin
+actor "Kiểm duyệt viên\n24/7\n(MODERATOR)" as Mod
+actor "Dịch vụ AI\n(Advisory-Only)" as AI <<system>>
+
+Admin -|> Mod
+
+' Liên kết cột trái (Actor đứng trước --)
+User -- UC_Profile
+User -- UC_Post
+User -- UC_ChatGroup
+User -- UC_Safety
+
+Guest -- UC_Auth
+Guest -- UC_Browse
+
+' Liên kết cột phải (Use Case đứng trước --)
+UC_Admin -- Admin
+
+UC_ModQueue -- Mod
+UC_ModDecide -- Mod
+UC_ModAppeal -- Mod
+
+UC_AI -- AI
+@enduml

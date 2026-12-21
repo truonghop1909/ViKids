@@ -1,0 +1,72 @@
+@startuml
+title Sequence Diagram - Báo cáo vi phạm (Chống Report Bombing) & Kháng nghị
+
+autonumber
+hide footbox
+<style>
+participant {
+  Padding 12
+}
+</style>
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam maxMessageSize 220
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam ParticipantBackgroundColor #EFF6FF
+skinparam ParticipantBorderColor #2563EB
+skinparam ActorBackgroundColor #DBEAFE
+skinparam ActorBorderColor #1E3A8A
+skinparam DatabaseBackgroundColor #F8FAFC
+skinparam DatabaseBorderColor #475569
+
+actor "Người dùng /\nChủ nhóm" as User
+participant "Safety API &\nQueue Service" as BE
+database "PostgreSQL 16" as DB
+actor "Moderator 24/7" as Mod
+
+== 1. Báo cáo vi phạm (POST / COMMENT / DIRECT_MESSAGE / USER / GROUP) ==
+User -> BE: POST /api/v1/reports { entityType, entityId, reason }
+activate BE
+BE -> BE: Kiểm tra chặn tự báo cáo (400), Rate Limit Lớp 1 (10/giờ)\n& false_report Lớp 5 (trọng số = 0 nếu ≥ 5 lần báo sai/24h)
+BE -> DB: INSERT reports (chống trùng qua 2 Partial Unique Index:\nuq_reports_content_revision & uq_reports_entity_open)
+
+alt Tự báo cáo (400) / Vượt hạn mức (429) / Đã báo cáo trước đó (409)
+    BE --> User: 400 / 429 Too Many Requests (+ Retry-After) / 409 Conflict
+else Ghi nhận báo cáo thành công
+    DB --> BE: Report ID
+    BE -> BE: Tính lại priority_score với trần Lớp 5: min(25 * effective_report_count, 100)\n+ tuổi tài khoản báo cáo (USER/GROUP lấy age theo MIN(reports.created_at))
+    BE -> DB: Tăng report_count, cập nhật priority_score & đặt QUEUED (nếu đang NOT_REQUIRED)\n(TUYỆT ĐỐI KHÔNG tự ẩn bài / khóa USER / đình chỉ GROUP)
+    opt entityType == DIRECT_MESSAGE (Mở Cổng 2 RULE-S07)
+        BE -> DB: Tạo ModerationJob mới & cho phép nạp 10 tin nhắn ngữ cảnh
+    end
+    BE -> DB: INSERT audit_logs (SUBMIT_REPORT)
+    BE -->> Mod: Kích hoạt Auto-Dispatch ưu tiên theo priority_score
+    BE --> User: 201 Created (Đã tiếp nhận báo cáo)
+end
+deactivate BE
+
+== 2. Gửi Kháng nghị (Nội dung HELD_FOR_REVIEW/HIDDEN hoặc Nhóm SUSPENDED) ==
+User -> BE: POST /api/v1/appeals { entityType, entityId, reason }
+activate BE
+BE -> BE: Kiểm tra Rate Limit Lớp 1 (3/ngày) & quyền chủ sở hữu\n(Tác giả nội dung hoặc OWNER của nhóm; hỗ trợ cả ca AI tự ẩn)
+BE -> DB: @Transactional: INSERT appeals (OPEN), đặt review_status = APPEALED,\npriority_score (W_tier = 70) & INSERT audit_logs
+DB --> BE: COMMIT OK (nếu ảnh DM bị ẩn -> mở Cổng 2 RULE-S07)
+BE -->> Mod: Auto-Dispatch ưu tiên cao (W_tier = 70)
+BE --> User: 201 Created (Đã gửi kháng nghị)
+deactivate BE
+
+== 3. Moderator giải quyết Kháng nghị ==
+Mod -> BE: POST /api/v1/moderation/appeals/{appealId}/resolve\n{ outcome: UPHELD | REJECTED, resolutionReason }
+activate BE
+BE -> DB: @Transactional: Cập nhật appeals.status, xóa review_claims,\nghi moderation_decisions & audit_logs
+
+alt outcome == UPHELD (Chấp nhận kháng nghị)
+    BE -> DB: Khôi phục PUBLISHED (mở lại media) hoặc RESTORE_GROUP (ACTIVE)
+    BE -->> User: Evict cache & phát SSE moderation.updated (khôi phục hiển thị)
+else outcome == REJECTED (Bác bỏ kháng nghị)
+    BE -> DB: Giữ nguyên trạng thái ẩn / đình chỉ & đặt review_status = RESOLVED
+end
+BE --> Mod: 200 OK (Đã đóng kháng nghị)
+deactivate BE
+@enduml

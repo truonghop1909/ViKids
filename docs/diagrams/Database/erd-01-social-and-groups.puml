@@ -1,0 +1,255 @@
+@startuml
+title ViKids - ERD Chi tiết Cụm Social Core, Media, Chat & Nhóm cộng đồng (12 bảng)
+
+hide circle
+skinparam linetype ortho
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam roundcorner 8
+skinparam nodesep 25
+skinparam ranksep 35
+
+<style>
+title {
+  FontName Arial
+  FontSize 16
+  FontStyle bold
+  FontColor #0F172A
+}
+package {
+  BackgroundColor #F8FAFC
+  BorderColor #93C5FD
+  FontName Arial
+  FontStyle bold
+  FontColor #1E3A8A
+}
+entity {
+  BackgroundColor #FFFFFF
+  BorderColor #2563EB
+  HeaderBackgroundColor #EFF6FF
+  FontName Arial
+  FontColor #0F172A
+}
+class {
+  BackgroundColor #FFFFFF
+  BorderColor #2563EB
+  HeaderBackgroundColor #EFF6FF
+  FontName Arial
+  FontColor #0F172A
+}
+arrow {
+  LineColor #334155
+  FontName Arial
+  FontSize 10
+  FontColor #334155
+}
+</style>
+
+' =============================================================================
+' NHÓM 1: SOCIAL CORE & MEDIA (6 BẢNG)
+' =============================================================================
+package "Social Core & Media (6 bảng)" as PkgCore {
+  entity "users" as users {
+    * id : uuid <<PK>>
+    --
+    * username : varchar(30) <<UK>>
+    * email : varchar(254) <<UK>>
+    display_name : varchar(100)
+    bio : text
+    avatar_url : varchar(255)
+    * password_hash : varchar(255)
+    * role : varchar(16)
+    * status : varchar(16)
+    * review_status : varchar(32)
+    * report_count : int
+    * priority_score : double precision
+    * is_on_duty : boolean
+    duty_updated_at : timestamptz
+    * created_at : timestamptz
+  }
+
+  entity "posts" as posts {
+    * id : uuid <<PK>>
+    --
+    * author_id : uuid <<FK>>
+    shared_post_id : uuid <<FK>>
+    group_id : uuid <<FK>>
+    body : text
+    * content_revision : int
+    * decision_version : int
+    * visibility_status : varchar(24)
+    * review_status : varchar(24)
+    * risk_tier : varchar(16)
+    policy_version : varchar(32)
+    * view_count : bigint
+    * report_count : int
+    * priority_score : double precision
+    create_key : varchar(64)
+    request_hash : varchar(64)
+    * created_at : timestamptz
+    * updated_at : timestamptz
+  }
+
+  entity "post_media" as post_media {
+    * id : uuid <<PK>>
+    --
+    post_id : uuid <<FK>>
+    * uploader_id : uuid <<FK>>
+    * media_type : varchar(16)
+    * storage_path : varchar(500)
+    * mime_type : varchar(64)
+    * file_size_bytes : bigint (≤ 5MB)
+    * sha256_checksum : varchar(64)
+    ocr_text : text
+    ocr_boxes_json : jsonb
+    visual_safety_json : jsonb
+    * created_at : timestamptz
+  }
+
+  entity "comments" as comments {
+    * id : uuid <<PK>>
+    --
+    * post_id : uuid <<FK>>
+    parent_id : uuid <<FK>>
+    * author_id : uuid <<FK>>
+    * body : text
+    * depth : int (0..32)
+    * content_revision : int
+    * decision_version : int
+    * visibility_status : varchar(24)
+    * review_status : varchar(24)
+    * risk_tier : varchar(16)
+    policy_version : varchar(32)
+    * report_count : int
+    * priority_score : double precision
+    create_key : varchar(64)
+    request_hash : varchar(64)
+    * created_at : timestamptz
+    * updated_at : timestamptz
+  }
+
+  entity "post_likes" as post_likes {
+    * post_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+    --
+    * created_at : timestamptz
+  }
+
+  entity "comment_likes" as comment_likes {
+    * comment_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+    --
+    * created_at : timestamptz
+  }
+}
+
+' =============================================================================
+' NHÓM 2: SOCIAL GRAPH, CHAT & NHÓM CỘNG ĐỒNG (6 BẢNG)
+' =============================================================================
+package "Social Graph, Chat & Nhóm cộng đồng (6 bảng)" as PkgSocialGraph {
+  entity "friendships" as friendships {
+    * id : uuid <<PK>>
+    --
+    * user_low_id : uuid <<FK,UK>>
+    * user_high_id : uuid <<FK,UK>>
+    * requester_id : uuid <<FK>>
+    * status : varchar(16)
+    * created_at : timestamptz
+    * updated_at : timestamptz
+  }
+
+  entity "conversations" as conversations {
+    * id : uuid <<PK>>
+    --
+    * type : varchar(16)
+    name : varchar(120)
+    avatar_url : varchar(255)
+    created_by : uuid <<FK>>
+    last_message_at : timestamptz
+    * created_at : timestamptz
+  }
+
+  entity "conversation_participants" as conv_part {
+    * conversation_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+    --
+    * role : varchar(16)
+    last_read_at : timestamptz
+    * joined_at : timestamptz
+  }
+
+  entity "direct_messages" as direct_messages {
+    * id : uuid <<PK>>
+    --
+    * conversation_id : uuid <<FK>>
+    * sender_id : uuid <<FK>>
+    media_id : uuid <<FK,UK>>
+    body : text
+    * content_revision : int
+    * decision_version : int
+    * visibility_status : varchar(24)
+    * review_status : varchar(24)
+    * risk_tier : varchar(16)
+    * report_count : int
+    * priority_score : double precision
+    create_key : varchar(64)
+    request_hash : varchar(64)
+    * created_at : timestamptz
+  }
+
+  entity "groups" as groups {
+    * id : uuid <<PK>>
+    --
+    * name : varchar(120)
+    description : text
+    avatar_url : varchar(255)
+    * privacy : varchar(16)
+    * created_by : uuid <<FK>>
+    * status : varchar(16)
+    * review_status : varchar(32)
+    * report_count : int
+    * priority_score : double precision
+    * created_at : timestamptz
+    * updated_at : timestamptz
+  }
+
+  entity "group_members" as group_members {
+    * group_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+    --
+    * role : varchar(16)
+    * status : varchar(16)
+    * joined_at : timestamptz
+  }
+}
+
+' =============================================================================
+' QUAN HỆ KHÓA NGOẠI (12 BẢNG)
+' =============================================================================
+users ||--o{ posts : author_id
+users ||--o{ comments : author_id
+users ||--o{ post_media : uploader_id
+users ||--o{ post_likes : user_id
+users ||--o{ comment_likes : user_id
+
+posts |o--o{ posts : shared_post_id
+posts |o--o{ post_media : post_id
+posts ||--o{ post_likes : post_id
+posts ||--o{ comments : post_id
+comments |o--o{ comments : parent_id
+comments ||--o{ comment_likes : comment_id
+
+users ||--o{ friendships : user_low / high / requester
+users ||--o{ conversations : created_by
+users ||--o{ conv_part : user_id
+users ||--o{ direct_messages : sender_id
+users ||--o{ groups : created_by
+users ||--o{ group_members : user_id
+
+groups |o--o{ posts : group_id
+groups ||--o{ group_members : group_id
+conversations ||--o{ conv_part : conversation_id
+conversations ||--o{ direct_messages : conversation_id
+post_media |o--o| direct_messages : media_id (0..1)
+
+@enduml

@@ -1,0 +1,38 @@
+@startuml
+title ViKids - Sơ đồ Use Case Chi tiết: Khách (Guest)
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 20
+skinparam ranksep 85
+skinparam roundcorner 10
+skinparam ArrowColor #334155
+skinparam ActorBorderColor #1E3A8A
+skinparam ActorBackgroundColor #DBEAFE
+skinparam UsecaseBorderColor #2563EB
+skinparam UsecaseBackgroundColor #EFF6FF
+
+actor "Khách\n(Guest)" as Guest
+
+rectangle "Hệ thống ViKids — Phạm vi Khách (Guest)" {
+  usecase "Đăng ký tài khoản mới" as G1
+  usecase "Đăng nhập hệ thống" as G2
+  usecase "Xem Bảng tin công khai\n(PUBLISHED / PUBLISHED_FLAGGED)" as G3
+  usecase "Tìm kiếm bài viết theo từ khóa\n(?q=)" as G3_ext
+  usecase "Xem chi tiết bài viết &\nCây bình luận công khai" as G4
+  usecase "Ghi nhận lượt xem bài viết\n(Khử trùng 10–15 phút)" as G4_inc
+  usecase "Tìm kiếm & Xem Nhóm cộng đồng\n(Bài viết PUBLIC; chỉ metadata PRIVATE)" as G5
+  usecase "Xem hồ sơ công khai người dùng\n(/api/v1/users/{username})" as G6
+}
+
+Guest -- G1
+Guest -- G2
+Guest -- G3
+Guest -- G4
+Guest -- G5
+Guest -- G6
+
+G3 <.. G3_ext : <<extend>>
+G4 ..> G4_inc : <<include>>
+@enduml

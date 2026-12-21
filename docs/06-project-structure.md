@@ -34,7 +34,10 @@ lamDoAnBanMoi/
 │   ├── 06-project-structure.md                 # Cây thư mục dự án (tài liệu này)
 │   ├── 07-implementation-tasks.md              # Danh sách task triển khai theo 8 chặng
 │   ├── 08-progress-log.md                      # Nhật ký tiến độ (cập nhật sau mỗi task hoàn thành)
-│   └── git-workflow.md                         # Quy trình Git (3 nhịp độ), PR, Release & Backup/Rollback
+│   ├── git-workflow.md                         # Quy trình Git (3 nhịp độ), PR, Release & Backup/Rollback
+│   └── diagrams/                               # Sơ đồ PlantUML (.puml) đồng bộ Spec Freeze
+│       ├── Sequences/                          # 5 sơ đồ tuần tự (Publish-First, AI Async, RULE-S07, Mod 24/7, Report/Appeal)
+│       └── Usecases/                           # 6 sơ đồ Use Case (Overview, Guest, USER, MODERATOR, ADMIN, AI Service)
 ├── backend/                                    # Java 21 + Spring Boot 3.4.5 (:8080)
 │   ├── pom.xml
 │   ├── mvnw / mvnw.cmd
@@ -94,7 +97,8 @@ lamDoAnBanMoi/
 │   ├── 07-implementation-tasks.md
 │   ├── 08-progress-log.md                      # Nhật ký tiến độ tích lũy
 │   ├── 09-ml-evaluation-report.md              # (Chặng 4 & 8) Báo cáo thực nghiệm AI & Error Analysis
-│   └── git-workflow.md                         # Quy trình Git, PR, Release & Backup/Rollback
+│   ├── git-workflow.md                         # Quy trình Git, PR, Release & Backup/Rollback
+│   └── diagrams/                               # Sơ đồ PlantUML (.puml): Sequences/, Usecases/
 ├── scripts/
 │   ├── dev-up.ps1                              # Khởi chạy nhanh toàn bộ stack trên Windows
 │   └── smoke-test.ps1                          # Kiểm thử end-to-end nhanh 3 tầng
