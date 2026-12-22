@@ -101,7 +101,10 @@ ALTER TABLE moderation_jobs
     ADD COLUMN lease_until               TIMESTAMP WITH TIME ZONE NULL,
     ADD COLUMN next_retry_at             TIMESTAMP WITH TIME ZONE NULL;
 
--- Drop va tao lai constraints tu V1 de ho tro DIRECT_MESSAGE va FAILED_PERMANENTLY (RULE-D02)
+-- Drop ck_jobs_status truoc khi UPDATE FAILED -> FAILED_PERMANENTLY de tranh loi PostgreSQL 23514 (RULE-D02)
+ALTER TABLE moderation_jobs
+    DROP CONSTRAINT ck_jobs_status;
+
 UPDATE moderation_jobs
 SET status = 'FAILED_PERMANENTLY'
 WHERE status = 'FAILED';
@@ -111,7 +114,6 @@ ALTER TABLE moderation_jobs
     ADD CONSTRAINT ck_jobs_entity CHECK (
         entity_type IN ('POST', 'COMMENT', 'DIRECT_MESSAGE')
     ),
-    DROP CONSTRAINT ck_jobs_status,
     ADD CONSTRAINT ck_jobs_status CHECK (
         status IN ('QUEUED', 'PROCESSING', 'SUCCEEDED', 'RETRY_WAIT', 'FAILED_PERMANENTLY')
     ),
@@ -381,6 +383,7 @@ CREATE UNIQUE INDEX uq_jobs_active_revision
     ON moderation_jobs (entity_type, entity_id, content_revision)
     WHERE status IN ('QUEUED', 'PROCESSING', 'RETRY_WAIT');
 
+DROP INDEX IF EXISTS idx_jobs_status;
 CREATE INDEX idx_jobs_worker_poll
     ON moderation_jobs (status, next_retry_at, created_at);
 

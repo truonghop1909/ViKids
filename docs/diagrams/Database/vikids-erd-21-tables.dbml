@@ -36,7 +36,7 @@ Table users [headercolor: #2563EB] {
   indexes {
     (review_status, priority_score, created_at) [name: 'idx_users_moderation_queue', note: 'Partial WHERE review_status IN (QUEUED, UNDER_REVIEW)']
     (is_on_duty, duty_updated_at) [name: 'idx_users_mod_on_duty', note: 'V5 Partial WHERE role = MODERATOR AND status = ACTIVE']
-    (username) [name: 'idx_users_username_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho username']
+    (username) [type: gin, name: 'idx_users_username_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho username']
   }
 
   Note: 'V1 + V2 + V5 — Tài khoản, xác thực, RBAC, hàng chờ báo cáo USER & trạng thái trực 24/7 (hồ sơ tách sang user_profiles)'
@@ -54,7 +54,7 @@ Table user_profiles [headercolor: #2563EB] {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (display_name) [name: 'idx_user_profiles_display_name_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho display_name']
+    (display_name) [type: gin, name: 'idx_user_profiles_display_name_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho display_name']
   }
 
   Note: 'V2 — Hồ sơ cá nhân 1–1 tách khỏi users (9 cột; tránh nạp JSONB ở API danh sách)'
@@ -67,7 +67,7 @@ Table posts [headercolor: #2563EB] {
   group_id uuid [note: 'V3: NULL nếu đăng trên Feed cá nhân; trỏ groups.id nếu đăng trong nhóm']
   body text [note: 'V2 cho phép NULL cho bài chỉ có ảnh hoặc bài chia sẻ không caption; GIN pg_trgm']
   content_revision int [not null, default: 1, note: 'Tăng mỗi khi sửa bài (≥ 1)']
-  decision_version int [not null, default: 1, note: 'V2: tăng mỗi khi Moderator/Admin ra quyết định (≥ 1)']
+  decision_version int [not null, default: 1, note: 'V2: tăng mỗi khi Moderator ra quyết định (≥ 1)']
   visibility_status varchar(24) [not null, default: 'PUBLISHED', note: '100% Publish-First: PENDING_MODERATION | PUBLISHED | PUBLISHED_FLAGGED | HELD_FOR_REVIEW | HIDDEN | DELETED_BY_AUTHOR']
   review_status varchar(24) [not null, default: 'NOT_REQUIRED', note: 'NOT_REQUIRED | QUEUED | UNDER_REVIEW | APPROVED | REJECTED | APPEALED | RESOLVED']
   risk_tier varchar(16) [not null, default: 'UNKNOWN', note: 'V2 (5 mức): LOW | REVIEW | HIGH | CRITICAL | UNKNOWN']

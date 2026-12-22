@@ -26,6 +26,50 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-22 14:25] — `DOC / RBAC` — Tách biệt hoàn toàn 3 vai trò `USER`, `MODERATOR`, `ADMIN` (Strict Role Separation — Không kế thừa RBAC) trên toàn bộ đặc tả & sơ đồ
+- **Phạm vi / Tầng:** `DOC`
+- **Đã hoàn thành:**
+  - **Chốt nguyên tắc tách biệt vai trò tuyệt đối (Không kế thừa RBAC):** `USER`, `MODERATOR` và `ADMIN` sở hữu tập chức năng nghiệp vụ tách biệt hoàn toàn (`USER` độc quyền phân hệ Mạng xã hội; `MODERATOR` độc quyền phân hệ Kiểm duyệt 24/7 `/api/v1/moderation/**` & tải ảnh bằng chứng; `ADMIN` độc quyền phân hệ Quản trị Hệ thống `/api/v1/admin/**` — không trực ca, không claim, không duyệt nội dung, không giải quyết kháng nghị). Ba vai trò chỉ dùng chung duy nhất **cụm Xác thực phiên** (`POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `PATCH /api/v1/auth/password`, `GET /api/v1/auth/me`) và kết nối SSE theo đúng loại sự kiện của từng vai trò; mọi lời gọi chéo phân hệ trả `403 FORBIDDEN`.
+  - **Bổ sung API tách bạch cho `ADMIN` và `MODERATOR` (không thêm bảng DB, giữ nguyên 21 bảng `V1`–`V5`):**
+    - `POST /api/v1/admin/users`: Admin tạo trực tiếp tài khoản `MODERATOR` nội bộ (tạo đồng thời `users` + `user_profiles`, bắt buộc `reason` & `audit_logs`, không cần nâng cấp từ tài khoản học sinh `USER`); đồng thời giữ `PATCH /api/v1/admin/users/{userId}/role` theo cơ chế chuyển hẳn vai trò (không cộng dồn quyền, thu hồi JWT cũ ngay).
+    - `PATCH /api/v1/admin/groups/{groupId}/status`: Admin đình chỉ/khôi phục Nhóm cộng đồng ở cấp quản trị độc lập với hàng chờ Moderator.
+    - `GET /api/v1/admin/system/stats`: Admin giám sát sức khỏe hệ thống/hàng chờ/AI & danh sách Moderator đang `ON_DUTY` (chỉ đọc, tách riêng khỏi `GET /api/v1/moderation/queue/stats` của Moderator).
+    - `GET /api/v1/moderation/audit-logs`: Moderator tra cứu lịch sử kiểm toán trong phạm vi kiểm duyệt (tách riêng khỏi `GET /api/v1/admin/audit-logs` toàn hệ thống của Admin).
+  - **Đồng bộ Client Web & Android:** Web (`frontend/`) dùng `RoleGuard.tsx` khóa tuyệt đối 3 khu vực và điều hướng theo vai trò sau đăng nhập (`USER` → `/`, `MODERATOR` → `/moderation/queue`, `ADMIN` → `/admin/users`); Android (`mobile/`) kiểm tra bắt buộc `role === "USER"`, từ chối `MODERATOR`/`ADMIN`.
+  - **Cập nhật bộ sơ đồ PlantUML:** Gỡ bỏ chú thích `Kế thừa RBAC: USER ⊂ MODERATOR ⊂ ADMIN` trong `usecase-overview.puml` và thay bằng chú thích tách biệt vai trò độc lập (bảo toàn 100% bố cục 4 cột sạch không đường chéo); bổ sung use case xác thực phiên độc lập vào `usecase-user.puml`, `usecase-moderator.puml`, `usecase-admin.puml`; cập nhật thêm use case tạo tài khoản Moderator & quản lý nhóm cộng đồng cho `usecase-admin.puml` và ghi chú ranh giới RBAC trong `system-architecture-deployment.puml`.
+  - **Hoàn tất rà soát & vá đồng bộ (Phiên 1–2):** chuẩn hóa quyền `Guest / User` trên 3 API xem nhóm công khai, bổ sung cập nhật `groups.review_status = 'RESOLVED'` & đóng `OPEN` appeals khi Admin đình chỉ nhóm qua `PATCH /api/v1/admin/groups/{groupId}/status`, bổ sung trang `/moderation/audit-logs`, làm rõ phân luồng SSE theo 3 vai trò, sửa chú thích `posts.decision_version` trong `vikids-erd-21-tables.dbml` và thêm `legend bottom` gọn trong `usecase-overview.puml`.
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`, `README.md`, `.agents/skills/vikids-code-review/SKILL.md`
+  - `docs/architecture.md`, `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/04-api-contracts.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+  - `docs/diagrams/Database/vikids-erd-21-tables.dbml`, `docs/diagrams/Use Case/usecase-overview.puml`, `docs/diagrams/Use Case/usecase-user.puml`, `docs/diagrams/Use Case/usecase-moderator.puml`, `docs/diagrams/Use Case/usecase-admin.puml`, `docs/diagrams/Architecture/system-architecture-deployment.puml`
+- **Kết quả kiểm thử / xác minh:**
+  - Quét toàn bộ bộ tài liệu & sơ đồ: **0** tham chiếu cũ `Kế thừa RBAC` / `USER ⊂ MODERATOR ⊂ ADMIN` / `Public / User` còn sót lại.
+  - Kiểm tra cú pháp `@startuml`/`@enduml`, khối `rectangle`/`legend` trên toàn bộ `14/14` tệp `.puml`: **PASS**.
+  - Kiểm tra `git diff --stat`: chỉ thay đổi đúng bộ tài liệu & sơ đồ, không ảnh hưởng `V1`/`V2` hay mã nguồn hiện hành.
+- **Bước tiếp theo:**
+  - Tiếp tục triển khai `P2-03` (`V3__social_interactions_and_chat.sql`) và `P2-04`/`P2-05` (Spring Security & RBAC tách biệt tuyệt đối không kế thừa).
+
+### [2026-12-22 14:10] — `P2-02 / DOC` — Khắc phục toàn bộ kết quả kiểm toán lần 2 (Phiên 1–4): `V2`, bộ tài liệu `.md` & sơ đồ `docs/diagrams/`
+- **Phạm vi / Tầng:** `DB` / `DOC`
+- **Đã hoàn thành:**
+  - **Phiên 1 (`V2__social_moderation_core.sql`):** Sửa thứ tự `DROP CONSTRAINT ck_jobs_status` trước lệnh `UPDATE moderation_jobs SET status = 'FAILED_PERMANENTLY'` để tránh lỗi PostgreSQL `23514` khi nâng cấp trên dữ liệu sẵn có, và bổ sung `DROP INDEX IF EXISTS idx_jobs_status` trước khi tạo `idx_jobs_worker_poll` (giữ nguyên 100% `V1__init_schema.sql`).
+  - **Phiên 2–3 (Đồng bộ bộ đặc tả `docs/01`–`07`, `docs/architecture.md`, `AGENTS.md`, `.github/pull_request_template.md`, `.agents/skills/vikids-code-review/SKILL.md`):** Chuẩn hóa nhất quán toàn bộ chi tiết kiến trúc (sơ đồ ASCII `architecture.md`), Policy `v1.0` (tách nhánh OCR ảnh `0.70 <= ocr < 0.90` khỏi ảnh sạch + caption `HIGH`, quy tắc sửa `PUBLISHED_FLAGGED`), schema `V1`–`V5` (đủ index & cột `audit_logs`, Lớp 2 `sha256` chỉ khớp thực thể hiện đang `HIDDEN`), hợp đồng API `/api/v1/*` (`rawBody` khi `canEdit == true`, `DirectMessageResponse`, `ETag` mã băm mờ + RBAC trước `304`, `COALESCE` cho `USER`/`GROUP`/DM), xả hàng chờ Lớp 4 đóng `reports`/`appeals`, reset `report_count`/`priority_score` khi `RESTORE_GROUP` & Admin mở khóa `USER`, chống spam 5 lớp và quy trình review `SKILL.md`.
+  - **Phiên 4 (Đồng bộ tối giản `docs/diagrams/` — giữ nguyên 100% layout, `<style>` và cấu trúc thư mục):**
+    - *Database:* thêm `type: gin` cho `idx_users_username_trgm` và `idx_user_profiles_display_name_trgm` trong `vikids-erd-21-tables.dbml`; cập nhật `job_id <<FK,UK>>` (`erd-00`, `erd-02`), `direct_messages.media_id <<FK,UK>>` (`erd-02`), nhãn `friendships` (`low / high / requester`), `<<FK,UK1>>` khóa duy nhất tổ hợp trong `erd-01`, và chú thích đa hình `USER` trong `erd-02`.
+    - *Sequence:* tách `App B` khỏi `Mod Web (Cổng 1)` và phân nhánh đầy đủ `HIGH` / `CRITICAL` / `LOW|REVIEW|UNKNOWN` chuẩn `RULE-S07` trong `seq-03`; bổ sung `/api/v1/`, `audit_logs` (Lớp 2), `Revision/Decision Guard`, tách mũi tên `Auto-Dispatch` về `DB` và `SSE` trong `seq-02`; chuẩn hóa `/api/v1/`, `200 OK`, `201 Created` (Appeal) và luồng `Mod → ModWeb → BE` trong `seq-04`/`seq-05`.
+    - *Use Case:* bổ sung `legend bottom` nêu rõ kế thừa RBAC (`USER ⊂ MODERATOR ⊂ ADMIN`) trong `usecase-overview.puml` (bảo toàn 100% bố cục 4 cột sạch không đường chéo), chuẩn hóa nhãn `M_Log` trong `usecase-moderator.puml` và `U7` trong `usecase-user.puml`.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/resources/db/migration/V2__social_moderation_core.sql`
+  - `AGENTS.md`, `.github/pull_request_template.md`, `.agents/skills/vikids-code-review/SKILL.md`, `docs/architecture.md`, `docs/01-srs-and-use-cases.md` .. `docs/08-progress-log.md`
+  - `docs/diagrams/Database/vikids-erd-21-tables.dbml`, `docs/diagrams/Database/erd-00..02.puml`, `docs/diagrams/Sequences/seq-02..05.puml`, `docs/diagrams/Use Case/usecase-overview.puml`, `docs/diagrams/Use Case/usecase-moderator.puml`, `docs/diagrams/Use Case/usecase-user.puml`
+- **Kết quả kiểm thử / xác minh:**
+  - `docker compose down -v; docker compose up -d --wait`: **PASS** (`vikids-postgres` healthy).
+  - `cd backend; .\mvnw.cmd test`: **PASS** (`BUILD SUCCESS`, Flyway áp dụng sạch `V1` + `V2` trên PostgreSQL 16.16 trong `0.349s`, Hibernate `ddl-auto=validate` thành công, `ViKidsApplicationTests` 1/1 PASS).
+  - Kiểm tra trực tiếp `psql`: đúng `12` bảng nghiệp vụ sau `V2`, `idx_jobs_status` đã bị xóa và thay bằng `idx_jobs_worker_poll`, `ck_jobs_status` hỗ trợ `FAILED_PERMANENTLY`.
+  - Kiểm tra tự động toàn bộ tài liệu & sơ đồ: `V1__init_schema.sql` không đổi, `0` mẫu cũ sót lại, `0` broken Markdown links, `14/14` tệp `.puml` PASS cú pháp, `vikids-erd-21-tables.dbml` cân bằng (`47/47` `{}`, `300/300` `[]`), `git diff --stat -- docs/diagrams/`: `11 files changed, 50 insertions(+), 27 deletions(-)`.
+- **Bước tiếp theo:**
+  - Commit đợt chuẩn hóa kiểm toán lần 2 và tiếp tục `P2-03` (`V3__social_interactions_and_chat.sql`).
+
 ### [2026-12-22 10:25] — `P2-02 / DOC` — Khắc phục toàn bộ kết quả kiểm toán tài liệu, gia cố `V2` & đồng bộ sơ đồ `docs/diagrams/`
 - **Phạm vi / Tầng:** `DB` / `DOC`
 - **Đã hoàn thành:**

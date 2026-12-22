@@ -117,18 +117,21 @@ actor "Moderator\n24/7" as Mod
 
 User ->> App : Gửi báo cáo vi phạm (5 loại thực thể)
 App ->> BE : POST /api/v1/reports { entityType, id }
-BE ->> DB : Lưu report & tăng priority_score
-BE ->> ModWeb : Đẩy QUEUED & Auto-Dispatch (không tự ẩn)
+BE ->> DB : Lưu report, đẩy QUEUED & tăng priority_score (không tự ẩn)
+BE ->> ModWeb : SSE queue.item_assigned (Auto-Dispatch)
 BE -[#9EBAD6]>> App : 201 Created
 
 User ->> App : Gửi kháng nghị (nội dung ẩn / nhóm đình chỉ)
 App ->> BE : POST /api/v1/appeals { entityType, id }
 BE ->> DB : Lưu appeal (OPEN) & đẩy APPEALED (W=70)
-BE ->> ModWeb : Auto-Dispatch ưu tiên cao
+BE ->> ModWeb : SSE queue.item_assigned (ưu tiên cao)
+BE -[#9EBAD6]>> App : 201 Created
 ModWeb ->> Mod : Hiển thị hồ sơ kháng nghị
 
-Mod ->> BE : POST /moderation/appeals/{id}/resolve
+Mod ->> ModWeb : Chọn UPHELD / REJECTED & nhập lý do
+ModWeb ->> BE : POST /api/v1/moderation/appeals/{id}/resolve
 BE ->> DB : Chốt UPHELD / REJECTED & ghi audit_logs
+BE -[#9EBAD6]>> ModWeb : 200 OK
 
 opt Kết quả UPHELD (Chấp nhận kháng nghị)
   BE ->> App : SSE khôi phục hiển thị (PUBLISHED / ACTIVE)

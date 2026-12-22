@@ -113,21 +113,32 @@ participant "App A" as AppA
 participant "Chat API &\nWorker" as BE
 database "PostgreSQL 16" as DB
 participant "AI Service\n(FastAPI)" as AI
-participant "SSE & App B /\nMod Web" as Receiver
+participant "App B\n(Người nhận)" as AppB
+participant "Mod Web\n(Cổng 1)" as ModWeb
 
 Sender ->> AppA : Nhập tin nhắn / chọn ảnh & bấm Gửi
 AppA ->> AppA : Optimistic insert (status=SENDING)
-AppA ->> BE : POST /conversations/{id}/messages
+AppA ->> BE : POST /api/v1/conversations/{id}/messages
 BE ->> DB : Kiểm tra quyền & lưu direct_messages
-BE ->> Receiver : @Async SSE dm.message_received
+BE ->> AppB : @Async SSE dm.message_received
 BE -[#9EBAD6]>> AppA : 201 Created (văn bản dừng tại đây)
 AppA ->> Sender : Cập nhật trạng thái đã gửi
 
 opt Tin nhắn có ảnh (Hậu kiểm RULE-S07)
-  BE ->> AI : POST /moderate/multimodal (OCR + Visual)
+  BE ->> AI : POST /api/v1/moderate/multimodal (OCR + Visual)
   AI -[#9EBAD6]>> BE : Kết quả đánh giá (Advisory)
-  BE ->> DB : HIGH: HELD + QUEUED | CRITICAL: HIDDEN
-  BE ->> Receiver : SSE khung mờ cứng / ẩn ảnh (Cổng 1)
+  alt HIGH (Visual 0.70–0.85 hoặc OCR 0.70–0.90)
+    BE ->> DB : HELD_FOR_REVIEW + QUEUED & Auto-Dispatch
+    BE ->> AppA : SSE moderation.updated (khung mờ cứng)
+    BE ->> AppB : SSE moderation.updated (khung mờ cứng)
+    BE ->> ModWeb : SSE queue.item_assigned (chỉ 1 ảnh, không 10 tin)
+  else CRITICAL (Visual ≥ 0.85 hoặc score ≥ 0.90)
+    BE ->> DB : HIDDEN + NOT_REQUIRED (Zero-Human-Eyes)
+    BE ->> AppA : SSE moderation.updated (ẩn ảnh)
+    BE ->> AppB : SSE moderation.updated (ẩn ảnh)
+  else LOW / REVIEW / UNKNOWN
+    BE ->> DB : Giữ PUBLISHED + NOT_REQUIRED
+  end
 end
 
 @enduml

@@ -15,6 +15,7 @@ skinparam UsecaseBackgroundColor #EFF6FF
 actor "Kiểm duyệt viên\n24/7\n(MODERATOR)" as Mod
 
 rectangle {
+  usecase "Đăng nhập, đổi mật khẩu\n& đăng xuất" as M0
   usecase "Bật / tắt trạng thái trực ca 24/7" as M1
   usecase "Xem & lọc hàng chờ ưu tiên" as M2
   usecase "Nhận bài tự động & kéo mục kế tiếp" as M3
@@ -24,11 +25,12 @@ rectangle {
   usecase "Xử lý báo cáo tài khoản người dùng" as M7
   usecase "Xử lý báo cáo nhóm cộng đồng" as M8
   usecase "Giải quyết kháng nghị\nnội dung & nhóm cộng đồng" as M9
-  usecase "Nhập lý do, gắn nhãn\n& ghi nhật ký kiểm toán" as M_Log
+  usecase "Nhập lý do & ghi nhật ký kiểm toán" as M_Log
   usecase "Xem thống kê hàng chờ\n& danh sách kiểm duyệt viên đang trực" as M10
   usecase "Xem lịch sử kiểm toán\n(phạm vi kiểm duyệt)" as M11
 }
 
+Mod -- M0
 Mod -- M1
 Mod -- M2
 Mod -- M3

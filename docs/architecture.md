@@ -19,9 +19,9 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 
 | Tầng | Công nghệ lựa chọn | Trách nhiệm chính |
 | :--- | :--- | :--- |
-| **Web Frontend (`frontend/`, `:3000`)** | Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS | Giao diện Social Web (Feed, Post + Ảnh, Like, Comment Tree, Share, Friends, Nhóm cộng đồng, Chat 1–1 & Nhóm chat) và toàn bộ **Moderator 24/7 Dashboard & Admin Panel**. Chỉ gọi Spring Boot (`:8080`). |
-| **Android Mobile (`mobile/`)** | React Native + Expo (Expo Router) + TypeScript + NativeWind | Ứng dụng di động Android ngang hàng với Web, chuyên trải nghiệm **Social người dùng cuối (`USER` role)**. Không xây Moderator/Admin Dashboard. Chỉ gọi Spring Boot (`:8080`), **cấm** kết nối PostgreSQL (`:5432`) hoặc gọi Python AI (`:8000`) hay chứa `AI_SERVICE_TOKEN`. |
-| **Core Backend (`backend/`, `:8080`)** | Java 21 + Spring Boot 3.4.5 + Spring Security (JWT) + Spring Data JPA + Flyway + Spring Cache (Caffeine → Redis Chặng 8) + Actuator | Sở hữu duy nhất PostgreSQL (`:5432`), nghiệp vụ mạng xã hội, Auth/RBAC, Policy Engine (`policy_version`), Moderation Worker, Cache hiệu năng & **Chống spam 5 lớp bảo vệ hàng chờ**, Audit Logs, `X-Request-Id` và kênh Realtime SSE dùng chung cho cả Web và Android. |
+| **Web Frontend (`frontend/`, `:3000`)** | Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS | 3 phân hệ giao diện tách biệt theo vai trò (không kế thừa): Social Web (`USER`/`Guest`), **Moderator 24/7 Dashboard** (`/moderation/*`, chỉ `MODERATOR`) và **Admin Panel** (`/admin/*`, chỉ `ADMIN`). Chỉ gọi Spring Boot (`:8080`). |
+| **Android Mobile (`mobile/`)** | React Native + Expo (Expo Router) + TypeScript + NativeWind | Ứng dụng di động Android ngang hàng với Web, chuyên trải nghiệm **Social người dùng cuối (`USER` role — từ chối `MODERATOR`/`ADMIN`)**. Không xây Moderator/Admin Dashboard. Chỉ gọi Spring Boot (`:8080`), **cấm** kết nối PostgreSQL (`:5432`) hoặc gọi Python AI (`:8000`) hay chứa `AI_SERVICE_TOKEN`. |
+| **Core Backend (`backend/`, `:8080`)** | Java 21 + Spring Boot 3.4.5 + Spring Security (JWT) + Spring Data JPA + Flyway + Spring Cache (Caffeine → Redis Chặng 8) + Actuator | Sở hữu duy nhất PostgreSQL (`:5432`), nghiệp vụ mạng xã hội, Auth & **RBAC tách biệt hoàn toàn 3 vai trò (không kế thừa)**, Policy Engine (`policy_version`), Moderation Worker, Cache hiệu năng & **Chống spam 5 lớp bảo vệ hàng chờ**, Audit Logs, `X-Request-Id` và kênh Realtime SSE dùng chung cho cả Web và Android. |
 | **AI Service (`ai-service/`, `:8000`)** | Python 3.12 + FastAPI + Pydantic v2 + PyTorch / Transformers / OCR / CLIP | Dịch vụ suy luận AI độc lập (`advisory-only`): phân loại văn bản độc hại tiếng Việt, phân tích ngữ cảnh/target/lặp lại, OCR chữ tiếng Việt trên ảnh/meme và phân loại an toàn thị giác (NSFW/bạo lực), tối ưu `lifespan` warm-up, `torch.inference_mode()` và dedup/cache theo `sha256_checksum` ảnh / hash text. **Không truy cập PostgreSQL.** |
 | **Database (`:5432`)** | PostgreSQL 16 | Lưu trữ ACID cho nghiệp vụ mạng xã hội, cây bình luận, `JSONB` cho tín hiệu AI/OCR và hàng đợi bền vững (`FOR UPDATE SKIP LOCKED`). |
 
@@ -31,28 +31,28 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 
 ```text
 [ Nguồn nội dung cần kiểm duyệt ]
-  ├── Văn bản: Caption bài viết / Caption bài chia sẻ / Bình luận / Tin nhắn bị báo cáo ───────┐
-  └── Hình ảnh: Ảnh / Meme / Ảnh chụp màn hình (bài viết kể cả trong nhóm & ảnh chat)          │
-        ├──► OCR tiếng Việt (PaddleOCR / VietOCR) ──► ocr_text + ocr_boxes ────────────────────┤
-        └──► Visual Safety Pretrained (CLIP / SigLIP / ViT NSFW) ──► visual_nsfw/violence ──┐  │
-                                                                                            │  ▼
-                                     [ Bộ chuẩn hóa tiếng Việt (Unicode, teencode, lóng) ] ◄┘  (text + ocr_text)
-                                                        │                                   │
-                               ┌────────────────────────┴────────────────────────┐          │
-                               ▼                                                 ▼          │
-                [ Phân loại Văn bản Độc hại ]                 [ Phân tích Ngữ cảnh & Bắt nạt ]
-                • Baseline: TF-IDF + LogReg/SVM               • Context: trích dẫn/can ngăn/mỉa mai
-                • Chính: ViSoBERT (uitnlp/visobert)           • Target: @mention, parent_author, UNKNOWN
-                • Đối chứng: PhoBERT (phobert-base-v2)        • Repeated Harassment (evidence_comment_ids)
-                • Lexicon từ cấm / chửi thề / tiếng lóng                         │          │
-                               └────────────────────────┬────────────────────────┘          │
-                                                        ▼                                   ▼
-                  [ Hợp nhất tín hiệu caption_or_text + ocr + visual_nsfw + visual_violence (Advisory Output) ]
-                                                        │
-                                                        ▼
-                        [ Spring Boot Policy Engine (v1.0) + Chống spam 5 lớp + Audit Logs ]
-                              ├──► Ảnh CRITICAL / Lớp 2 sha256: tự xóa mềm HIDDEN + NOT_REQUIRED (chỉ mở khi Appeal)
-                              └──► REVIEW / HIGH / CRITICAL văn bản / UNKNOWN: Hàng chờ Mod 24/7 (priority_score, Auto-Dispatch ON_DUTY)
+  ├── Văn bản: Caption bài viết / Caption bài chia sẻ / Bình luận / Tin nhắn bị báo cáo ──┐
+  └── Hình ảnh: Ảnh / Meme / Ảnh chụp màn hình (bài viết kể cả trong nhóm & ảnh chat)     │
+        ├──► Visual Safety Pretrained (CLIP / SigLIP / ViT NSFW) ──► visual_nsfw/violence ┼────────┐
+        └──► OCR tiếng Việt (PaddleOCR / VietOCR) ──► ocr_text + ocr_boxes ───────────────┤        │
+                                                                         (text + ocr_text)│        │
+                               [ Bộ chuẩn hóa tiếng Việt (Unicode, teencode, lóng) ] ◄────┘        │
+                                                  │                                                │
+                         ┌────────────────────────┴────────────────────────┐                       │
+                         ▼                                                 ▼                       │
+        [ Phân loại Văn bản Độc hại ]                 [ Phân tích Ngữ cảnh & Bắt nạt ]             │
+        • Baseline: TF-IDF + LogReg/SVM               • Context: trích dẫn/can ngăn/mỉa mai        │
+        • Chính: ViSoBERT (uitnlp/visobert)           • Target: @mention, parent_author, UNKNOWN   │
+        • Đối chứng: PhoBERT (phobert-base-v2)        • Repeated Harassment (evidence_comment_ids) │
+        • Lexicon từ cấm / chửi thề / tiếng lóng                           │                       │
+                         └────────────────────────┬────────────────────────┘                       │
+                                                  ▼                                                ▼
+           [ Hợp nhất tín hiệu caption_or_text + ocr + visual_nsfw + visual_violence (Advisory Output) ]
+                                                  │
+                                                  ▼
+                 [ Spring Boot Policy Engine (v1.0) + Chống spam 5 lớp + Audit Logs ]
+                       ├──► Ảnh CRITICAL / Lớp 2 sha256: tự xóa mềm HIDDEN + NOT_REQUIRED (chỉ mở khi Appeal)
+                       └──► REVIEW / HIGH / CRITICAL văn bản / UNKNOWN: Hàng chờ Mod 24/7 (priority_score, Auto-Dispatch ON_DUTY)
 ```
 
 ### 3.1. Nhánh phân loại văn bản độc hại tiếng Việt (Text)
@@ -71,7 +71,7 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
   - `0.35 <= score < 0.70` (`REVIEW`, kể cả caption/OCR mâu thuẫn hoặc độ tin cậy OCR thấp) → giữ `PUBLISHED`, đưa vào hàng chờ Kiểm duyệt viên (`QUEUED`).
   - `HIGH`:
     - Với bài viết/bình luận **thuần văn bản** (`0.70 <= toxicity_score < 0.90` / repeated harassment, không dính ảnh mức `HIGH`) → chuyển `PUBLISHED_FLAGGED` + `QUEUED`.
-    - **Thống nhất cho TẤT CẢ ảnh người dùng upload (`post_media` — cả Bài viết Feed/Nhóm cộng đồng lẫn Chat `DIRECT`/`GROUP`) khi đạt `HIGH` ở bất kỳ nhánh ảnh nào** (Visual Safety `0.70 <= visual_nsfw/visual_violence < 0.85` **HOẶC** chữ OCR trên ảnh `0.70 <= ocr/toxicity_score < 0.90`) → chuyển ngay **`HELD_FOR_REVIEW` + khung mờ cứng** (*"Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra"*, tuyệt đối không có nút "Nhấn để xem", khóa tải `403/404` tại `GET /api/v1/media/{mediaId}` với mọi User/Guest kể cả người gửi/người nhận) + SSE `moderation.updated` + **`review_status = QUEUED`** (`W_tier = 60`, Auto-Dispatch) để **Moderator quyết định Khôi phục (`APPROVE` — gỡ khung mờ cứng) hay Ẩn (`HIDE` — đổi sang thẻ vi phạm + nút Kháng nghị)**.
+    - **Thống nhất cho TẤT CẢ ảnh người dùng upload (`post_media` — cả Bài viết Feed/Nhóm cộng đồng lẫn Chat `DIRECT`/`GROUP`) khi đạt `HIGH` ở bất kỳ nhánh ảnh nào** (Visual Safety `0.70 <= visual_nsfw/visual_violence < 0.85` **HOẶC** chữ OCR trên ảnh `0.70 <= ocr < 0.90`) → chuyển ngay **`HELD_FOR_REVIEW` + khung mờ cứng** (*"Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra"*, tuyệt đối không có nút "Nhấn để xem", khóa tải `403/404` tại `GET /api/v1/media/{mediaId}` với mọi User/Guest kể cả người gửi/người nhận) + SSE `moderation.updated` + **`review_status = QUEUED`** (`W_tier = 60`, Auto-Dispatch) để **Moderator quyết định Khôi phục (`APPROVE` — gỡ khung mờ cứng) hay Ẩn (`HIDE` — đổi sang thẻ vi phạm + nút Kháng nghị)**.
   - **`CRITICAL`:** với bài viết/bình luận thuần văn bản (hoặc caption/OCR bài viết không chạm Visual Safety `>= 0.85`) đạt `toxicity_score >= 0.90` → rút tạm sang `HELD_FOR_REVIEW` + `QUEUED` (`W_tier = 75`); **riêng ảnh Visual Safety `CRITICAL` (`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`) trên Bài viết** (và ảnh chat `CRITICAL` khi `visual_nsfw >= 0.85` / `visual_violence >= 0.85` / `toxicity_score >= 0.90`) → Policy Engine **tự động xóa mềm ngay sang `HIDDEN` + `NOT_REQUIRED`** (gỡ tức thì qua SSE `moderation.updated`, chặn tải ảnh `403/404`, **không đẩy lên hàng chờ bắt Mod duyệt lại**, chỉ giữ bằng chứng kín cho `audit_logs` và mở cho Mod khi tác giả/người gửi gửi `Appeal` nếu AI nhận nhầm). Lớp **làm mờ mềm mặc định (blur + nút "Nhấn để xem")** chỉ dùng trên **UI Moderator** (`MediaEvidenceViewer`) để bảo vệ mắt nhân viên kiểm duyệt.
   - **Bảo vệ ảnh trong Tin nhắn 1–1 & Nhóm chat & Cổng mở quyền Moderator (`RULE-S07`):** Tin nhắn thuần văn bản (`media_id IS NULL`) không quét AI tự động (`PUBLISHED` + `NOT_REQUIRED`, chỉ quét & mở 10 tin ngữ cảnh khi có `Report`). Ảnh gửi trong `direct_messages` (dùng chung `DIRECT` & `GROUP`, mời tối đa `50` bạn bè `ACCEPTED`/lượt, `@Async` SSE ngoài `@Transactional`) đi qua OCR + Visual Safety: mức `LOW`/`REVIEW`/`UNKNOWN` giữ `PUBLISHED` + `NOT_REQUIRED`; mức **`CRITICAL`** tự xóa mềm `HIDDEN` + `NOT_REQUIRED` (Zero-Human-Eyes, chỉ mở kèm 10 tin ngữ cảnh khi có `Appeal`); riêng mức **`HIGH`** (Visual Safety hoặc OCR) áp dụng thống nhất **khung mờ cứng (`HELD_FOR_REVIEW`) + `QUEUED`** (`W_tier = 60`, Auto-Dispatch) nhưng **Moderator chỉ được xem đúng tin nhắn/ảnh bị gắn cờ `HIGH` đó tại `GET /api/v1/moderation/DIRECT_MESSAGE/{id}`, tuyệt đối KHÔNG mở cửa sổ 10 tin nhắn văn bản xung quanh** (cửa sổ 10 tin ngữ cảnh chỉ mở khi có `Report` hoặc `Appeal`). Mọi bài viết trong nhóm cộng đồng (`posts.group_id`) đều chạy 100% Publish-First & kiểm duyệt AI + Mod 24/7; nhóm `PRIVATE` khóa chặt RBAC tại Feed/Post/Comments/Media và cấm chia sẻ ra ngoài.
 
@@ -91,15 +91,15 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 1. **Lớp 1 — Rate Limit phân tầng theo `(userId, actionType)` & tuổi tài khoản (`users.created_at < 24h`):** Đăng/sửa bài `5/10p` (`<24h`: `2/10p`), bình luận `15/p` (`<24h`: `5/p`), tin nhắn `30/p` (`<24h`: `10/p`), upload ảnh `10/10p` (`<24h`: `3/10p`), báo cáo `10/giờ`, kháng nghị `3/ngày` → vượt ngưỡng trả ngay `429 TOO_MANY_REQUESTS` + `Retry-After` (không ghi DB, không tạo `ModerationJob`).
 2. **Lớp 2 — Chống lặp văn bản & Chặn lại ảnh đã kết luận vi phạm:** Kiểm tra `Idempotency-Key` replay trước; chuẩn hóa văn bản Post/Comment → `SHA-256` lưu Cache `dup:{userId}:{entityType}:{hash}` (TTL `5–10p`, lặp `>= 3 lần` → `429`); ảnh trùng `post_media.sha256_checksum` thuộc thực thể **hiện vẫn đang `HIDDEN`** (không chặn oan ảnh đã `Appeal UPHELD`/`RESTORE`) → `ModerationWorker` bỏ qua gọi AI Service, đặt ngay `HIDDEN` + `NOT_REQUIRED` + tăng `strike` + evict cache + `audit_logs` + SSE gỡ tức thì.
 3. **Lớp 3 — Strike Cooldown tự động trong Cache (`strike:{userId}`):** Tăng mỗi khi `PolicyEngine` chấm `HIGH`/`CRITICAL` hoặc Moderator chốt `HIDE`: `>= 3 lần / 30 phút` → `cooldown:{userId}` khóa tạm quyền đăng bài/bình luận/upload ảnh `15 phút` (`429` + `Retry-After`, vẫn đọc Feed & chat văn bản bình thường); `>= 5 lần / 24 giờ` → nâng khóa tạm lên `2 giờ` + tự động đẩy `users.review_status = 'QUEUED'` & kích hoạt Auto-Dispatch cho Moderator thẩm định tài khoản.
-4. **Lớp 4 — Gom ca spam về `USER` & Xả hàng chờ hàng loạt khi `SUSPEND_USER` / Admin `SUSPENDED`:** Khi 1 `userId` có `>= 5` mục đang `QUEUED` cùng lúc → tự đẩy thực thể `USER` lên `QUEUED` (hoặc nâng `priority_score`); khi Moderator chốt `SUSPEND_USER` (hoặc Admin đặt `SUSPENDED` cho `USER`) → tự động ẩn hàng loạt toàn bộ bài viết, bình luận và tin nhắn (cả ảnh lẫn văn bản bị báo cáo) đang `QUEUED`/`UNDER_REVIEW`/`APPEALED` của `author_id` đó sang `HIDDEN` + `RESOLVED`, xóa toàn bộ `review_claims` liên quan và ghi `audit_logs`.
+4. **Lớp 4 — Gom ca spam về `USER` & Xả hàng chờ hàng loạt khi `SUSPEND_USER` / Admin `SUSPENDED`:** Khi 1 `userId` có `>= 5` mục đang `QUEUED` cùng lúc → tự đẩy thực thể `USER` lên `QUEUED` (hoặc nâng `priority_score`); khi Moderator chốt `SUSPEND_USER` (hoặc Admin đặt `SUSPENDED` cho `USER`) → tự động ẩn hàng loạt toàn bộ bài viết, bình luận và tin nhắn (cả ảnh lẫn văn bản bị báo cáo) đang `QUEUED`/`UNDER_REVIEW`/`APPEALED` của `author_id` đó sang `HIDDEN` + `RESOLVED`, đóng các `reports` (`OPEN → RESOLVED`) và `appeals` (`OPEN → REJECTED`) gắn với các nội dung bị ẩn này trong cùng transaction, xóa toàn bộ `review_claims` liên quan và ghi `audit_logs`.
 5. **Lớp 5 — Chống Report Flood & False Report:** Đặt trần điểm báo cáo **`min(25 * effective_report_count, 100)`** trong `PriorityScoreService` (kết hợp tuổi tài khoản tối thiểu) để nick clone không đẩy bài sạch vượt trên ca `CRITICAL` thật; đếm `false_report:{reporterId}` (TTL 24h) mỗi khi Moderator chốt `APPROVE`, đạt `>= 5 lần / 24h` → hạ trọng số báo cáo của người đó về `0` và giảm hạn mức gửi Report trong 24h.
 
 ---
 
-## 4. Nguyên tắc an toàn & tách quyền quyết định (Advisory AI)
+## 4. Nguyên tắc an toàn, Tách biệt Vai trò (Không kế thừa) & Advisory AI
 - Dịch vụ AI **không trực tiếp truy cập PostgreSQL** và **không tự ý xóa bài hay khóa tài khoản**.
 - AI chỉ trả về điểm số, nhãn tham khảo, phiên bản mô hình và bằng chứng (`decision_authority = "advisory"`).
-- Quyết định cuối cùng thuộc về **Policy Engine** ở Backend và **Moderator/Admin** kèm nhật ký kiểm toán bất biến (`audit_logs`) và cơ chế kháng nghị (`appeals`).
+- Quyết định cuối cùng thuộc về **Policy Engine** ở Backend và **Moderator 24/7** (kiểm duyệt nội dung, báo cáo, kháng nghị), trong khi **Admin** đảm nhiệm độc lập quản trị tài khoản/vai trò/nhóm, giám sát ca trực/hệ thống và cấu hình `policy_version` — **3 vai trò `USER`, `MODERATOR`, `ADMIN` tách biệt hoàn toàn, không kế thừa quyền của nhau** (chỉ dùng chung cụm Xác thực phiên) kèm nhật ký kiểm toán bất biến (`audit_logs`) và cơ chế kháng nghị (`appeals`).
 
 ---
 

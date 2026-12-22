@@ -3,7 +3,7 @@
 - Mô tả ngắn gọn vấn đề/tính năng:
 
 ## Các thay đổi chính
-- [ ] Database (Flyway migration mới, không sửa `V1__init_schema.sql`)
+- [ ] Database (Flyway migration mới, không sửa các migration Flyway đã merge (`V1__init_schema.sql`, `V2__...`))
 - [ ] Backend (`backend/`)
 - [ ] AI Service (`ai-service/`)
 - [ ] Web Frontend (`frontend/`)

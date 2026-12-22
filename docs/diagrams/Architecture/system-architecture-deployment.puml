@@ -91,6 +91,7 @@ legend bottom
   <b>Ranh giới Bảo mật:</b>
 - Web (:3000) & Android (USER-only) chỉ gọi Core Backend (:8080), <b>cấm</b> gọi thẳng AI Service (:8000) / PostgreSQL (:5432).
 - AI Service (:8000) hoạt động theo nguyên tắc <b>Advisory-Only</b>, <b>cấm</b> kết nối DB và không tự ẩn/xóa bài hay khóa tài khoản.
+- Phân tách RBAC độc lập (<b>không kế thừa</b>): USER (MXH), MODERATOR (Kiểm duyệt 24/7) và ADMIN (Quản trị) chỉ dùng chung xác thực phiên.
 end legend
 
 @enduml
