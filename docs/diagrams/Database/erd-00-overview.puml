@@ -1,5 +1,4 @@
 @startuml
-title ViKids - Sơ đồ Cơ sở Dữ liệu Tổng quan (20 bảng PostgreSQL 16 — Flyway V1–V5)
 
 hide circle
 skinparam linetype ortho
@@ -52,9 +51,9 @@ note {
 </style>
 
 ' =============================================================================
-' CỤM 1: SOCIAL CORE & MEDIA (6 BẢNG)
+' CỤM 1: SOCIAL CORE & MEDIA (7 BẢNG)
 ' =============================================================================
-package "Cụm 1: Social Core & Media (6 bảng)" as PkgSocial {
+package "Cụm 1: Social Core & Media (7 bảng)" as PkgSocial {
   entity "users" as users {
     * id : uuid <<PK>>
     --
@@ -62,6 +61,13 @@ package "Cụm 1: Social Core & Media (6 bảng)" as PkgSocial {
     * email : varchar(254) <<UK>>
     role, status, is_on_duty
     review_status, priority_score
+  }
+
+  entity "user_profiles" as user_profiles {
+    * user_id : uuid <<PK,FK>>
+    --
+    display_name, bio, avatar_url, cover_url
+    grade_level, gender, interests (jsonb)
   }
 
   entity "posts" as posts {
@@ -226,6 +232,7 @@ package "Cụm 3: Moderation, AI & Audit (8 bảng)" as PkgMod {
 ' QUAN HỆ CHÍNH TRONG & GIỮA 3 CỤM
 ' =============================================================================
 ' Cụm 1
+users ||--|| user_profiles : has_profile
 users ||--o{ posts : writes
 users ||--o{ comments : writes
 users ||--o{ post_media : uploads
@@ -240,7 +247,7 @@ comments ||--o{ comment_likes : receives
 
 ' Cụm 1 ↔ Cụm 2
 users ||--o{ friendships : requests
-users ||--o{ conversations : creates
+users |o--o{ conversations : creates
 users ||--o{ conv_part : joins
 users ||--o{ direct_messages : sends
 users ||--o{ groups : creates
@@ -261,11 +268,12 @@ mod_jobs ||--o| ai_analyses : produces
 ai_analyses ||--o{ attack_events : extracts
 
 note bottom of PkgMod
-  <b>Lưu ý thiết kế (Tổng đúng 20 bảng — Flyway V1–V5):</b>
+  <b>Lưu ý thiết kế (Tổng đúng 21 bảng — Flyway V1–V5):</b>
   • V1 (6 bảng): users, posts, comments, moderation_jobs, ai_analyses, audit_logs
-  • V2 (+5 bảng): post_media, moderation_decisions, review_claims, reports, appeals
+  • V2 (+6 bảng): user_profiles, post_media, moderation_decisions, review_claims, reports, appeals
   • V3 (+8 bảng): post_likes, comment_likes, friendships, conversations, conversation_participants, direct_messages, groups, group_members
   • V4 (+1 bảng): attack_events | V5 (0 bảng mới): bổ sung is_on_duty, duty_updated_at trên users
+  • Tách 2 GIN index pg_trgm: idx_users_username_trgm (users.username) & idx_user_profiles_display_name_trgm (user_profiles.display_name).
   • Liên kết đa hình (entity_type + entity_id) được thể hiện chi tiết tại sơ đồ erd-02-moderation-ai-audit.puml.
 end note
 

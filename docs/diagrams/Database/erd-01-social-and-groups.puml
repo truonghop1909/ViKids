@@ -1,5 +1,4 @@
 @startuml
-title ViKids - ERD Chi tiết Cụm Social Core, Media, Chat & Nhóm cộng đồng (12 bảng)
 
 hide circle
 skinparam linetype ortho
@@ -46,17 +45,14 @@ arrow {
 </style>
 
 ' =============================================================================
-' NHÓM 1: SOCIAL CORE & MEDIA (6 BẢNG)
+' NHÓM 1: SOCIAL CORE & MEDIA (7 BẢNG)
 ' =============================================================================
-package "Social Core & Media (6 bảng)" as PkgCore {
+package "Social Core & Media (7 bảng)" as PkgCore {
   entity "users" as users {
     * id : uuid <<PK>>
     --
     * username : varchar(30) <<UK>>
     * email : varchar(254) <<UK>>
-    display_name : varchar(100)
-    bio : text
-    avatar_url : varchar(255)
     * password_hash : varchar(255)
     * role : varchar(16)
     * status : varchar(16)
@@ -66,6 +62,19 @@ package "Social Core & Media (6 bảng)" as PkgCore {
     * is_on_duty : boolean
     duty_updated_at : timestamptz
     * created_at : timestamptz
+  }
+
+  entity "user_profiles" as user_profiles {
+    * user_id : uuid <<PK,FK>>
+    --
+    display_name : varchar(100)
+    bio : varchar(500)
+    avatar_url : varchar(500)
+    cover_url : varchar(500)
+    grade_level : varchar(20)
+    gender : varchar(20)
+    * interests : jsonb
+    * updated_at : timestamptz
   }
 
   entity "posts" as posts {
@@ -163,7 +172,7 @@ package "Social Graph, Chat & Nhóm cộng đồng (6 bảng)" as PkgSocialGraph
     --
     * type : varchar(16)
     name : varchar(120)
-    avatar_url : varchar(255)
+    avatar_url : varchar(500)
     created_by : uuid <<FK>>
     last_message_at : timestamptz
     * created_at : timestamptz
@@ -190,6 +199,7 @@ package "Social Graph, Chat & Nhóm cộng đồng (6 bảng)" as PkgSocialGraph
     * visibility_status : varchar(24)
     * review_status : varchar(24)
     * risk_tier : varchar(16)
+    policy_version : varchar(32)
     * report_count : int
     * priority_score : double precision
     create_key : varchar(64)
@@ -202,7 +212,7 @@ package "Social Graph, Chat & Nhóm cộng đồng (6 bảng)" as PkgSocialGraph
     --
     * name : varchar(120)
     description : text
-    avatar_url : varchar(255)
+    avatar_url : varchar(500)
     * privacy : varchar(16)
     * created_by : uuid <<FK>>
     * status : varchar(16)
@@ -224,8 +234,9 @@ package "Social Graph, Chat & Nhóm cộng đồng (6 bảng)" as PkgSocialGraph
 }
 
 ' =============================================================================
-' QUAN HỆ KHÓA NGOẠI (12 BẢNG)
+' QUAN HỆ KHÓA NGOẠI (13 BẢNG)
 ' =============================================================================
+users ||--|| user_profiles : user_id (1-1 CASCADE)
 users ||--o{ posts : author_id
 users ||--o{ comments : author_id
 users ||--o{ post_media : uploader_id
@@ -240,7 +251,7 @@ comments |o--o{ comments : parent_id
 comments ||--o{ comment_likes : comment_id
 
 users ||--o{ friendships : user_low / high / requester
-users ||--o{ conversations : created_by
+users |o--o{ conversations : created_by
 users ||--o{ conv_part : user_id
 users ||--o{ direct_messages : sender_id
 users ||--o{ groups : created_by

@@ -1,74 +1,132 @@
 @startuml
-title Sequence Diagram - Upload Ảnh an toàn & Đăng bài (100% Publish-First)
 
-autonumber
-hide footbox
-scale max 1100 width
-<style>
-participant {
-  Padding 8
-}
-</style>
 skinparam dpi 300
 skinparam shadowing false
+skinparam backgroundColor #FFFFFF
 skinparam defaultFontName Arial
 skinparam defaultFontSize 12
-skinparam maxMessageSize 180
-skinparam sequenceMessageAlign center
-skinparam responseMessageBelowArrow true
-skinparam ParticipantBackgroundColor #EFF6FF
-skinparam ParticipantBorderColor #2563EB
-skinparam ActorBackgroundColor #DBEAFE
-skinparam ActorBorderColor #1E3A8A
-skinparam DatabaseBackgroundColor #F8FAFC
-skinparam DatabaseBorderColor #475569
+skinparam defaultFontColor #1F2937
+skinparam roundcorner 6
+skinparam participantPadding 24
+skinparam boxPadding 10
+skinparam sequenceMessageAlign left
+skinparam ArrowThickness 1.1
+skinparam ArrowColor #2B6094
+skinparam ArrowFontColor #1F2937
+skinparam ArrowFontSize 11
 
-actor "Người dùng\n(Web / Android)" as User
+skinparam ParticipantBackgroundColor #EBF2FA
+skinparam ParticipantBorderColor #8FB1D4
+skinparam ParticipantBorderThickness 1
+skinparam ParticipantFontColor #1F2937
+
+skinparam ActorBackgroundColor #EBF2FA
+skinparam ActorBorderColor #8FB1D4
+skinparam ActorBorderThickness 1
+skinparam ActorFontColor #1F2937
+
+skinparam DatabaseBackgroundColor #E6E7F2
+skinparam DatabaseBorderColor #9498B3
+skinparam DatabaseBorderThickness 1
+skinparam DatabaseFontColor #1F2937
+
+skinparam SequenceLifeLineBorderColor #B3C7DD
+skinparam SequenceLifeLineBorderThickness 1
+skinparam SequenceLifeLineBackgroundColor #FFFFFF
+
+skinparam SequenceGroupBackgroundColor #EBF2FA
+skinparam SequenceGroupBodyBackgroundColor #FFFFFF
+skinparam SequenceGroupBorderColor #B3C7DD
+skinparam SequenceGroupBorderThickness 1
+skinparam SequenceGroupHeaderFontColor #2B6094
+skinparam SequenceGroupFontColor #2B6094
+
+<style>
+root {
+  BackgroundColor #FFFFFF
+  FontName Arial
+  FontColor #1F2937
+  FontSize 12
+  Shadowing 0
+}
+sequenceDiagram {
+  participant {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    RoundCorner 6
+    Padding 8
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  actor {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  database {
+    BackgroundColor #E6E7F2
+    LineColor #9498B3
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  lifeline {
+    LineColor #B3C7DD
+    LineThickness 1
+    LineStyle 4
+  }
+  arrow {
+    LineColor #2B6094
+    LineThickness 1.1
+    FontColor #1F2937
+    FontSize 11
+    FontStyle plain
+    HorizontalAlignment left
+  }
+  group {
+    BackgroundColor #FFFFFF
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle plain
+  }
+  groupHeader {
+    BackgroundColor #EBF2FA
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle bold
+  }
+}
+</style>
+
+actor "Người dùng" as User
+participant "Web / Android\nApp" as App
 participant "Social API\n(Spring Boot)" as API
-participant "Spring Cache\n(Caffeine/Redis)" as Cache
-database "Local Storage\n(MediaStorageSvc)" as Storage
+participant "Spring Cache\n(Anti-Spam)" as Cache
+database "Media Storage" as Storage
 database "PostgreSQL 16" as DB
 
-== 1. Upload ảnh an toàn (tối đa 4 ảnh/bài) ==
-User -> API: POST /api/v1/media/upload\n(Client ≤ 5MB; trần DoS 20MB)
-activate API
-API -> Cache: Kiểm tra Rate Limit Lớp 1 & Cooldown Lớp 3
-Cache --> API: Trạng thái hạn mức
+User ->> App : Chọn ảnh & nhập nội dung bài viết
+App ->> App : Nén ảnh client (≤ 5MB)
+App ->> API : POST /api/v1/media/upload
+API ->> API : Xóa EXIF/GPS, nén ≤ 5MB & tính sha256
+API ->> Storage : Lưu file ảnh (<uuid>)
+API ->> DB : INSERT post_media (post_id = NULL)
+API -[#9EBAD6]>> App : 201 Created { mediaId }
 
-alt Vi phạm hạn mức / > 20MB / sai Magic Bytes
-    API --> User: 429 (+ Retry-After) / 413 / 400
-else Ảnh hợp lệ (JPEG / PNG / WEBP)
-    API -> API: ImageCompressionService: chuẩn hóa hướng EXIF,\nxóa 100% EXIF/GPS (mọi ảnh ≤ 20MB), nén ≤ 5MB & tính sha256
-    API -> Storage: Lưu file nhị phân (<uuid>.<ext>)
-    Storage --> API: OK
-    API -> DB: INSERT post_media (metadata, post_id = NULL)
-    DB --> API: mediaId
-    API --> User: 201 Created { mediaId }
-end
-deactivate API
+App ->> API : POST /api/v1/posts { body, mediaIds }
+API ->> Cache : Kiểm tra chống spam (Lớp 1–3)
+API ->> DB : INSERT posts (PUBLISHED) + moderation_jobs
+API -[#9EBAD6]>> App : 201 Created (Publish-First)
+App ->> User : Hiển thị bài viết ngay trên Feed
 
-== 2. Đăng bài viết 100% Publish-First ==
-User -> API: POST /api/v1/posts\n(Idempotency-Key; body, mediaIds, groupId)
-activate API
-API -> Cache: Kiểm tra Chống spam Lớp 1, 2 (dup) & 3 (Cooldown)
-Cache --> API: Kết quả kiểm tra
-
-alt Vi phạm chống spam
-    API --> User: 429 Too Many Requests (+ Retry-After)
-else Hợp lệ
-    API -> DB: Kiểm tra Idempotency-Key & RBAC nhóm\n(cấm share bài nhóm PRIVATE)
-    DB --> API: Kết quả kiểm tra
-
-    alt Replay 200 / Xung đột 409 / Sai quyền 403
-        API --> User: 200 (Replay) / 409 Conflict / 403 Forbidden
-    else Hợp lệ
-        group @Transactional (Lưu nguyên bản gốc chưa che ***)
-            API -> DB: INSERT posts (visibility=PUBLISHED, review=NOT_REQUIRED,\ncontent_revision=1), gắn post_media, moderation_jobs (QUEUED) & audit_logs
-            DB --> API: COMMIT OK
-        end
-        API ->> Cache: Lưu dup hash (5–10p) & Evict cache\n(không cache bài nhóm PRIVATE vào Feed công khai)
-        API --> User: 201 Created (ProfanityMasker chỉ che *** ở DTO)
-    end
-end
-deactivate API
 @enduml

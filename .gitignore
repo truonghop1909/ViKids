@@ -41,4 +41,7 @@ ai-service/artifacts/
 .github/modernize/
 
 # Agent Skills tải tự động theo mốc task (RULE-W02 — tránh commit lẫn vào nhánh feat/* làm nhiễu PR)
-.agents/skills/
+# Ngoại lệ: skill nội bộ vikids-code-review được theo dõi trong Git phục vụ quy trình docs/git-workflow.md
+.agents/skills/*
+!.agents/skills/vikids-code-review/
+!.agents/skills/vikids-code-review/**

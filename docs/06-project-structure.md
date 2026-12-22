@@ -9,17 +9,17 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 ```text
 lamDoAnBanMoi/
 ├── AGENTS.md                                   # Quy tắc rút gọn cho AI coding agent (đồng bộ docs/05..08)
-├── .agents/                                    # [GITIGNORED] Workspace AI Skills (Antigravity auto-discovery, cài theo RULE-W02)
+├── .agents/                                    # Workspace AI Skills (ngoại trừ vikids-code-review tracked in Git, các skill RULE-W02 còn lại được [GITIGNORED])
 │   └── skills/
-│       ├── ui-ux-pro-max/                      # Skill thiết kế UI/UX (SKILL.md, data/, scripts/search.py)
-│       ├── banner-design/                      # Sub-skill thiết kế banner
-│       ├── brand/                              # Sub-skill nhận diện thương hiệu
-│       ├── design/                             # Sub-skill thiết kế tổng hợp
-│       ├── design-system/                      # Sub-skill kiến trúc design tokens & component specs
-│       ├── postgres-best-practices/            # Skill best practices PostgreSQL 16 & Flyway (cài ở P2-02)
-│       ├── slides/                             # Sub-skill trình chiếu HTML
-│       ├── ui-styling/                         # Sub-skill Tailwind CSS & shadcn/ui styling
-│       └── vikids-code-review/                 # Skill checklist review git diff độc lập (SKILL.md)
+│       ├── ui-ux-pro-max/                      # [GITIGNORED] Skill thiết kế UI/UX (SKILL.md, data/, scripts/search.py)
+│       ├── banner-design/                      # [GITIGNORED] Sub-skill thiết kế banner
+│       ├── brand/                              # [GITIGNORED] Sub-skill nhận diện thương hiệu
+│       ├── design/                             # [GITIGNORED] Sub-skill thiết kế tổng hợp
+│       ├── design-system/                      # [GITIGNORED] Sub-skill kiến trúc design tokens & component specs
+│       ├── postgres-best-practices/            # [GITIGNORED] Skill best practices PostgreSQL 16 & Flyway (cài ở P2-02)
+│       ├── slides/                             # [GITIGNORED] Sub-skill trình chiếu HTML
+│       ├── ui-styling/                         # [GITIGNORED] Sub-skill Tailwind CSS & shadcn/ui styling
+│       └── vikids-code-review/                 # [TRACKED IN GIT] Skill checklist review git diff độc lập (SKILL.md)
 ├── .github/
 │   └── pull_request_template.md                # Mẫu Pull Request kèm checklist DoD của ViKids
 ├── docker-compose.yml                          # PostgreSQL 16 + Adminer
@@ -29,7 +29,7 @@ lamDoAnBanMoi/
 │   ├── architecture.md                         # Kiến trúc 3 tầng, AI Text / Image (OCR & Visual Safety) / Context & Mod 24/7
 │   ├── 01-srs-and-use-cases.md                 # SRS, Use Cases (Social + AI + Mod 24/7) & RBAC
 │   ├── 02-business-flows.md                    # Luồng nghiệp vụ, State Machine, Policy v1.0 & Quyết định KT
-│   ├── 03-database-design.md                   # CSDL 20 bảng PostgreSQL 16, ERD & Flyway V1–V5
+│   ├── 03-database-design.md                   # CSDL 21 bảng PostgreSQL 16, ERD & Flyway V1–V5
 │   ├── 04-api-contracts.md                     # Giao kèo REST API (đủ JSON), Admin, SSE & Internal AI
 │   ├── 05-project-rules.md                     # Quy tắc kỹ thuật, bảo mật, ML & DoD
 │   ├── 06-project-structure.md                 # Cây thư mục dự án (tài liệu này)
@@ -38,7 +38,7 @@ lamDoAnBanMoi/
 │   ├── git-workflow.md                         # Quy trình Git (3 nhịp độ), PR, Release & Backup/Rollback
 │   └── diagrams/                               # Sơ đồ PlantUML (.puml) & DBML đồng bộ Spec Freeze
 │       ├── Architecture/                       # 1 sơ đồ kiến trúc & triển khai hệ thống (system-architecture-deployment.puml)
-│       ├── Database/                           # 3 sơ đồ ERD PlantUML (erd-00..02.puml) + lược đồ DBML 20 bảng (vikids-erd-20-tables.dbml)
+│       ├── Database/                           # 3 sơ đồ ERD PlantUML (erd-00..02.puml) + lược đồ DBML 21 bảng (vikids-erd-21-tables.dbml)
 │       ├── Sequences/                          # 5 sơ đồ tuần tự (Publish-First, AI Async, RULE-S07, Mod 24/7, Report/Appeal)
 │       └── Use Case/                           # 5 sơ đồ Use Case (Overview, Guest, USER, MODERATOR, ADMIN)
 ├── backend/                                    # Java 21 + Spring Boot 3.4.5 (:8080)
@@ -90,11 +90,11 @@ lamDoAnBanMoi/
 lamDoAnBanMoi/
 ├── AGENTS.md
 ├── .agents/
-│   └── skills/                                 # [GITIGNORED] Workspace AI Skills cài theo RULE-W02 (ui-ux-pro-max + 6 sub-skills, postgres-best-practices, vikids-code-review, java-springboot, fastapi, expo, react-native-skills)
+│   └── skills/                                 # Skill nội bộ vikids-code-review (tracked in Git) + các skill RULE-W02 [GITIGNORED] (ui-ux-pro-max, postgres-best-practices, java-springboot, fastapi, expo, react-native-skills)
 ├── .github/
 │   ├── pull_request_template.md
 │   └── workflows/
-│       └── ci.yml                              # (Chặng 8) GitHub Actions CI chạy mvnw test, pytest, npm run build
+│       └── ci.yml                              # (Chặng 8) GitHub Actions CI chạy mvnw test, pytest, npm run build & mobile tsc --noEmit
 ├── docker-compose.yml                          # Full-stack orchestration (DB, Backend, AI, Frontend; bổ sung Redis 7 ở Chặng 8)
 ├── README.md
 ├── .gitignore
@@ -142,6 +142,7 @@ backend/
     │   │   │   ├── GlobalExceptionHandler.java
     │   │   │   ├── PageResponse.java           # Chuẩn { items, page, size, totalItems, totalPages, hasNext }
     │   │   │   ├── HashUtils.java              # SHA-256 request_hash & file checksum
+    │   │   │   ├── ProfilePresets.java         # Whitelist tĩnh an toàn cho avatarUrl, coverUrl, groupAvatars & 8 mã interests (GET /api/v1/presets)
     │   │   │   └── ProfanityMasker.java        # Che nhanh ~20–30 từ chửi tục nặng thành *** CHỈ ở tầng DTO (USER/GUEST & SSE dm.message_received), bật/tắt qua vikids.profanity-mask.enabled; không ghi đè DB/AI/Moderator
     │   │   ├── config/
     │   │   │   ├── SecurityConfig.java
@@ -161,9 +162,11 @@ backend/
     │   │   │   ├── TokenBlacklistService.java  # Thu hồi JWT vào Cache tới hết hạn khi logout / đổi mật khẩu
     │   │   │   ├── JwtTokenProvider.java
     │   │   │   └── JwtAuthenticationFilter.java
-    │   │   ├── user/                           # Hồ sơ công khai & cập nhật profile
+    │   │   ├── user/                           # Tài khoản & hồ sơ cá nhân 1–1 (user_profiles)
     │   │   │   ├── UserEntity.java
+    │   │   │   ├── UserProfileEntity.java      # Quan hệ @OneToOne + @MapsId với UserEntity (9 cột)
     │   │   │   ├── UserRepository.java
+    │   │   │   ├── UserProfileRepository.java
     │   │   │   ├── UserController.java
     │   │   │   ├── UserService.java
     │   │   │   └── UserDtos.java
@@ -203,6 +206,7 @@ backend/
     │   │   │   ├── ConversationParticipantEntity.java
     │   │   │   ├── DirectMessageEntity.java
     │   │   │   ├── ConversationRepository.java
+    │   │   │   ├── ConversationParticipantRepository.java
     │   │   │   ├── DirectMessageRepository.java
     │   │   │   ├── ChatController.java
     │   │   │   ├── ChatService.java
@@ -274,7 +278,7 @@ backend/
     │           ├── V2__social_moderation_core.sql
     │           ├── V3__social_interactions_and_chat.sql # 8 bảng (gồm groups, group_members, conversations GROUP & ALTER TABLE posts ADD group_id)
     │           ├── V4__harassment_events.sql
-    │           └── V5__moderator_duty_status.sql # (Chặng 5) Bổ sung is_on_duty, duty_updated_at & partial index trên users (giữ nguyên 20 bảng)
+    │           └── V5__moderator_duty_status.sql # (Chặng 5) Bổ sung is_on_duty, duty_updated_at & partial index trên users (giữ nguyên 21 bảng)
     └── test/
         ├── java/com/vikids/social/
         │   ├── ViKidsApplicationTests.java
@@ -393,7 +397,8 @@ frontend/
     │       └── system/page.tsx                 # Giám sát hàng đợi, Audit Logs & cấu hình Policy
     ├── components/
     │   ├── layout/{Navbar.tsx, RoleGuard.tsx}
-    │   └── ui/{StatusBadge.tsx, HardBlurPlaceholder.tsx, Modal.tsx, EmptyState.tsx, Pagination.tsx} # HardBlurPlaceholder: khung mờ cứng dùng chung cho mọi ảnh HELD_FOR_REVIEW (Feed, Nhóm, Chat — tuyệt đối không có nút "Nhấn để xem")
+    │   ├── providers/{AuthProvider.tsx, SseProvider.tsx}
+    │   └── ui/{StatusBadge.tsx, HardBlurPlaceholder.tsx, Modal.tsx, EmptyState.tsx, Pagination.tsx} # HardBlurPlaceholder: khung mờ cứng dùng chung cho mọi ảnh HELD_FOR_REVIEW (dựng ở P3-07, hoàn thiện multimodal ở P6-05 — tuyệt đối không có nút "Nhấn để xem")
     ├── features/
     │   ├── auth/{LoginForm.tsx, RegisterForm.tsx}
     │   ├── feed/{PostComposer.tsx, PostCard.tsx, SharePostModal.tsx, FeedList.tsx} # PostComposer tự nén/resize ảnh >5MB (<=2048px, <=5MB) bằng Canvas/browser-image-compression; PostCard dùng HardBlurPlaceholder cho ảnh HELD_FOR_REVIEW (Visual Safety/OCR HIGH — không có nút nhấn xem) & thẻ ẩn + nút Kháng nghị khi HIDDEN
@@ -407,7 +412,7 @@ frontend/
     │       ├── DutyToggle.tsx                  # (Chặng 5) Nút gạt Đang trực (ON_DUTY) / Nghỉ trực (OFF_DUTY) gọi PATCH /moderation/me/duty
     │       ├── QueueTable.tsx
     │       ├── AiEvidencePanel.tsx             # Điểm AI, nguồn caption_or_text/ocr/visual_nsfw/visual_violence, target, repeated evidence
-    │       ├── MediaEvidenceViewer.tsx         # (Chặng 6) Chỉ dùng trên UI Moderator: hiển thị ảnh kèm khung chữ OCR, điểm Visual Safety & làm mờ mềm mặc định (blur + nút "Nhấn để xem") để bảo vệ mắt nhân viên kiểm duyệt
+    │       ├── MediaEvidenceViewer.tsx         # (Scaffold Chặng 5 P5-06, nâng cấp OCR/Visual Safety Chặng 6 P6-05) Chỉ dùng trên UI Moderator: hiển thị ảnh kèm khung chữ OCR, điểm Visual Safety & làm mờ mềm mặc định (blur + nút "Nhấn để xem") để bảo vệ mắt nhân viên kiểm duyệt
     │       ├── DecisionPanel.tsx               # Claim, Approve/Flag/Hide/Restore, humanLabel, edgeCaseTags, reason
     │       └── AuditTimeline.tsx
     ├── hooks/
@@ -417,6 +422,7 @@ frontend/
     └── lib/
         ├── api-client.ts                       # Wrapper fetch thống nhất (Bearer token, Idempotency-Key, error parsing)
         ├── endpoints.ts                        # Các hàm gọi API có định kiểu đầy đủ
+        ├── presets.ts                          # Danh mục preset an toàn (avatarUrl, coverUrl, groupAvatars, interests) đồng bộ GET /api/v1/presets
         ├── formatters.ts                       # Format ngày giờ tiếng Việt, nhãn trạng thái
         └── types/                              # TypeScript interfaces khớp 100% docs/04-api-contracts.md
             ├── auth.ts
@@ -457,6 +463,7 @@ mobile/
 │   └── profile/[username].tsx                  # Hồ sơ người dùng khác (Kết bạn / Chặn / Nhắn tin / Báo cáo người dùng)
 └── src/
     ├── components/
+    │   ├── providers/{AuthProvider.tsx, SseProvider.tsx}
     │   └── ui/
     │       ├── StatusBadge.tsx                 # Đồng bộ 6 màu trạng thái kiểm duyệt bằng NativeWind
     │       ├── HardBlurPlaceholder.tsx         # Khung mờ cứng dùng chung cho mọi ảnh HELD_FOR_REVIEW trên Feed, Nhóm & Chat (tuyệt đối không có nút "Nhấn để xem")
@@ -478,6 +485,7 @@ mobile/
     └── lib/
         ├── api-client.ts                       # Wrapper fetch thống nhất (EXPO_PUBLIC_API_BASE_URL, Bearer, Idempotency-Key)
         ├── endpoints.ts                        # Các hàm gọi REST API dùng chung 100% với Web
+        ├── presets.ts                          # Danh mục preset an toàn đồng bộ GET /api/v1/presets
         ├── storage.ts                          # Wrapper expo-secure-store (không dùng plain AsyncStorage cho JWT)
         ├── formatters.ts                       # Format ngày giờ tiếng Việt, nhãn trạng thái
         └── types/                              # TypeScript interfaces khớp 100% docs/04-api-contracts.md

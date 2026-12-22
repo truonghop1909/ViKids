@@ -31,30 +31,28 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 
 ```text
 [ Nguồn nội dung cần kiểm duyệt ]
-  ├── Văn bản: Caption bài viết / Caption bài chia sẻ / Bình luận / Tin nhắn bị báo cáo
-  └── Hình ảnh: Ảnh / Meme / Ảnh chụp màn hình (bài viết kể cả trong nhóm cộng đồng & ảnh gửi trong chat 1–1 / nhóm chat)
-        ├──► OCR tiếng Việt (PaddleOCR / VietOCR) ──► ocr_text + ocr_boxes
-        └──► Visual Safety Pretrained (CLIP / SigLIP / ViT NSFW) ──► visual_nsfw + visual_violence
-                                          │
-                                          ▼
-         [ Bộ chuẩn hóa tiếng Việt (Unicode, teencode, tiếng lóng, kéo dài ký tự) ]
-                                          │
-                 ┌────────────────────────┴────────────────────────┐
-                 ▼                                                 ▼
-  [ Phân loại Văn bản Độc hại ]                 [ Phân tích Ngữ cảnh & Bắt nạt ]
-  • Baseline: TF-IDF + LogReg/SVM               • Context: phân biệt công kích vs trích dẫn/can ngăn/mỉa mai
-  • Chính: ViSoBERT (uitnlp/visobert)           • Target: @mention, parent_author, context, UNKNOWN
-  • Đối chứng: PhoBERT (phobert-base-v2)        • Repeated Harassment: chuỗi comment / nhiều người
-  • Lexicon từ cấm / chửi thề / tiếng lóng        công kích 1 mục tiêu (evidence_comment_ids)
-                 └────────────────────────┬────────────────────────┘
-                                          ▼
-    [ Hợp nhất tín hiệu caption_or_text + ocr + visual_nsfw + visual_violence (Advisory Output) ]
-                                          │
-                                          ▼
-          [ Spring Boot Policy Engine (policy_version = v1.0) + Audit Logs ]
-                                          │
-                                          ▼
-     [ Hàng chờ Kiểm duyệt viên 24/7 (Claim, Context Thread, OCR Overlay, Blur Ảnh Nhạy Cảm, Decision, Appeal) ]
+  ├── Văn bản: Caption bài viết / Caption bài chia sẻ / Bình luận / Tin nhắn bị báo cáo ───────┐
+  └── Hình ảnh: Ảnh / Meme / Ảnh chụp màn hình (bài viết kể cả trong nhóm & ảnh chat)          │
+        ├──► OCR tiếng Việt (PaddleOCR / VietOCR) ──► ocr_text + ocr_boxes ────────────────────┤
+        └──► Visual Safety Pretrained (CLIP / SigLIP / ViT NSFW) ──► visual_nsfw/violence ──┐  │
+                                                                                            │  ▼
+                                     [ Bộ chuẩn hóa tiếng Việt (Unicode, teencode, lóng) ] ◄┘  (text + ocr_text)
+                                                        │                                   │
+                               ┌────────────────────────┴────────────────────────┐          │
+                               ▼                                                 ▼          │
+                [ Phân loại Văn bản Độc hại ]                 [ Phân tích Ngữ cảnh & Bắt nạt ]
+                • Baseline: TF-IDF + LogReg/SVM               • Context: trích dẫn/can ngăn/mỉa mai
+                • Chính: ViSoBERT (uitnlp/visobert)           • Target: @mention, parent_author, UNKNOWN
+                • Đối chứng: PhoBERT (phobert-base-v2)        • Repeated Harassment (evidence_comment_ids)
+                • Lexicon từ cấm / chửi thề / tiếng lóng                         │          │
+                               └────────────────────────┬────────────────────────┘          │
+                                                        ▼                                   ▼
+                  [ Hợp nhất tín hiệu caption_or_text + ocr + visual_nsfw + visual_violence (Advisory Output) ]
+                                                        │
+                                                        ▼
+                        [ Spring Boot Policy Engine (v1.0) + Chống spam 5 lớp + Audit Logs ]
+                              ├──► Ảnh CRITICAL / Lớp 2 sha256: tự xóa mềm HIDDEN + NOT_REQUIRED (chỉ mở khi Appeal)
+                              └──► REVIEW / HIGH / CRITICAL văn bản / UNKNOWN: Hàng chờ Mod 24/7 (priority_score, Auto-Dispatch ON_DUTY)
 ```
 
 ### 3.1. Nhánh phân loại văn bản độc hại tiếng Việt (Text)
@@ -89,11 +87,11 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 - Kiểm duyệt viên nhận khóa mềm (`review_claims`) để không duyệt trùng, xem toàn cảnh **bài gốc + cây hội thoại kéo dài + ảnh kèm khung chữ OCR & cảnh báo làm mờ ảnh nhạy cảm + bằng chứng lặp lại** (hoặc hồ sơ người dùng bị báo cáo + thống kê nội dung `HIDDEN` + lịch sử `attack_events`, hoặc toàn cảnh nhóm cộng đồng bị báo cáo), chọn hành động (`APPROVE`, `PUBLISH_FLAGGED`, `HIDE`, `RESTORE`, **`SUSPEND_USER` / `APPROVE`** cho `entityType = USER` với rào chắn chỉ khóa được tài khoản `role = 'USER'` và **tự động xả hàng chờ hàng loạt**, hoặc **`APPROVE` / `SUSPEND_GROUP` / `RESTORE_GROUP`** cho `entityType = GROUP`), gắn nhãn chuẩn người duyệt (`human_label`), gắn thẻ ca khó (`edge_case_tags`) và bắt buộc nhập lý do.
 
 ### 3.5. Cơ chế Chống spam 5 lớp bảo vệ Hàng chờ Kiểm duyệt viên 24/7 (Spring Cache — 0 bảng mới)
-Để ngăn chặn tài khoản spam làm quá tải hàng chờ Moderator 24/7 mà vẫn giữ **100% Publish-First**, **Advisory-Only AI**, **không tự ẩn bài khi bị báo cáo** và **không thêm bảng CSDL mới (giữ nguyên 20 bảng)**, toàn bộ bộ đếm chống spam chạy trên **Spring Cache (`Caffeine` từ Chặng 2 → `Redis 7` ở Chặng 8)** kết hợp thêm duy nhất **1 index `post_media(sha256_checksum)`** trong `V2__social_moderation_core.sql`:
-1. **Lớp 1 — Rate Limit phân tầng theo `(userId, actionType)` & tuổi tài khoản (`users.created_at < 24h`):** Đăng bài `5/10p` (`<24h`: `2/10p`), bình luận `15/p` (`<24h`: `5/p`), upload ảnh `10/10p` (`<24h`: `3/10p`), báo cáo `10/giờ`, kháng nghị `3/ngày` → vượt ngưỡng trả ngay `429 TOO_MANY_REQUESTS` + `Retry-After` (không ghi DB, không tạo `ModerationJob`).
-2. **Lớp 2 — Chống lặp văn bản & Chặn lại ảnh đã kết luận vi phạm:** Chuẩn hóa văn bản Post/Comment → `SHA-256` lưu Cache `dup:{userId}:{entityType}:{hash}` (TTL `5–10p`, lặp `>= 2–3 lần` → `429`); ảnh trùng `post_media.sha256_checksum` đã từng bị Moderator chốt `HIDE` hoặc AI chốt `CRITICAL` → `ModerationWorker` bỏ qua gọi AI Service, đặt ngay `HIDDEN` + `NOT_REQUIRED` + `audit_logs` + SSE gỡ tức thì.
+Để ngăn chặn tài khoản spam làm quá tải hàng chờ Moderator 24/7 mà vẫn giữ **100% Publish-First**, **Advisory-Only AI**, **không tự ẩn bài khi bị báo cáo** và **không thêm bảng CSDL mới (giữ nguyên 21 bảng)**, toàn bộ bộ đếm chống spam chạy trên **Spring Cache (`Caffeine` từ Chặng 2 → `Redis 7` ở Chặng 8)** kết hợp thêm duy nhất **1 index `post_media(sha256_checksum)`** trong `V2__social_moderation_core.sql`:
+1. **Lớp 1 — Rate Limit phân tầng theo `(userId, actionType)` & tuổi tài khoản (`users.created_at < 24h`):** Đăng/sửa bài `5/10p` (`<24h`: `2/10p`), bình luận `15/p` (`<24h`: `5/p`), tin nhắn `30/p` (`<24h`: `10/p`), upload ảnh `10/10p` (`<24h`: `3/10p`), báo cáo `10/giờ`, kháng nghị `3/ngày` → vượt ngưỡng trả ngay `429 TOO_MANY_REQUESTS` + `Retry-After` (không ghi DB, không tạo `ModerationJob`).
+2. **Lớp 2 — Chống lặp văn bản & Chặn lại ảnh đã kết luận vi phạm:** Kiểm tra `Idempotency-Key` replay trước; chuẩn hóa văn bản Post/Comment → `SHA-256` lưu Cache `dup:{userId}:{entityType}:{hash}` (TTL `5–10p`, lặp `>= 3 lần` → `429`); ảnh trùng `post_media.sha256_checksum` thuộc thực thể **hiện vẫn đang `HIDDEN`** (không chặn oan ảnh đã `Appeal UPHELD`/`RESTORE`) → `ModerationWorker` bỏ qua gọi AI Service, đặt ngay `HIDDEN` + `NOT_REQUIRED` + tăng `strike` + evict cache + `audit_logs` + SSE gỡ tức thì.
 3. **Lớp 3 — Strike Cooldown tự động trong Cache (`strike:{userId}`):** Tăng mỗi khi `PolicyEngine` chấm `HIGH`/`CRITICAL` hoặc Moderator chốt `HIDE`: `>= 3 lần / 30 phút` → `cooldown:{userId}` khóa tạm quyền đăng bài/bình luận/upload ảnh `15 phút` (`429` + `Retry-After`, vẫn đọc Feed & chat văn bản bình thường); `>= 5 lần / 24 giờ` → nâng khóa tạm lên `2 giờ` + tự động đẩy `users.review_status = 'QUEUED'` & kích hoạt Auto-Dispatch cho Moderator thẩm định tài khoản.
-4. **Lớp 4 — Gom ca spam về `USER` & Xả hàng chờ hàng loạt khi `SUSPEND_USER`:** Khi 1 `userId` có `>= 5` mục đang `QUEUED` cùng lúc → tự đẩy thực thể `USER` lên `QUEUED` (hoặc nâng `priority_score`); khi Moderator chốt `SUSPEND_USER` → tự động ẩn hàng loạt toàn bộ bài viết, bình luận và tin nhắn ảnh đang `QUEUED`/`UNDER_REVIEW` của `author_id` đó sang `HIDDEN` + `RESOLVED`, xóa toàn bộ `review_claims` liên quan và ghi `audit_logs`.
+4. **Lớp 4 — Gom ca spam về `USER` & Xả hàng chờ hàng loạt khi `SUSPEND_USER` / Admin `SUSPENDED`:** Khi 1 `userId` có `>= 5` mục đang `QUEUED` cùng lúc → tự đẩy thực thể `USER` lên `QUEUED` (hoặc nâng `priority_score`); khi Moderator chốt `SUSPEND_USER` (hoặc Admin đặt `SUSPENDED` cho `USER`) → tự động ẩn hàng loạt toàn bộ bài viết, bình luận và tin nhắn (cả ảnh lẫn văn bản bị báo cáo) đang `QUEUED`/`UNDER_REVIEW`/`APPEALED` của `author_id` đó sang `HIDDEN` + `RESOLVED`, xóa toàn bộ `review_claims` liên quan và ghi `audit_logs`.
 5. **Lớp 5 — Chống Report Flood & False Report:** Đặt trần điểm báo cáo **`min(25 * effective_report_count, 100)`** trong `PriorityScoreService` (kết hợp tuổi tài khoản tối thiểu) để nick clone không đẩy bài sạch vượt trên ca `CRITICAL` thật; đếm `false_report:{reporterId}` (TTL 24h) mỗi khi Moderator chốt `APPROVE`, đạt `>= 5 lần / 24h` → hạ trọng số báo cáo của người đó về `0` và giảm hạn mức gửi Report trong 24h.
 
 ---
@@ -107,8 +105,8 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 
 ## 5. Ngoài phạm vi / Hướng phát triển tương lai
 - Mở rộng kiểm duyệt đa phương tiện cho **Audio, Video (kể cả gửi Video/Audio trong tin nhắn 1–1 & nhóm chat), Phụ đề (Subtitles) và Chuyển giọng nói thành văn bản (ASR / Speech-to-Text)** không nằm trong phạm vi triển khai hiện tại và được định hướng cho các phiên bản phát triển tiếp theo sau đồ án.
-- **Thông báo lưu trữ trong CSDL (Persistent Notifications)** (giữ gọn **20 bảng CSDL**, dùng SSE + `/me/moderation` + `unreadCount`), **Xác minh độ tuổi & Tài khoản Phụ huynh (Parental Control)**, **Hệ thống Cảnh cáo leo thang lưu bền vững trong CSDL / Tự khóa tài khoản dài hạn (Persistent Graduated Strike & Auto-Ban)** *(khác với Strike Cooldown ngắn hạn trong Cache `429` của Lớp 3 chống spam)*, **Quên mật khẩu qua Email/SMS OTP** và **Lưu trữ ảnh phân tán S3/MinIO** (đã tách sẵn interface `MediaStorageService`) nằm trong hướng phát triển tiếp theo.
-- **Luồng trung gian Xác minh tài khoản & Thẻ học sinh (plug-in mở rộng sau đồ án):** Cổng duyệt trung gian chặn nick ảo/người lớn giả danh, bật/tắt độc lập qua cờ cấu hình (`vikids.registration.require-approval: false/true` trong `ViKidsProperties`, không ảnh hưởng luồng đăng ký mặc định và vẫn giữ **100% Publish-First** sau khi tài khoản `ACTIVE`). Khi triển khai sẽ tách riêng migration **`V6__user_verification.sql`** (không sửa `V1`–`V5`, thêm `PENDING_APPROVAL`/`REJECTED` vào `users.status` và bảng `user_verification_requests` nâng từ 20 → 21 bảng) thu nhận **họ tên, ngày sinh, trường/lớp, SĐT phụ huynh** cùng **ảnh chụp thẻ học sinh**; tái sử dụng `ImageCompressionService` (magic bytes, xóa sạch EXIF/GPS, nén `<= 5MB`) nhưng lưu ở **thư mục kín riêng tách khỏi `post_media`** kết hợp `Encryption at Rest` (AES-256-GCM + KMS/Vault) và áp dụng **Zero-Retention PII** (**xóa cứng** ảnh thẻ & các trường chữ nhạy cảm ngay sau khi Moderator bấm Duyệt/Từ chối, chỉ giữ trạng thái đã xác minh + `audit_logs`); tái sử dụng khung `entityType = USER`, `review_claims`, `moderation_decisions`, `ON_DUTY`/Auto-Dispatch với tab duyệt hồ sơ riêng trên Moderator Web và Rate Limit chặt theo IP tại `POST /api/v1/auth/register`.
+- **Thông báo lưu trữ trong CSDL (Persistent Notifications)** (giữ gọn **21 bảng CSDL**, dùng SSE + `/me/moderation` + `unreadCount`), **Xác minh độ tuổi & Tài khoản Phụ huynh (Parental Control)**, **Hệ thống Cảnh cáo leo thang lưu bền vững trong CSDL / Tự khóa tài khoản dài hạn (Persistent Graduated Strike & Auto-Ban)** *(khác với Strike Cooldown ngắn hạn trong Cache `429` của Lớp 3 chống spam)*, **Quên mật khẩu qua Email/SMS OTP** và **Lưu trữ ảnh phân tán S3/MinIO** (đã tách sẵn interface `MediaStorageService`) nằm trong hướng phát triển tiếp theo.
+- **Luồng trung gian Xác minh tài khoản & Thẻ học sinh (plug-in mở rộng sau đồ án):** Cổng duyệt trung gian chặn nick ảo/người lớn giả danh, bật/tắt độc lập qua cờ cấu hình (`vikids.registration.require-approval: false/true` trong `ViKidsProperties`, không ảnh hưởng luồng đăng ký mặc định và vẫn giữ **100% Publish-First** sau khi tài khoản `ACTIVE`). Khi triển khai sẽ tách riêng migration **`V6__user_verification.sql`** (không sửa `V1`–`V5`, thêm `PENDING_APPROVAL`/`REJECTED` vào `users.status` và bảng `user_verification_requests` nâng từ 21 → 22 bảng) thu nhận **họ tên, ngày sinh, trường/lớp, SĐT phụ huynh** cùng **ảnh chụp thẻ học sinh**; tái sử dụng `ImageCompressionService` (magic bytes, xóa sạch EXIF/GPS, nén `<= 5MB`) nhưng lưu ở **thư mục kín riêng tách khỏi `post_media`** kết hợp `Encryption at Rest` (AES-256-GCM + KMS/Vault) và áp dụng **Zero-Retention PII** (**xóa cứng** ảnh thẻ & các trường chữ nhạy cảm ngay sau khi Moderator bấm Duyệt/Từ chối, chỉ giữ trạng thái đã xác minh + `audit_logs`); tái sử dụng khung `entityType = USER`, `review_claims`, `moderation_decisions`, `ON_DUTY`/Auto-Dispatch với tab duyệt hồ sơ riêng trên Moderator Web và Rate Limit chặt theo IP tại `POST /api/v1/auth/register`.
 - Mở rộng ứng dụng di động sang **Push Notification chạy nền (FCM)** và **phiên bản iOS** (hiện tại `mobile/` tập trung Android và nhận cập nhật realtime qua SSE khi ứng dụng đang mở — foreground; bàn làm việc Moderator 24/7 & Admin giữ tập trung trên Web Desktop).
 - **Bảo mật & Mã hóa dữ liệu nhạy cảm (Định hướng nâng cấp Production):**
   - **Mã hóa dữ liệu lưu trữ (Encryption at Rest — AES-256-GCM + KMS/Vault):** Áp dụng mã hóa ở tầng ứng dụng (Application-level Encryption) cho dữ liệu định danh nhạy cảm (PII như `users.email`) và nội dung tin nhắn riêng tư (`direct_messages.body`), kết hợp Server-Side Encryption (`SSE-KMS`) cho tệp ảnh khi chuyển sang S3/MinIO kèm chính sách xoay vòng khóa (Key Rotation).

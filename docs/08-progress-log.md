@@ -26,6 +26,58 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-22 10:25] — `P2-02 / DOC` — Khắc phục toàn bộ kết quả kiểm toán tài liệu, gia cố `V2` & đồng bộ sơ đồ `docs/diagrams/`
+- **Phạm vi / Tầng:** `DB` / `DOC`
+- **Đã hoàn thành:**
+  - **Gia cố `V2__social_moderation_core.sql` (giữ nguyên 100% `V1__init_schema.sql`):**
+    - Bổ sung `ai_analyses.source_scores_json` (`JSONB NOT NULL DEFAULT '{}'`), thay `idx_ai_analyses_job_id` bằng `UNIQUE INDEX uq_ai_analyses_job_id`, thêm CHECK `ck_ai_analyses_authority` / `ck_ai_analyses_toxicity` / `ck_ai_analyses_signals_array`.
+    - Nới `audit_logs.reason` lên `VARCHAR(1000)` + `ck_audit_logs_reason_not_blank`; thêm `uq_mod_decisions_entity_version` và `ck_mod_decisions_tags_array` trên `moderation_decisions`.
+    - Chuẩn hóa `ck_appeals_entity_type` về đúng 4 loại (`POST`, `COMMENT`, `DIRECT_MESSAGE`, `GROUP`) + `ck_appeals_resolved_complete`; thêm `ck_jobs_counters`, `idx_jobs_processing_lease`, bước backfill idempotent `user_profiles`, tie-breaker `id` trên `idx_posts_feed` / `idx_comments_post`, và `created_at` trên `idx_reports_entity_status`.
+  - **Đồng bộ 100% bộ đặc tả (`AGENTS.md`, `README.md`, `docs/01`–`07`, `docs/architecture.md`, `.gitignore`):**
+    - Khớp Schema 21 bảng (`user_profiles`), ERD Mermaid (nullable FK `|o--o{`, composite PK `,FK`), kế hoạch `V2`/`V3` (`conversations`/`groups.avatar_url VARCHAR(500)`, 7 loại `audit_logs.entity_type`, `uq_dm_sender_create_key`, `direct_messages.policy_version`, `OrphanMediaCleanupJob` loại trừ `direct_messages`).
+    - Đồng bộ Policy v1.0 & luồng nghiệp vụ (`02-business-flows.md`, `01`, `05`, `architecture.md`): bổ sung ma trận Cache Eviction, sửa sơ đồ Sequence/State Machine (loại `"Mod tạm giữ"`, không đẩy ảnh `CRITICAL` vào hàng chờ Mod, thêm nhánh `PUBLISH_FLAGGED`/`RESTORE`/Lớp 2/4), khóa `PATCH`/`DELETE` khi `HELD_FOR_REVIEW`/`HIDDEN`, làm rõ OCR bài viết `>= 0.90` → `HELD_FOR_REVIEW`, Lớp 2 `sha256` chỉ khớp nội dung đang `HIDDEN`, DM rate limit (`30/p`, `<24h: 10/p`), worst-tier nhiều ảnh, Group Owner/privacy/`SUSPEND_GROUP` và xả hàng chờ Lớp 4 (`APPEALED`, text DM, Admin `SUSPENDED`).
+    - Đồng bộ Giao kèo API (`04-api-contracts.md`): thêm `AI_SERVICE_UNAVAILABLE (503)`, `GET /api/v1/presets`, `GET /api/v1/users/{username}/posts`, `GET /api/v1/admin/groups`, chuẩn hóa `?q=`, `@Size`, lockout đăng nhập, RBAC-trước-ETag trên `/media/{id}`, Optimistic Locking (`expectedDecisionVersion`/`expectedContentRevision`) trên `/decision`, payload SSE `queue.item_updated`/`dm.message_received` và hợp đồng Internal AI.
+    - Cập nhật `.gitignore` (whitelist `.agents/skills/vikids-code-review/`), `docs/06-project-structure.md`, `README.md` và `docs/07-implementation-tasks.md` (đánh dấu `[x] P2-02`, sắp xếp `P5-08` lên đầu Chặng 5).
+  - **Đồng bộ dữ kiện trong `docs/diagrams/` (giữ nguyên 100% bố cục, trình bày, độ gọn và cấu trúc thư mục):** đổi tên `vikids-erd-20-tables.dbml` → `vikids-erd-21-tables.dbml` và cập nhật chính xác số bảng (`21 bảng`), cột/index mới và nhánh luồng trong `erd-00..02`, `system-architecture-deployment.puml`, `seq-01/02/04`.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/resources/db/migration/V2__social_moderation_core.sql`
+  - `.gitignore`, `AGENTS.md`, `README.md`, `docs/architecture.md`
+  - `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/04-api-contracts.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+  - `docs/diagrams/Database/vikids-erd-21-tables.dbml` (đổi tên từ `vikids-erd-20-tables.dbml`), `docs/diagrams/Database/erd-00..02.puml`, `docs/diagrams/Architecture/system-architecture-deployment.puml`, `docs/diagrams/Sequences/seq-01/02/04.puml`
+- **Kết quả kiểm thử / xác minh:**
+  - `docker compose down -v; docker compose up -d`: **PASS** (`vikids-postgres` healthy).
+  - `cd backend; .\mvnw.cmd test`: **PASS** (`BUILD SUCCESS`, Flyway áp dụng `V1` + `V2` trên PostgreSQL 16.16 trong `0.362s`, Hibernate `ddl-auto=validate` thành công, `ViKidsApplicationTests` 1/1 PASS).
+  - Kiểm tra trực tiếp `psql`: đúng `12` bảng nghiệp vụ sau `V2`, đầy đủ cột `ai_analyses.source_scores_json` (`jsonb`), `audit_logs.reason` (`varchar(1000)`), 9 constraint mới/cập nhật và 5 index mới/cập nhật.
+  - Kiểm tra tự động tài liệu & liên kết: `0` broken Markdown links, `0` mẫu cũ sót lại, 5/5 tệp Sequence `.puml` cân bằng cú pháp, `V1__init_schema.sql` không đổi (`git diff` rỗng).
+- **Bước tiếp theo:**
+  - Tiếp tục `P2-03` (`V3__social_interactions_and_chat.sql` — 8 bảng, tổng 20 bảng sau `V3`) và `P2-04` (Spring Security, JWT, `UserEntity` + `UserProfileEntity`).
+
+### [2026-12-22 09:42] — `P2-02 (Refactor)` — Tách bảng `user_profiles` (1–1) khỏi `users` kèm 4 trường hồ sơ mới & đồng bộ tài liệu 21 bảng
+- **Phạm vi / Tầng:** `DB` / `DOC`
+- **Đã hoàn thành:**
+  - Tạo nhánh mới `refactor/split-user-profiles-v2` từ `dev` (bảo toàn 10 tệp `.puml` đã chỉnh sửa trước đó và **tuyệt đối không sửa `V1__init_schema.sql`**).
+  - Cập nhật `backend/src/main/resources/db/migration/V2__social_moderation_core.sql` theo **Cách 1** (reset DB local) và chuẩn `.agents/skills/postgres-best-practices/`:
+    - Xóa `display_name`, `bio`, `avatar_url` khỏi lệnh `ALTER TABLE users` (giữ gọn `users` với thông tin tài khoản, xác thực, RBAC và hàng chờ kiểm duyệt `review_status`, `report_count`, `priority_score`). *Lưu ý: giữ nguyên 7 cột từ `V1__init_schema.sql` (`users` không có `updated_at` ở `V1`, `updated_at` đặt ở `user_profiles`).*
+    - Tạo mới bảng `user_profiles` (quan hệ 1–1, đủ **9 cột**: `user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE`, `display_name VARCHAR(100)`, `bio VARCHAR(500)`, `avatar_url VARCHAR(500)`, `cover_url VARCHAR(500)`, `grade_level VARCHAR(20)` CHECK 4 mức `PRIMARY`/`SECONDARY`/`HIGH_SCHOOL`/`UNIVERSITY`, `gender VARCHAR(20)` CHECK `UNSPECIFIED`/`MALE`/`FEMALE`, `interests JSONB NOT NULL DEFAULT '[]'::jsonb` CHECK `jsonb_typeof(interests) = 'array'`, `updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`), nâng tổng sau `V2` từ 11 → **12 bảng** (tổng toàn hệ thống **21 bảng** sau `V4`/`V5`).
+    - Xóa index gộp `idx_users_search_trgm` và thay bằng **2 GIN index `pg_trgm` tách biệt**: `idx_users_username_trgm` trên `users(username gin_trgm_ops)` và `idx_user_profiles_display_name_trgm` trên `user_profiles(display_name gin_trgm_ops)`.
+  - Rà soát `backend/src/` (`main` & `test`): chưa có code `user/` hay test assert `11` bảng; không code vượt sang `P2-04`.
+  - Đồng bộ toàn bộ 10 tài liệu thiết kế/quy tắc (`20` → `21 bảng`, thêm đặc tả `user_profiles`, preset whitelist cho `coverUrl`/`interests`, `gradeLevel` 4 mức, `gender`, giữ gọn `POST /api/v1/auth/register`, và quy định DTO Projection `JOIN` tường minh chỉ nạp `username`/`display_name`/`avatar_url` ở API danh sách tránh N+1 theo `RULE-P01`).
+- **Tệp thay đổi chính:**
+  - `backend/src/main/resources/db/migration/V2__social_moderation_core.sql`
+  - `AGENTS.md`, `README.md`, `docs/architecture.md`, `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/04-api-contracts.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `docker compose down -v; docker compose up -d`: **PASS** (`vikids-postgres` trạng thái `healthy`).
+  - `cd backend; .\mvnw.cmd test`: **PASS** (`BUILD SUCCESS`, Flyway áp dụng sạch `V1` + `V2` trên PostgreSQL 16.16 trong `0.337s`, Hibernate `ddl-auto=validate` thành công, `ViKidsApplicationTests` 1/1 PASS).
+  - Kiểm tra trực tiếp bằng `psql`:
+    - `flyway_schema_history`: `version 1` (`init schema`, `t`), `version 2` (`social moderation core`, `t`).
+    - Tổng số bảng nghiệp vụ (`public`, loại trừ `flyway_schema_history`): đúng **12 bảng** (`ai_analyses`, `appeals`, `audit_logs`, `comments`, `moderation_decisions`, `moderation_jobs`, `post_media`, `posts`, `reports`, `review_claims`, `user_profiles`, `users`).
+    - `\d+ users`: không còn `display_name`/`bio`/`avatar_url`/`idx_users_search_trgm`; có đủ `review_status`, `report_count`, `priority_score`, `idx_users_moderation_queue`, `idx_users_username_trgm`.
+    - `\d+ user_profiles`: đủ **9 cột**, PK `user_profiles_pkey`, FK `ON DELETE CASCADE` → `users(id)`, 3 CHECK constraints (`ck_user_profiles_grade_level`, `ck_user_profiles_gender`, `ck_user_profiles_interests_array`) và GIN index `idx_user_profiles_display_name_trgm`.
+  - `git diff backend/src/main/resources/db/migration/V1__init_schema.sql`: rỗng (bảo toàn 100%).
+  - Rà soát tham chiếu cũ trên 10 tài liệu (`11 bảng`, `idx_users_search_trgm`, `users.bio`, `users(username, display_name)`): **0** lỗi sót lại.
+- **Bước tiếp theo:**
+  - Tiếp tục `P2-03` (`V3__social_interactions_and_chat.sql` — 8 bảng, tổng 20 bảng sau `V3`) và `P2-04` (Spring Security, JWT, `UserEntity` + `UserProfileEntity` `@OneToOne`/`@MapsId`).
+
 ### [2026-12-18 15:52] — `P2-01` — Cài đặt Tailwind CSS, Design Tokens nền ViKids, UI dùng chung & `StatusBadge` 6 màu chuẩn
 - **Phạm vi / Tầng:** `FE`
 - **Đã hoàn thành:**

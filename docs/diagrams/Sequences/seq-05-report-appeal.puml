@@ -1,78 +1,138 @@
 @startuml
-title Sequence Diagram - Báo cáo vi phạm (Chống Report Bombing) & Kháng nghị
 
-autonumber
-hide footbox
-scale max 1100 width
-<style>
-participant {
-  Padding 8
-}
-</style>
 skinparam dpi 300
 skinparam shadowing false
+skinparam backgroundColor #FFFFFF
 skinparam defaultFontName Arial
 skinparam defaultFontSize 12
-skinparam maxMessageSize 180
-skinparam sequenceMessageAlign center
-skinparam responseMessageBelowArrow true
-skinparam ParticipantBackgroundColor #EFF6FF
-skinparam ParticipantBorderColor #2563EB
-skinparam ActorBackgroundColor #DBEAFE
-skinparam ActorBorderColor #1E3A8A
-skinparam DatabaseBackgroundColor #F8FAFC
-skinparam DatabaseBorderColor #475569
+skinparam defaultFontColor #1F2937
+skinparam roundcorner 6
+skinparam participantPadding 24
+skinparam boxPadding 10
+skinparam sequenceMessageAlign left
+skinparam ArrowThickness 1.1
+skinparam ArrowColor #2B6094
+skinparam ArrowFontColor #1F2937
+skinparam ArrowFontSize 11
 
-actor "Người dùng /\nChủ nhóm" as User
-participant "Safety API &\nQueue Service" as BE
+skinparam ParticipantBackgroundColor #EBF2FA
+skinparam ParticipantBorderColor #8FB1D4
+skinparam ParticipantBorderThickness 1
+skinparam ParticipantFontColor #1F2937
+
+skinparam ActorBackgroundColor #EBF2FA
+skinparam ActorBorderColor #8FB1D4
+skinparam ActorBorderThickness 1
+skinparam ActorFontColor #1F2937
+
+skinparam DatabaseBackgroundColor #E6E7F2
+skinparam DatabaseBorderColor #9498B3
+skinparam DatabaseBorderThickness 1
+skinparam DatabaseFontColor #1F2937
+
+skinparam SequenceLifeLineBorderColor #B3C7DD
+skinparam SequenceLifeLineBorderThickness 1
+skinparam SequenceLifeLineBackgroundColor #FFFFFF
+
+skinparam SequenceGroupBackgroundColor #EBF2FA
+skinparam SequenceGroupBodyBackgroundColor #FFFFFF
+skinparam SequenceGroupBorderColor #B3C7DD
+skinparam SequenceGroupBorderThickness 1
+skinparam SequenceGroupHeaderFontColor #2B6094
+skinparam SequenceGroupFontColor #2B6094
+
+<style>
+root {
+  BackgroundColor #FFFFFF
+  FontName Arial
+  FontColor #1F2937
+  FontSize 12
+  Shadowing 0
+}
+sequenceDiagram {
+  participant {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    RoundCorner 6
+    Padding 8
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  actor {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  database {
+    BackgroundColor #E6E7F2
+    LineColor #9498B3
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  lifeline {
+    LineColor #B3C7DD
+    LineThickness 1
+    LineStyle 4
+  }
+  arrow {
+    LineColor #2B6094
+    LineThickness 1.1
+    FontColor #1F2937
+    FontSize 11
+    FontStyle plain
+    HorizontalAlignment left
+  }
+  group {
+    BackgroundColor #FFFFFF
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle plain
+  }
+  groupHeader {
+    BackgroundColor #EBF2FA
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle bold
+  }
+}
+</style>
+
+actor "Người dùng" as User
+participant "User App" as App
+participant "Safety API\n(Spring Boot)" as BE
 database "PostgreSQL 16" as DB
-actor "Moderator 24/7" as Mod
+participant "SSE & Mod Web" as ModWeb
+actor "Moderator\n24/7" as Mod
 
-== 1. Báo cáo vi phạm (POST / COMMENT / DM / USER / GROUP) ==
-User -> BE: POST /reports { entityType, entityId, reason }
-activate BE
-BE -> BE: Kiểm tra tự báo cáo (400), Rate Limit (10/giờ → 429)\n& false_report (≥ 5 lần/24h → trọng số report = 0)
+User ->> App : Gửi báo cáo vi phạm (5 loại thực thể)
+App ->> BE : POST /api/v1/reports { entityType, id }
+BE ->> DB : Lưu report & tăng priority_score
+BE ->> ModWeb : Đẩy QUEUED & Auto-Dispatch (không tự ẩn)
+BE -[#9EBAD6]>> App : 201 Created
 
-alt Tự báo cáo (400) / Vượt hạn mức (429)
-    BE --> User: 400 Bad Request / 429 (+ Retry-After)
-else Hợp lệ
-    BE -> DB: INSERT reports (2 Partial Unique Index:\ncontent_revision cho nội dung; entity_open cho USER/GROUP)
-    DB --> BE: Kết quả chèn
+User ->> App : Gửi kháng nghị (nội dung ẩn / nhóm đình chỉ)
+App ->> BE : POST /api/v1/appeals { entityType, id }
+BE ->> DB : Lưu appeal (OPEN) & đẩy APPEALED (W=70)
+BE ->> ModWeb : Auto-Dispatch ưu tiên cao
+ModWeb ->> Mod : Hiển thị hồ sơ kháng nghị
 
-    alt Trùng báo cáo
-        BE --> User: 409 Conflict
-    else Thành công
-        BE -> DB: @Transactional: Tính priority_score (trần 100; trọng số 0 nếu false_report),\nđặt QUEUED, audit_logs (+ job AI nếu DM mở Cổng 2; KHÔNG tự ẩn/khóa)
-        DB --> BE: COMMIT OK
-        BE -->> Mod: Auto-Dispatch theo priority_score
-        BE --> User: 201 Created
-    end
+Mod ->> BE : POST /moderation/appeals/{id}/resolve
+BE ->> DB : Chốt UPHELD / REJECTED & ghi audit_logs
+
+opt Kết quả UPHELD (Chấp nhận kháng nghị)
+  BE ->> App : SSE khôi phục hiển thị (PUBLISHED / ACTIVE)
+  App ->> User : Hiển thị lại nội dung / nhóm
 end
-deactivate BE
 
-== 2. Gửi Kháng nghị (HELD / HIDDEN hoặc Nhóm SUSPENDED) ==
-User -> BE: POST /appeals { entityType, entityId, reason }
-activate BE
-BE -> BE: Kiểm tra quyền chủ sở hữu / Chủ nhóm (403)\n& Rate Limit Lớp 1 (3 lần/ngày → 429)
-
-alt Sai quyền (403) / Quá 3 lần/ngày (429)
-    BE --> User: 403 Forbidden / 429 (+ Retry-After)
-else Hợp lệ
-    BE -> DB: @Transactional: INSERT appeals (OPEN), đặt APPEALED (W=70)\n& audit_logs (ảnh DM bị ẩn → mở Cổng 2 kèm 10 tin ngữ cảnh)
-    DB --> BE: COMMIT OK
-    BE -->> Mod: Auto-Dispatch ưu tiên cao (W=70)
-    BE --> User: 201 Created
-end
-deactivate BE
-
-== 3. Moderator giải quyết Kháng nghị ==
-Mod -> BE: POST /moderation/appeals/{id}/resolve { outcome, reason }
-activate BE
-BE -> DB: @Transactional: Đóng appeals, xóa review_claims, decisions & audit_logs;\nUPHELD → PUBLISHED (mở media) / RESTORE_GROUP (ACTIVE); REJECTED → giữ ẩn/SUSPENDED & RESOLVED
-DB --> BE: COMMIT OK
-opt outcome == UPHELD
-    BE -->> User: Evict cache & SSE moderation.updated (khôi phục hiển thị)
-end
-BE --> Mod: 200 OK
-deactivate BE
 @enduml

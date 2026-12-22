@@ -1,5 +1,4 @@
 @startuml
-title ViKids - Sơ đồ Use Case Chi tiết: Học sinh / Người dùng (USER)
 
 left to right direction
 skinparam shadowing false
@@ -15,7 +14,7 @@ skinparam UsecaseBackgroundColor #EFF6FF
 
 actor "Học sinh /\nNgười dùng\n(USER)" as User
 
-rectangle "Hệ thống ViKids — Phạm vi Học sinh / Người dùng" {
+rectangle {
   usecase "Quản lý hồ sơ cá nhân" as U1
   usecase "Đổi mật khẩu & đăng xuất" as U2
   usecase "Xem bảng tin & tìm kiếm bài viết" as U3

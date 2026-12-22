@@ -1,5 +1,4 @@
 @startuml
-title ViKids - ERD Chi tiết Cụm Kiểm duyệt AI, Hàng chờ 24/7, Báo cáo, Kháng nghị & Audit (8 bảng + Thực thể liên kết)
 
 hide circle
 skinparam linetype ortho
@@ -134,6 +133,7 @@ package "Hàng đợi & Phân tích AI Advisory-Only (3 bảng)" as PkgAi {
     * ai_label : varchar(32)
     * suggested_action : varchar(24)
     * decision_authority : varchar(16)
+    * source_scores_json : jsonb
     * signals_json : jsonb
     * analyzed_at : timestamptz
   }
@@ -225,7 +225,7 @@ package "Kiểm duyệt viên 24/7, Báo cáo, Kháng nghị & Audit (5 bảng)"
     actor_id : uuid <<FK>>
     * actor_role : varchar(16)
     * event_type : varchar(32)
-    * reason : varchar(500)
+    * reason : varchar(1000)
     before_visibility : varchar(24)
     after_visibility : varchar(24)
     policy_version : varchar(32)
@@ -264,8 +264,8 @@ groups ||..o{ mod_decisions : "SUSPEND/RESTORE_GROUP"
 note bottom of PkgHuman
   <b>Quy tắc bất biến & Liên kết đa hình (entity_type + entity_id):</b>
   • <b>Append-Only:</b> ai_analyses, moderation_decisions, audit_logs (không UPDATE / DELETE).
-  • <b>Phạm vi đa hình 5 loại</b> (POST, COMMENT, DIRECT_MESSAGE, USER, GROUP) áp dụng cho
-    moderation_decisions, review_claims, reports, appeals và audit_logs (+ POLICY, SYSTEM).
+  • <b>Phạm vi đa hình:</b> 5 loại (POST, COMMENT, DIRECT_MESSAGE, USER, GROUP) cho moderation_decisions,
+    review_claims, reports; 4 loại (không gồm USER) cho appeals; 7 loại (+ POLICY, SYSTEM) cho audit_logs.
   • <b>reports:</b> dùng 2 Partial Unique Index (uq_reports_content_revision & uq_reports_entity_open)
     để chặn trùng trong cùng đợt nhưng cho phép báo cáo lại khi USER/GROUP tái phạm sau RESOLVED.
 end note

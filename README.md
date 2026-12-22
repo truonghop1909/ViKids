@@ -2,11 +2,11 @@
 
 **ViKids** là **mạng xã hội an toàn dành cho trẻ em Việt Nam** (đăng bài, ảnh, thả tim, bình luận đa cấp, chia sẻ, kết bạn/chặn, nhắn tin 1–1, **nhóm chat & nhóm cộng đồng không giới hạn thành viên**), bảo vệ trẻ em khỏi ngôn từ độc hại, bắt nạt mạng lặp lại, hình ảnh/meme chứa chữ phản cảm, nội dung NSFW & bạo lực nhờ tích hợp **AI kiểm duyệt đa phương thức theo ngữ cảnh** tập trung vào 3 trọng tâm (**Văn bản**, **Hình ảnh — OCR chữ trên ảnh/meme & Visual Safety nhận diện ảnh khiêu dâm/bạo lực**, và **Ngữ cảnh hội thoại & công kích lặp lại**) kết hợp **đội ngũ kiểm duyệt viên con người người Việt 24/7** xử lý các trường hợp ngữ cảnh phức tạp (mỉa mai, tiếng lóng, ảnh vùng xám, hội thoại kéo dài và chuỗi bình luận công kích).
 
-- **Cơ chế 100% Publish-First & Policy Engine `v1.0` (5 mức):** Bài viết (kể cả bài có ảnh, bài chia sẻ, bài trong nhóm cộng đồng) và bình luận được **hiển thị công khai ngay lập tức (`PUBLISHED`)**, AI hậu kiểm bất đồng bộ (`advisory-only`). Với nội dung **thuần văn bản**: `REVIEW` giữ `PUBLISHED` + `QUEUED`, `HIGH` (`0.70–0.90` / repeated harassment) chuyển `PUBLISHED_FLAGGED` + `QUEUED`, `CRITICAL` (`>= 0.90`) tự rút tạm `HELD_FOR_REVIEW` + `QUEUED`. **Thống nhất cho TẤT CẢ ảnh người dùng upload (`post_media` — cả Bài viết lẫn Chat `DIRECT`/`GROUP`):** mức **`HIGH`** ở **bất kỳ nhánh ảnh nào** (Visual Safety `0.70–0.85` **hoặc** chữ OCR trên ảnh `0.70–0.90`) đều chuyển **`HELD_FOR_REVIEW` + khung mờ cứng** (*"Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra"*, tuyệt đối không có nút nhấn xem, chặn tải `403/404` với mọi User/Guest) + **`review_status = QUEUED`** (`W_tier = 60`, Auto-Dispatch) để Moderator chốt `APPROVE` (gỡ khung mờ cứng) hay `HIDE` (xóa mềm); mức **`CRITICAL`** ảnh (`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`, và `toxicity_score >= 0.90` với ảnh chat) tự động **xóa mềm ngay (`HIDDEN`, `NOT_REQUIRED`)**, chỉ giữ bằng chứng kín cho `audit_logs` & `Appeal` nếu AI nhầm. **Báo cáo từ người dùng (`POST /api/v1/reports` — hỗ trợ đủ 5 loại `POST`, `COMMENT`, `DIRECT_MESSAGE`, `USER`, `GROUP`) tuyệt đối không tự ẩn bài, không tự khóa tài khoản hay tự đình chỉ nhóm** (chống triệt để Report Bombing), chỉ tăng `report_count`, đẩy `QUEUED` và nâng `priority_score` để Moderator 24/7 ưu tiên duyệt (Moderator được phép khóa trực tiếp tài khoản `USER` thường vi phạm `SUSPEND_USER` — cấm khóa `MODERATOR`/`ADMIN`/chính mình — và đình chỉ/khôi phục Nhóm cộng đồng vi phạm `SUSPEND_GROUP`/`RESTORE_GROUP` có lý do & Audit Log).
-- **Bảo vệ ảnh trong Tin nhắn 1–1 / Nhóm chat (`RULE-S07`), Xóa EXIF/GPS 100% & Nén ảnh 2 lớp:** Chỉ bạn bè (`ACCEPTED`) mới được nhắn tin 1–1 (`DIRECT`) hoặc mời vào Nhóm chat (`GROUP` — không giới hạn thành viên, mời tối đa `50` người/lượt); giữ nguyên Avatar preset whitelist an toàn, **100% ảnh tải lên (kể cả `<= 5MB`) được xóa sạch EXIF/GPS** và tự động nén 2 lớp từ trần DoS `20MB` xuống lưu trữ `IMAGE` ≤ `5MB`. Tin nhắn thuần văn bản không quét AI tự động (`PUBLISHED` + `NOT_REQUIRED`); ảnh chat `LOW`/`REVIEW`/`UNKNOWN` giữ `PUBLISHED` + `NOT_REQUIRED`, ảnh chat `CRITICAL` tự xóa mềm `HIDDEN` + `NOT_REQUIRED` (Zero-Human-Eyes); riêng ảnh chat **`HIGH`** (Visual Safety hoặc OCR) lập tức chuyển **`HELD_FOR_REVIEW` + khung mờ cứng + `QUEUED`** để Moderator duyệt ưu tiên nhưng **chỉ xem đúng ảnh bị gắn cờ đó — tuyệt đối không mở 10 tin nhắn văn bản xung quanh** (cửa sổ 10 tin ngữ cảnh chỉ mở khi có `Report` hoặc `Appeal`).
-- **Hàng chờ Kiểm duyệt 24/7 ưu tiên theo tác động (`priority_score`):** Hàng chờ kiểm duyệt (`queue`, `queue/next`, Auto-Dispatch theo trạng thái trực `ON_DUTY`/`OFF_DUTY`) sắp xếp theo **`ORDER BY priority_score DESC, created_at ASC`** dựa trên mức rủi ro, **lượt báo cáo (`report_count`)**, **lượt xem (`view_count`)** và thời gian chờ, thay vì chỉ xếp thuần theo thứ tự thời gian.
+- **Cơ chế 100% Publish-First, `ProfanityMasker` & Policy Engine `v1.0` (5 mức):** Bài viết (kể cả bài có ảnh, bài chia sẻ, bài trong nhóm cộng đồng) và bình luận được **hiển thị công khai ngay lập tức (`PUBLISHED`)** kèm lớp `ProfanityMasker` che nhanh từ thô tục nặng sang `***` ở tầng DTO cho `USER`/`GUEST` (DB, AI & Moderator luôn giữ nguyên bản gốc), AI hậu kiểm bất đồng bộ (`advisory-only`). Với nội dung **thuần văn bản**: `REVIEW` giữ `PUBLISHED` + `QUEUED`, `HIGH` (`0.70–0.90` / repeated harassment) chuyển `PUBLISHED_FLAGGED` + `QUEUED`, còn **văn bản thuần / caption & OCR bài viết** đạt `CRITICAL` (`>= 0.90`, khi Visual Safety `< 0.85`) tự rút tạm `HELD_FOR_REVIEW` + `QUEUED`. **Thống nhất cho TẤT CẢ ảnh người dùng upload (`post_media` — cả Bài viết lẫn Chat `DIRECT`/`GROUP`):** mức **`HIGH`** ở **bất kỳ nhánh ảnh nào** (Visual Safety `0.70–0.85` **hoặc** chữ OCR trên ảnh `0.70–0.90`) đều chuyển **`HELD_FOR_REVIEW` + khung mờ cứng** (*"Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra"*, tuyệt đối không có nút nhấn xem, chặn tải `403/404` với mọi User/Guest) + **`review_status = QUEUED`** (`W_tier = 60`, Auto-Dispatch) để Moderator chốt `APPROVE` (gỡ khung mờ cứng) hay `HIDE` (xóa mềm); mức **`CRITICAL`** ảnh (`visual_nsfw >= 0.85` hoặc `visual_violence >= 0.85`, và `toxicity_score >= 0.90` với ảnh chat) tự động **xóa mềm ngay (`HIDDEN`, `NOT_REQUIRED`)**, chỉ giữ bằng chứng kín cho `audit_logs` & `Appeal` nếu AI nhầm. **Báo cáo từ người dùng (`POST /api/v1/reports` — hỗ trợ đủ 5 loại `POST`, `COMMENT`, `DIRECT_MESSAGE`, `USER`, `GROUP`) tuyệt đối không tự ẩn bài, không tự khóa tài khoản hay tự đình chỉ nhóm** (chống triệt để Report Bombing), chỉ tăng `report_count`, đẩy `QUEUED` và nâng `priority_score` để Moderator 24/7 ưu tiên duyệt (Moderator được phép khóa trực tiếp tài khoản `USER` thường vi phạm `SUSPEND_USER` — cấm khóa `MODERATOR`/`ADMIN`/chính mình — và đình chỉ/khôi phục Nhóm cộng đồng vi phạm `SUSPEND_GROUP`/`RESTORE_GROUP` có lý do & Audit Log).
+- **Bảo vệ ảnh trong Tin nhắn 1–1 / Nhóm chat (`RULE-S07`), Xóa EXIF/GPS 100% & Nén ảnh 2 lớp:** Chỉ bạn bè (`ACCEPTED`) mới được nhắn tin 1–1 (`DIRECT`) hoặc mời vào Nhóm chat (`GROUP` — không giới hạn thành viên, mời tối đa `50` người/lượt); giữ nguyên Preset whitelist tĩnh an toàn cho `avatarUrl`/`coverUrl`/`interests` (không lưu `post_media`), **100% ảnh tải lên (kể cả `<= 5MB`) được xóa sạch EXIF/GPS** và tự động nén 2 lớp từ trần DoS `20MB` xuống lưu trữ `IMAGE` ≤ `5MB`. Tin nhắn thuần văn bản không quét AI tự động (`PUBLISHED` + `NOT_REQUIRED`); ảnh chat `LOW`/`REVIEW`/`UNKNOWN` giữ `PUBLISHED` + `NOT_REQUIRED`, ảnh chat `CRITICAL` tự xóa mềm `HIDDEN` + `NOT_REQUIRED` (Zero-Human-Eyes); riêng ảnh chat **`HIGH`** (Visual Safety hoặc OCR) lập tức chuyển **`HELD_FOR_REVIEW` + khung mờ cứng + `QUEUED`** để Moderator duyệt ưu tiên nhưng **chỉ xem đúng ảnh bị gắn cờ đó — tuyệt đối không mở 10 tin nhắn văn bản xung quanh** (cửa sổ 10 tin ngữ cảnh chỉ mở khi có `Report` hoặc `Appeal`).
+- **Hàng chờ Kiểm duyệt 24/7 ưu tiên theo tác động (`priority_score`) & Chống spam 5 lớp:** Hàng chờ kiểm duyệt (`queue`, `queue/next`, Auto-Dispatch theo trạng thái trực `ON_DUTY`/`OFF_DUTY`) sắp xếp theo **`ORDER BY priority_score DESC, created_at ASC`** dựa trên mức rủi ro, **lượt báo cáo hợp lệ (`effective_report_count`, trần `<= 100` điểm)**, **lượt xem (`view_count`)** và thời gian chờ, kết hợp **Chống spam 5 lớp trên Spring Cache (`Caffeine` → `Redis 7`)**.
 
-> **Trạng thái hiện tại (Giai đoạn 1 — Base Project & Đồng bộ Tài liệu):** Đã khởi tạo kiến trúc khung đa nền tảng (**Next.js 15 Web**, **Java Spring Boot 3.4.5**, **Python FastAPI**, **PostgreSQL 16 Docker**) cùng đặc tả đầy đủ cho **Ứng dụng Android (`mobile/`, React Native / Expo — Chặng 7)**, sẵn sàng triển khai từ Chặng 2. Xem chi tiết tiến độ tại [docs/08-progress-log.md](docs/08-progress-log.md).
+> **Trạng thái hiện tại (Đang triển khai Chặng 2 — hoàn thành `P2-01` & `P2-02`):** Đã khởi tạo khung đa nền tảng (**Next.js 15 Web + Tailwind CSS + `StatusBadge`**, **Java Spring Boot 3.4.5**, **Python FastAPI**, **PostgreSQL 16 Docker** với Flyway `V1` + `V2` gồm bảng `user_profiles`) cùng đặc tả đầy đủ cho **Ứng dụng Android (`mobile/`, React Native / Expo — Chặng 7)**. Xem chi tiết tiến độ tại [docs/08-progress-log.md](docs/08-progress-log.md).
 
 ## 1. Kiến trúc tổng thể
 
@@ -18,9 +18,10 @@
                        └───────────┬────────────────────────────────┘
                                    │ REST API (JSON + JWT) & Realtime SSE (One-time Ticket)
                                    ▼
-[ Java 21 + Spring Boot 3.4.5 Social API (:8080) ] ──────► [ PostgreSQL 16 (:5432) ]
-  • Auth/RBAC, Social Core (100% Publish-First), Policy Engine v1.0 (5 mức)
-  • Moderation Worker, PriorityScoreService (priority_score), Auto-Dispatch (ON_DUTY/OFF_DUTY), Audit Logs
+[ Java 21 + Spring Boot 3.4.5 Social API (:8080) ] ──────► [ PostgreSQL 16 (:5432) — 21 bảng ]
+  • Auth/RBAC, Social Core (Publish-First), ProfanityMasker    └──► [ Spring Cache (Caffeine → Redis 7) ]
+  • Policy Engine v1.0 (5 mức), Chống spam 5 lớp, Audit Logs         • Rate Limit, Cooldown, JWT Blacklist, SSE Ticket
+  • Moderation Worker, PriorityScoreService, Auto-Dispatch (ON_DUTY)
             │ Internal REST (Bearer Token, Advisory-Only)
             ▼
 [ Python 3.12 + FastAPI AI Service (:8000) ]
@@ -35,7 +36,7 @@
 - [docs/architecture.md](docs/architecture.md) — Kiến trúc tổng thể, AI Text / Image (OCR & Visual Safety) / Context & Kiểm duyệt viên 24/7
 - [docs/01-srs-and-use-cases.md](docs/01-srs-and-use-cases.md) — Đặc tả yêu cầu (SRS), Use Cases (Social + AI + Mod 24/7) & Ma trận RBAC
 - [docs/02-business-flows.md](docs/02-business-flows.md) — Luồng nghiệp vụ (100% Publish-First), State Machine, Policy `v1.0` (5 mức), `priority_score` & Auto-Dispatch 24/7
-- [docs/03-database-design.md](docs/03-database-design.md) — Thiết kế cơ sở dữ liệu PostgreSQL 16 (20 bảng, ERD, Index & Flyway `V1`–`V5`)
+- [docs/03-database-design.md](docs/03-database-design.md) — Thiết kế cơ sở dữ liệu PostgreSQL 16 (21 bảng, ERD, Index & Flyway `V1`–`V5`)
 - [docs/04-api-contracts.md](docs/04-api-contracts.md) — Đặc tả giao kèo REST API (đủ JSON), Admin, SSE & Internal AI Contract
 - [docs/05-project-rules.md](docs/05-project-rules.md) — Quy tắc kiến trúc, bảo mật, chuẩn code, thực nghiệm AI & DoD
 - [docs/06-project-structure.md](docs/06-project-structure.md) — Cây thư mục hiện tại và cấu trúc đích đầy đủ của dự án
@@ -58,7 +59,7 @@
 ```powershell
 docker compose up -d
 ```
-*(Lưu ý: Profile `local` dùng H2 chỉ phục vụ chạy thử khung Base Project Chặng 1 với `V1__init_schema.sql`. Từ **Chặng 2 trở đi**, các migration `V2`–`V5` dùng tính năng đặc thù PostgreSQL như Partial Index `WHERE ...`, `JSONB` và `FOR UPDATE SKIP LOCKED`, nên **bắt buộc** khởi chạy PostgreSQL 16 bằng `docker compose up -d` và dùng Testcontainers PostgreSQL khi chạy test.)*
+*(Lưu ý: Từ **Chặng 2 trở đi**, các migration `V2`–`V5` dùng tính năng đặc thù PostgreSQL như `pg_trgm`, Partial Index `WHERE ...`, `JSONB` và `FOR UPDATE SKIP LOCKED`, nên cả cấu hình mặc định lẫn `application-local.yml` đều kết nối trực tiếp **PostgreSQL 16 Docker** — không dùng H2.)*
 
 ### Bước 2: Chạy Python AI Service (cổng `8000`)
 ```powershell
@@ -70,16 +71,11 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 ### Bước 3: Chạy Java Spring Boot Backend (cổng `8080`)
-- **Với PostgreSQL 16 (Docker — Bắt buộc từ Chặng 2 trở đi):**
 ```powershell
 cd backend
 .\mvnw.cmd spring-boot:run
 ```
-- **Chỉ dành cho chạy thử khung Base Project Chặng 1 (`V1__init_schema.sql`) không cần Docker (profile `local` dùng H2):**
-```powershell
-cd backend
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
-```
+*(Hoặc chạy với profile `local` dùng chung PostgreSQL 16 Docker: `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"`.)*
 
 ### Bước 4: Chạy Next.js Frontend (cổng `3000`)
 ```powershell
