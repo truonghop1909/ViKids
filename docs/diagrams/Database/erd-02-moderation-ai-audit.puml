@@ -81,7 +81,7 @@ package "Thực thể tham chiếu từ Cụm Social (5 bảng)" as PkgRefs {
   entity "direct_messages" as direct_messages <<Reference>> #F1F5F9 {
     * id : uuid <<PK>>
     --
-    media_id : uuid <<FK>>
+    media_id : uuid <<FK,UK>>
     visibility_status, review_status
     risk_tier, priority_score
   }
@@ -122,7 +122,7 @@ package "Hàng đợi & Phân tích AI Advisory-Only (3 bảng)" as PkgAi {
   entity "ai_analyses" as ai_analyses {
     * id : uuid <<PK>>
     --
-    * job_id : uuid <<FK>>
+    * job_id : uuid <<FK,UK>>
     entity_type : varchar(32)
     entity_id : uuid
     content_revision : int
@@ -260,6 +260,8 @@ groups ||..o{ reports : "GROUP"
 
 groups ||..o{ appeals : "GROUP (OWNER kháng nghị)"
 groups ||..o{ mod_decisions : "SUSPEND/RESTORE_GROUP"
+' Lưu ý: users cũng có liên kết đa hình (entity_type = USER) tới reports & mod_decisions (SUSPEND_USER),
+' lược bớt mũi tên nét đứt để tránh chồng chéo với FK cứng reporter_id / reviewer_id từ users.
 
 note bottom of PkgHuman
   <b>Quy tắc bất biến & Liên kết đa hình (entity_type + entity_id):</b>

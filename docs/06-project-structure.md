@@ -147,7 +147,7 @@ backend/
     │   │   ├── config/
     │   │   │   ├── SecurityConfig.java
     │   │   │   ├── CacheConfig.java            # Spring Cache + Caffeine từ Chặng 2 (nâng cấp Redis 7 ở Chặng 8): cache hiệu năng + toàn bộ bộ đếm Chống spam 5 lớp (Rate Limit phân tầng, dup:{userId}:{entityType}:{hash}, strike/cooldown:{userId}, false_report:{reporterId} — 0 bảng DB mới)
-    │   │   │   ├── RateLimitFilter.java        # Chống spam Lớp 1–3: Rate Limit phân tầng theo (userId, actionType) & tuổi tài khoản < 24h (posts 5/2, comments 15/5, upload 10/3, reports 10/h, appeals 3/d, login/register/mời nhóm), kiểm tra Strike Cooldown (15m/2h) & chặn lặp văn bản SHA-256 -> 429 TOO_MANY_REQUESTS + Retry-After
+    │   │   │   ├── RateLimitFilter.java        # Chống spam Lớp 1–3: Rate Limit phân tầng theo (userId, actionType) & tuổi tài khoản < 24h (posts 5/2, comments 15/5, messages 30/10, upload 10/3, reports 10/h, appeals 3/d, login/register/mời nhóm), kiểm tra Strike Cooldown (15m/2h) & chặn lặp văn bản SHA-256 -> 429 TOO_MANY_REQUESTS + Retry-After
     │   │   │   ├── RequestIdFilter.java        # Correlation ID (X-Request-Id) gắn MDC log xuyên suốt 3 tầng
     │   │   │   ├── ViKidsProperties.java
     │   │   │   ├── AsyncSchedulingConfig.java
@@ -391,12 +391,14 @@ frontend/
     │   │   ├── layout.tsx                      # Sidebar + nút gạt DutyToggle (ON_DUTY/OFF_DUTY) + thanh SLA / Queue Stats
     │   │   ├── queue/page.tsx                  # Hàng chờ ưu tiên theo priority_score DESC (tab "Được giao cho tôi", nút "Nhận mục tiếp theo", lọc entityType gồm USER, GROUP & riskTier=CRITICAL|HIGH|REVIEW|UNKNOWN)
     │   │   ├── items/[entityType]/[id]/page.tsx# Chi tiết kiểm duyệt toàn cảnh (chuỗi cmt, ảnh/OCR, AI, ảnh chat HIGH chỉ mở đúng 1 ảnh khi AI tự đẩy / mở 10 tin khi Report/Appeal, hồ sơ USER hoặc Nhóm GROUP; Claim, Decision gồm SUSPEND_USER & SUSPEND_GROUP/RESTORE_GROUP)
-    │   │   └── appeals/page.tsx                # Xử lý kháng nghị
+    │   │   ├── appeals/page.tsx                # Xử lý kháng nghị
+    │   │   └── audit-logs/page.tsx             # Tra cứu lịch sử kiểm toán phạm vi kiểm duyệt (GET /api/v1/moderation/audit-logs)
     │   └── admin/
-    │       ├── users/page.tsx                  # Quản trị người dùng & phân quyền Moderator
-    │       └── system/page.tsx                 # Giám sát hàng đợi, Audit Logs & cấu hình Policy
+    │       ├── users/page.tsx                  # Quản trị tài khoản, tạo trực tiếp tài khoản MODERATOR & phân quyền (không cộng dồn)
+    │       ├── groups/page.tsx                 # Quản lý Nhóm cộng đồng (GET /api/v1/admin/groups, PATCH /api/v1/admin/groups/{id}/status)
+    │       └── system/page.tsx                 # Giám sát hệ thống/ca trực (GET /api/v1/admin/system/stats), Audit Logs & cấu hình Policy
     ├── components/
-    │   ├── layout/{Navbar.tsx, RoleGuard.tsx}
+    │   ├── layout/{Navbar.tsx, RoleGuard.tsx}  # RoleGuard: khóa tuyệt đối truy cập chéo vai trò USER / MODERATOR / ADMIN (không kế thừa)
     │   ├── providers/{AuthProvider.tsx, SseProvider.tsx}
     │   └── ui/{StatusBadge.tsx, HardBlurPlaceholder.tsx, Modal.tsx, EmptyState.tsx, Pagination.tsx} # HardBlurPlaceholder: khung mờ cứng dùng chung cho mọi ảnh HELD_FOR_REVIEW (dựng ở P3-07, hoàn thiện multimodal ở P6-05 — tuyệt đối không có nút "Nhấn để xem")
     ├── features/

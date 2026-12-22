@@ -19,22 +19,22 @@ actor "Quản trị viên\n(ADMIN)" as Admin
 
 ' === Cột 2 & Cột 3: Khung hệ thống ===
 rectangle {
-  ' Cột 2: Use Case phía người dùng
-  usecase "Quản lý hồ sơ cá nhân,\nđổi mật khẩu & đăng xuất" as UC_Profile
+  ' Cột 2: Use Case phía người dùng, khách & quản trị
+  usecase "Quản lý hồ sơ mạng xã hội,\nđổi mật khẩu & đăng xuất" as UC_Profile
   usecase "Đăng, sửa, xóa bài viết,\nbình luận, thả tim & chia sẻ" as UC_Post
   usecase "Kết bạn, chặn 2 chiều,\nnhắn tin & nhóm cộng đồng" as UC_ChatGroup
   usecase "Theo dõi kiểm duyệt cá nhân,\nbáo cáo vi phạm & kháng nghị" as UC_Safety
   usecase "Xem bảng tin, tìm kiếm\n& xem nhóm cộng đồng" as UC_Browse
   usecase "Đăng nhập hệ thống" as UC_Login
   usecase "Đăng ký tài khoản mới" as UC_Register
-  usecase "Quản lý tài khoản, phân quyền\n& giám sát ca trực" as UC_AdminAcc
-  usecase "Cấu hình chính sách kiểm duyệt\n& tra cứu nhật ký kiểm toán" as UC_AdminPolicy
+  usecase "Quản lý tài khoản, tạo/phân quyền Mod\n& giám sát ca trực" as UC_AdminAcc
+  usecase "Quản lý nhóm cộng đồng, cấu hình\nchính sách & nhật ký kiểm toán" as UC_AdminPolicy
 
   ' Cột 3: Use Case phân tích AI nội bộ & Moderator
   usecase "Phân tích nội dung bằng AI đa phương thức\n(Văn bản, OCR, hình ảnh & ngữ cảnh)" as UC_AI
   usecase "Quản lý ca trực 24/7,\nhàng chờ ưu tiên & chia bài" as UC_ModQueue
   usecase "Thẩm định nội dung, tài khoản,\nnhóm cộng đồng & ra quyết định" as UC_ModDecide
-  usecase "Giải quyết kháng nghị\nnội dung & nhóm cộng đồng" as UC_ModAppeal
+  usecase "Giải quyết kháng nghị\n& xem nhật ký phạm vi kiểm duyệt" as UC_ModAppeal
 }
 
 ' === Cột 4: Actor bên phải ===
@@ -68,4 +68,5 @@ UC_Register -[hidden]-> UC_ModAppeal
 UC_ModQueue -- Mod
 UC_ModDecide -- Mod
 UC_ModAppeal -- Mod
+
 @enduml

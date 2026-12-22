@@ -116,17 +116,18 @@ participant "Cache & SSE" as SSE
 actor "Người dùng" as User
 
 Mod ->> ModWeb : Bật trực ON_DUTY
-ModWeb ->> BE : PATCH /moderation/me/duty { onDuty: true }
+ModWeb ->> BE : PATCH /api/v1/moderation/me/duty { onDuty: true }
 BE ->> DB : Bật trực & chia bài (SKIP LOCKED, ≤ 3 mục)
 BE ->> SSE : Phát queue.item_assigned (lease 10p)
 SSE ->> ModWeb : Hiển thị mục được giao
+BE -[#9EBAD6]>> ModWeb : 200 OK
 
-ModWeb ->> BE : GET /moderation/{entityType}/{id}
+ModWeb ->> BE : GET /api/v1/moderation/{entityType}/{id}
 BE ->> DB : Đọc bản gốc, AI/OCR & JOIN user_profiles
 BE -[#9EBAD6]>> ModWeb : Hồ sơ thẩm định (làm mờ mềm ảnh)
 
 Mod ->> ModWeb : Chọn quyết định, gắn nhãn & nhập lý do
-ModWeb ->> BE : POST /moderation/{entityType}/{id}/decision
+ModWeb ->> BE : POST /api/v1/moderation/{entityType}/{id}/decision
 BE ->> DB : Cập nhật Nội dung / USER / GROUP & ghi audit
 BE ->> SSE : Evict cache & phát moderation.updated
 SSE ->> User : Cập nhật trạng thái hiển thị realtime

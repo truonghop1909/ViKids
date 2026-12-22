@@ -175,7 +175,7 @@ package "Cụm 3: Moderation, AI & Audit (8 bảng)" as PkgMod {
   entity "ai_analyses" as ai_analyses {
     * id : uuid <<PK>>
     --
-    * job_id : uuid <<FK>>
+    * job_id : uuid <<FK,UK>>
     toxicity_score, ai_label
     decision_authority = advisory
   }
@@ -246,7 +246,7 @@ comments |o--o{ comments : replies_to
 comments ||--o{ comment_likes : receives
 
 ' Cụm 1 ↔ Cụm 2
-users ||--o{ friendships : requests
+users ||--o{ friendships : low / high / requester
 users |o--o{ conversations : creates
 users ||--o{ conv_part : joins
 users ||--o{ direct_messages : sends

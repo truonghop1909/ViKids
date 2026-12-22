@@ -15,15 +15,15 @@ skinparam UsecaseBackgroundColor #EFF6FF
 actor "Học sinh /\nNgười dùng\n(USER)" as User
 
 rectangle {
-  usecase "Quản lý hồ sơ cá nhân" as U1
-  usecase "Đổi mật khẩu & đăng xuất" as U2
+  usecase "Quản lý hồ sơ mạng xã hội" as U1
+  usecase "Đăng nhập, đổi mật khẩu\n& đăng xuất" as U2
   usecase "Xem bảng tin & tìm kiếm bài viết" as U3
   usecase "Tìm kiếm người dùng, kết bạn\n& chặn người dùng" as U4
   usecase "Tạo, tham gia & rời nhóm cộng đồng" as U5
   usecase "Tìm kiếm bài viết & thành viên\ntrong nhóm cộng đồng" as U5_search
   usecase "Quản trị nhóm cộng đồng\n(Chủ nhóm)" as U5_owner
   usecase "Bình luận đa cấp, sửa & xóa bình luận" as U6
-  usecase "Thả tim & chia sẻ bài viết công khai" as U7
+  usecase "Thả tim & chia sẻ bài viết\n(chỉ chia sẻ bài công khai)" as U7
   usecase "Đăng, chỉnh sửa & xóa bài viết" as U8
   usecase "Nhắn tin 1–1 & nhóm chat" as U9
   usecase "Tải lên ảnh an toàn\n(xóa EXIF/GPS)" as U_Media

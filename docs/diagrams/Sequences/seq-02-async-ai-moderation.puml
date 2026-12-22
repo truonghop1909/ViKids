@@ -118,15 +118,16 @@ actor "Người dùng &\nModerator" as Client
 Worker ->> DB : Nhận job (SKIP LOCKED) & gom ngữ cảnh
 
 alt Ảnh trùng sha256 đang HIDDEN (Lớp 2)
-  Worker ->> DB : Đặt HIDDEN + NOT_REQUIRED & đóng job
+  Worker ->> DB : Đặt HIDDEN + NOT_REQUIRED, ghi audit_logs & đóng job
   Worker ->> SSE : Phát moderation.updated (gỡ ảnh ngay)
 else Gọi AI ngoài DB Transaction
-  Worker ->> AI : POST /moderate/text hoặc /multimodal
+  Worker ->> AI : POST /api/v1/moderate/text hoặc /multimodal
   AI ->> AI : Phân tích Text, OCR & Visual Safety
   AI -[#9EBAD6]>> Worker : Advisory score (hoặc Retry / UNKNOWN)
   Worker ->> Policy : Chấm 5 mức rủi ro & priority_score
-  Worker ->> DB : Lưu ai_analyses, cập nhật trạng thái & audit
-  Worker ->> SSE : Phát moderation.updated & Auto-Dispatch
+  Worker ->> DB : Lưu ai_analyses, cập nhật trạng thái (Revision/Decision Guard) & audit
+  Worker ->> DB : Auto-Dispatch (SKIP LOCKED → review_claims, khi QUEUED)
+  Worker ->> SSE : Phát moderation.updated / queue.item_assigned
 end
 
 SSE ->> Client : Cập nhật UI realtime (Nhãn / Mờ cứng / Ẩn)
