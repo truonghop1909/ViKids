@@ -1,5 +1,5 @@
 // =============================================================================
-// ViKids Platform — Entity Relationship Diagram (20 Tables, Flyway V1–V5)
+// ViKids Platform — Entity Relationship Diagram (21 Tables, Flyway V1–V5)
 // Engine: PostgreSQL 16 (Owned exclusively by Core Backend Spring Boot :8080)
 // Synced 100% with docs/03-database-design.md
 // =============================================================================
@@ -7,8 +7,8 @@
 Project ViKids_Database {
   database_type: 'PostgreSQL'
   Note: '''
-    CSDL PostgreSQL 16 gồm đúng 20 bảng (Flyway V1–V5) của nền tảng ViKids:
-    • Social Core & Media (6 bảng): users, posts, post_media, comments, post_likes, comment_likes
+    CSDL PostgreSQL 16 gồm đúng 21 bảng (Flyway V1–V5) của nền tảng ViKids:
+    • Social Core & Media (7 bảng): users, user_profiles, posts, post_media, comments, post_likes, comment_likes
     • Social Graph, Chat & Groups (6 bảng): friendships, conversations, conversation_participants, direct_messages, groups, group_members
     • Moderation, AI & Audit (8 bảng): moderation_jobs, ai_analyses, attack_events, moderation_decisions, review_claims, reports, appeals, audit_logs
     Lưu ý: Bộ đếm Chống spam 5 lớp chạy trên Spring Cache (Caffeine → Redis 7), không thêm bảng mới.
@@ -16,16 +16,13 @@ Project ViKids_Database {
 }
 
 // =============================================================================
-// CLUSTER 1: SOCIAL CORE & MEDIA (6 BẢNG)
+// CLUSTER 1: SOCIAL CORE & MEDIA (7 BẢNG)
 // =============================================================================
 
 Table users [headercolor: #2563EB] {
   id uuid [pk]
-  username varchar(30) [not null, unique, note: '3–30 ký tự; đánh chỉ mục GIN pg_trgm']
+  username varchar(30) [not null, unique, note: '3–30 ký tự; đánh chỉ mục GIN pg_trgm (idx_users_username_trgm)']
   email varchar(254) [not null, unique]
-  display_name varchar(100) [note: 'V2; đánh chỉ mục GIN pg_trgm']
-  bio text [note: 'V2']
-  avatar_url varchar(255) [note: 'V2; avatar preset an toàn']
   password_hash varchar(255) [not null, note: 'Băm BCrypt; không trả ra API']
   role varchar(16) [not null, default: 'USER', note: 'USER | MODERATOR | ADMIN']
   status varchar(16) [not null, default: 'ACTIVE', note: 'ACTIVE | SUSPENDED']
@@ -39,9 +36,28 @@ Table users [headercolor: #2563EB] {
   indexes {
     (review_status, priority_score, created_at) [name: 'idx_users_moderation_queue', note: 'Partial WHERE review_status IN (QUEUED, UNDER_REVIEW)']
     (is_on_duty, duty_updated_at) [name: 'idx_users_mod_on_duty', note: 'V5 Partial WHERE role = MODERATOR AND status = ACTIVE']
+    (username) [name: 'idx_users_username_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho username']
   }
 
-  Note: 'V1 + V2 + V5 — Tài khoản, hồ sơ, hàng chờ báo cáo USER & trạng thái trực 24/7'
+  Note: 'V1 + V2 + V5 — Tài khoản, xác thực, RBAC, hàng chờ báo cáo USER & trạng thái trực 24/7 (hồ sơ tách sang user_profiles)'
+}
+
+Table user_profiles [headercolor: #2563EB] {
+  user_id uuid [pk, note: 'Shared PK & FK 1–1 tới users.id (ON DELETE CASCADE)']
+  display_name varchar(100) [note: 'V2; đánh chỉ mục GIN pg_trgm (idx_user_profiles_display_name_trgm)']
+  bio varchar(500) [note: 'V2; giới thiệu ngắn ≤ 500 ký tự']
+  avatar_url varchar(500) [note: 'V2; preset whitelist tĩnh an toàn, không lưu post_media']
+  cover_url varchar(500) [note: 'V2; preset whitelist tĩnh cho ảnh bìa/màu nền, không lưu post_media']
+  grade_level varchar(20) [note: 'V2: PRIMARY | SECONDARY | HIGH_SCHOOL | UNIVERSITY (cho phép NULL)']
+  gender varchar(20) [note: 'V2: UNSPECIFIED | MALE | FEMALE (cho phép NULL)']
+  interests jsonb [not null, default: `'[]'::jsonb`, note: 'V2: mảng JSONB tối đa 5 thẻ whitelist cố định (không nạp ở API danh sách - RULE-P01)']
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (display_name) [name: 'idx_user_profiles_display_name_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho display_name']
+  }
+
+  Note: 'V2 — Hồ sơ cá nhân 1–1 tách khỏi users (9 cột; tránh nạp JSONB ở API danh sách)'
 }
 
 Table posts [headercolor: #2563EB] {
@@ -71,6 +87,7 @@ Table posts [headercolor: #2563EB] {
     (author_id, create_key) [unique, name: 'uq_posts_author_create_key', note: 'Partial WHERE create_key IS NOT NULL']
     (shared_post_id) [name: 'idx_posts_shared_post_id', note: 'Partial WHERE shared_post_id IS NOT NULL']
     (group_id, visibility_status, created_at) [name: 'idx_posts_group_feed', note: 'V3 Partial WHERE group_id IS NOT NULL']
+    (body) [type: gin, name: 'idx_posts_body_trgm', note: 'GIN pg_trgm (gin_trgm_ops) tìm kiếm bài viết']
   }
 
   Note: 'V1 + V2 + V3 — Bài đăng Feed, bài chia sẻ & bài trong nhóm cộng đồng (100% Publish-First)'
@@ -181,7 +198,7 @@ Table conversations [headercolor: #0284C7] {
   id uuid [pk]
   type varchar(16) [not null, note: 'DIRECT (1–1) | GROUP (Nhóm chat không giới hạn thành viên)']
   name varchar(120) [note: 'Bắt buộc không rỗng khi type = GROUP']
-  avatar_url varchar(255) [note: 'Avatar preset an toàn']
+  avatar_url varchar(500) [note: 'Avatar preset an toàn']
   created_by uuid [note: 'Người tạo hội thoại / nhóm chat']
   last_message_at timestamptz
   created_at timestamptz [not null, default: `now()`]
@@ -216,6 +233,7 @@ Table direct_messages [headercolor: #0284C7] {
   visibility_status varchar(24) [not null, default: 'PUBLISHED', note: 'Ảnh HIGH → HELD_FOR_REVIEW; Ảnh CRITICAL → HIDDEN (Zero-Human-Eyes)']
   review_status varchar(24) [not null, default: 'NOT_REQUIRED', note: 'Ảnh HIGH → QUEUED (chỉ mở 1 ảnh, không mở 10 tin theo RULE-S07)']
   risk_tier varchar(16) [not null, default: 'UNKNOWN', note: 'LOW | REVIEW | HIGH | CRITICAL | UNKNOWN']
+  policy_version varchar(32) [note: 'V3: phiên bản Policy Engine áp dụng']
   report_count int [not null, default: 0]
   priority_score "double precision" [not null, default: 0, note: 'view_count = 0 khi tính điểm ưu tiên']
   create_key varchar(64) [note: 'Idempotency-Key']
@@ -226,6 +244,7 @@ Table direct_messages [headercolor: #0284C7] {
     (conversation_id, created_at, id) [name: 'idx_dm_conversation_created']
     (review_status, priority_score, created_at) [name: 'idx_dm_moderation_queue']
     (media_id) [unique, name: 'uq_dm_media_id', note: 'Partial WHERE media_id IS NOT NULL']
+    (sender_id, create_key) [unique, name: 'uq_dm_sender_create_key', note: 'Partial WHERE create_key IS NOT NULL']
   }
 
   Note: 'V3 — Tin nhắn dùng chung cho DIRECT & GROUP (entity_type = DIRECT_MESSAGE)'
@@ -235,7 +254,7 @@ Table groups [headercolor: #0284C7] {
   id uuid [pk]
   name varchar(120) [not null, note: 'Đánh chỉ mục GIN pg_trgm phục vụ tìm kiếm nhóm']
   description text
-  avatar_url varchar(255) [note: 'Avatar preset an toàn']
+  avatar_url varchar(500) [note: 'Avatar preset an toàn']
   privacy varchar(16) [not null, default: 'PUBLIC', note: 'PUBLIC | PRIVATE (khóa RBAC & cấm share bài ra ngoài)']
   created_by uuid [not null]
   status varchar(16) [not null, default: 'ACTIVE', note: 'ACTIVE | ARCHIVED | SUSPENDED (Mod/Admin đình chỉ)']
@@ -246,6 +265,7 @@ Table groups [headercolor: #0284C7] {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
+    (name) [type: gin, name: 'idx_groups_name_trgm', note: 'GIN pg_trgm (gin_trgm_ops) tìm kiếm nhóm']
     (review_status, priority_score, created_at) [name: 'idx_groups_moderation_queue', note: 'Partial WHERE review_status IN (QUEUED, UNDER_REVIEW, APPEALED)']
   }
 
@@ -293,6 +313,7 @@ Table moderation_jobs [headercolor: #1E40AF] {
   indexes {
     (entity_type, entity_id, content_revision) [unique, name: 'uq_jobs_active_revision', note: 'Partial WHERE status IN (QUEUED, PROCESSING, RETRY_WAIT)']
     (status, next_retry_at, created_at) [name: 'idx_jobs_worker_poll']
+    (lease_until) [name: 'idx_jobs_processing_lease', note: 'Partial WHERE status = PROCESSING']
   }
 
   Note: 'V1 + V2 — Hàng đợi kiểm duyệt AI bất đồng bộ (FOR UPDATE SKIP LOCKED)'
@@ -311,11 +332,12 @@ Table ai_analyses [headercolor: #1E40AF] {
   ai_label varchar(32) [not null]
   suggested_action varchar(24) [not null]
   decision_authority varchar(16) [not null, default: 'advisory', note: 'Luôn cố định advisory (Advisory-Only AI)']
-  signals_json jsonb [not null, default: `'[]'::jsonb`, note: 'Gồm source_scores: caption_or_text, ocr, visual_nsfw, visual_violence']
+  source_scores_json jsonb [not null, default: `'{}'::jsonb`, note: 'V2: 4 nguồn điểm caption_or_text, ocr, visual_nsfw, visual_violence']
+  signals_json jsonb [not null, default: `'[]'::jsonb`, note: 'Mảng nhãn tín hiệu giải thích (JSONB array)']
   analyzed_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (job_id) [name: 'idx_ai_analyses_job_id']
+    (job_id) [unique, name: 'uq_ai_analyses_job_id']
     (entity_type, entity_id, analyzed_at) [name: 'idx_ai_analyses_entity']
   }
 
@@ -354,11 +376,12 @@ Table moderation_decisions [headercolor: #1E40AF] {
   human_label varchar(32) [note: 'CLEAN | OFFENSIVE | HATE_SPEECH | HARASSMENT | SPAM | NSFW_SEXUAL | VIOLENCE_GORE (NULL tùy chọn với USER/GROUP)']
   edge_case_tags_json jsonb [not null, default: `'[]'::jsonb`, note: '8 thẻ ca khó: sarcasm, slang_teencode, ocr_meme, visual_safety_borderline...']
   reason varchar(1000) [not null, note: 'Bắt buộc không rỗng']
-  before_visibility varchar(24) [note: 'NULL hoặc ACTIVE/SUSPENDED với USER/GROUP']
+  before_visibility varchar(24) [note: 'NULL với USER/GROUP (trạng thái lưu trong audit_logs.details_json)']
   after_visibility varchar(24)
   decided_at timestamptz [not null, default: `now()`]
 
   indexes {
+    (entity_type, entity_id, decision_version) [unique, name: 'uq_mod_decisions_entity_version']
     (entity_type, entity_id, decided_at) [name: 'idx_mod_decisions_entity']
     (reviewer_id) [name: 'idx_mod_decisions_reviewer_id']
   }
@@ -394,7 +417,7 @@ Table reports [headercolor: #1E40AF] {
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (entity_type, entity_id, status) [name: 'idx_reports_entity_status']
+    (entity_type, entity_id, status, created_at) [name: 'idx_reports_entity_status']
     (reporter_id) [name: 'idx_reports_reporter_id']
     (entity_type, entity_id, content_revision, reporter_id) [unique, name: 'uq_reports_content_revision', note: 'Partial WHERE entity_type NOT IN (USER, GROUP)']
     (entity_type, entity_id, reporter_id) [unique, name: 'uq_reports_entity_open', note: 'Partial WHERE entity_type IN (USER, GROUP) AND status = OPEN']
@@ -405,7 +428,7 @@ Table reports [headercolor: #1E40AF] {
 
 Table appeals [headercolor: #1E40AF] {
   id uuid [pk]
-  entity_type varchar(32) [not null, note: 'POST | COMMENT | DIRECT_MESSAGE | USER | GROUP']
+  entity_type varchar(32) [not null, note: 'POST | COMMENT | DIRECT_MESSAGE | GROUP']
   entity_id uuid [not null]
   content_revision int [not null]
   appealed_decision_version int [not null]
@@ -437,7 +460,7 @@ Table audit_logs [headercolor: #1E40AF] {
   actor_id uuid [note: 'NULL nếu do hệ thống / Worker tự động ghi']
   actor_role varchar(16) [not null]
   event_type varchar(32) [not null]
-  reason varchar(500) [not null]
+  reason varchar(1000) [not null]
   before_visibility varchar(24)
   after_visibility varchar(24) [note: 'V2 cho phép NULL cho thao tác Admin/Mod không đổi visibility']
   policy_version varchar(32) [note: 'V2']
@@ -458,6 +481,7 @@ Table audit_logs [headercolor: #1E40AF] {
 
 TableGroup "Social Core & Media" [color: #2563EB] {
   users
+  user_profiles
   posts
   comments
   post_media
@@ -490,6 +514,7 @@ TableGroup "Moderation, AI & Audit" [color: #1E40AF] {
 // =============================================================================
 
 // Social Core & Media
+Ref: user_profiles.user_id - users.id [delete: cascade]
 Ref: posts.author_id > users.id
 Ref: posts.shared_post_id > posts.id
 Ref: posts.group_id > groups.id

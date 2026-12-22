@@ -1,94 +1,139 @@
 @startuml
-title Sequence Diagram - Kiểm duyệt viên 24/7 (ON_DUTY, Auto-Dispatch & Ra quyết định)
 
-autonumber
-hide footbox
-scale max 1100 width
-<style>
-participant {
-  Padding 8
-}
-</style>
 skinparam dpi 300
 skinparam shadowing false
+skinparam backgroundColor #FFFFFF
 skinparam defaultFontName Arial
 skinparam defaultFontSize 12
-skinparam maxMessageSize 180
-skinparam sequenceMessageAlign center
-skinparam responseMessageBelowArrow true
-skinparam ParticipantBackgroundColor #EFF6FF
-skinparam ParticipantBorderColor #2563EB
-skinparam ActorBackgroundColor #DBEAFE
-skinparam ActorBorderColor #1E3A8A
-skinparam DatabaseBackgroundColor #F8FAFC
-skinparam DatabaseBorderColor #475569
+skinparam defaultFontColor #1F2937
+skinparam roundcorner 6
+skinparam participantPadding 24
+skinparam boxPadding 10
+skinparam sequenceMessageAlign left
+skinparam ArrowThickness 1.1
+skinparam ArrowColor #2B6094
+skinparam ArrowFontColor #1F2937
+skinparam ArrowFontSize 11
 
-actor "Moderator 24/7\n(Web Dashboard)" as Mod
-participant "Moderation API &\nAutoAssignSvc" as BE
+skinparam ParticipantBackgroundColor #EBF2FA
+skinparam ParticipantBorderColor #8FB1D4
+skinparam ParticipantBorderThickness 1
+skinparam ParticipantFontColor #1F2937
+
+skinparam ActorBackgroundColor #EBF2FA
+skinparam ActorBorderColor #8FB1D4
+skinparam ActorBorderThickness 1
+skinparam ActorFontColor #1F2937
+
+skinparam DatabaseBackgroundColor #E6E7F2
+skinparam DatabaseBorderColor #9498B3
+skinparam DatabaseBorderThickness 1
+skinparam DatabaseFontColor #1F2937
+
+skinparam SequenceLifeLineBorderColor #B3C7DD
+skinparam SequenceLifeLineBorderThickness 1
+skinparam SequenceLifeLineBackgroundColor #FFFFFF
+
+skinparam SequenceGroupBackgroundColor #EBF2FA
+skinparam SequenceGroupBodyBackgroundColor #FFFFFF
+skinparam SequenceGroupBorderColor #B3C7DD
+skinparam SequenceGroupBorderThickness 1
+skinparam SequenceGroupHeaderFontColor #2B6094
+skinparam SequenceGroupFontColor #2B6094
+
+<style>
+root {
+  BackgroundColor #FFFFFF
+  FontName Arial
+  FontColor #1F2937
+  FontSize 12
+  Shadowing 0
+}
+sequenceDiagram {
+  participant {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    RoundCorner 6
+    Padding 8
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  actor {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  database {
+    BackgroundColor #E6E7F2
+    LineColor #9498B3
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  lifeline {
+    LineColor #B3C7DD
+    LineThickness 1
+    LineStyle 4
+  }
+  arrow {
+    LineColor #2B6094
+    LineThickness 1.1
+    FontColor #1F2937
+    FontSize 11
+    FontStyle plain
+    HorizontalAlignment left
+  }
+  group {
+    BackgroundColor #FFFFFF
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle plain
+  }
+  groupHeader {
+    BackgroundColor #EBF2FA
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle bold
+  }
+}
+</style>
+
+actor "Moderator\n24/7" as Mod
+participant "Moderator\nWeb" as ModWeb
+participant "Moderation\nService" as BE
 database "PostgreSQL 16" as DB
-participant "Cache & SSE" as Realtime
-actor "Người dùng\n(Web / Android)" as User
+participant "Cache & SSE" as SSE
+actor "Người dùng" as User
 
-== 1. Bật trực (ON_DUTY) & Auto-Dispatch ==
-Mod -> BE: PATCH /moderation/me/duty { "onDuty": true }
-activate BE
-BE -> DB: @Transactional: is_on_duty=true, chọn mục ưu tiên (SKIP LOCKED)\n& INSERT review_claims (lease +10p, tối đa 3 mục/Mod)
-DB --> BE: COMMIT OK (Least-Loaded / Round-Robin)
-BE ->> Realtime: SSE queue.item_assigned
-Realtime -->> Mod: Hiện mục mới (đếm ngược 10p)
-BE --> Mod: 200 OK { onDuty: true }
-deactivate BE
+Mod ->> ModWeb : Bật trực ON_DUTY
+ModWeb ->> BE : PATCH /moderation/me/duty { onDuty: true }
+BE ->> DB : Bật trực & chia bài (SKIP LOCKED, ≤ 3 mục)
+BE ->> SSE : Phát queue.item_assigned (lease 10p)
+SSE ->> ModWeb : Hiển thị mục được giao
 
-== 2. Thẩm định toàn cảnh ==
-Mod -> BE: GET /moderation/{entityType}/{entityId}
-activate BE
-BE -> DB: Lấy bản gốc (chưa che ***), AI, OCR, reports & audit_logs
-DB --> BE: Hồ sơ thẩm định (DM Cổng 1: context=[]; Cổng 2: 10 tin)
-BE --> Mod: 200 OK (MediaEvidenceViewer làm mờ mềm)
-deactivate BE
+ModWeb ->> BE : GET /moderation/{entityType}/{id}
+BE ->> DB : Đọc bản gốc, AI/OCR & JOIN user_profiles
+BE -[#9EBAD6]>> ModWeb : Hồ sơ thẩm định (làm mờ mềm ảnh)
 
-== 3. Chốt quyết định chuẩn hóa ==
-Mod -> BE: POST /moderation/{entityType}/{entityId}/decision\n(action, reason [bắt buộc], humanLabel, edgeCaseTags)
-activate BE
+Mod ->> ModWeb : Chọn quyết định, gắn nhãn & nhập lý do
+ModWeb ->> BE : POST /moderation/{entityType}/{id}/decision
+BE ->> DB : Cập nhật Nội dung / USER / GROUP & ghi audit
+BE ->> SSE : Evict cache & phát moderation.updated
+SSE ->> User : Cập nhật trạng thái hiển thị realtime
+BE -[#9EBAD6]>> ModWeb : 200 OK
 
-alt Nội dung (POST / COMMENT / DIRECT_MESSAGE)
-    BE -> DB: @Transactional: APPROVE (PUBLISHED, mở media) / FLAG (PUBLISHED_FLAGGED) /\nHIDE (HIDDEN, 403/404); decisions (version++), xóa claims, đóng reports & audit_logs
-    DB --> BE: COMMIT OK
-    BE ->> Realtime: Evict cache, tăng strike (HIDE) / false_report (APPROVE) & SSE
-    Realtime -->> User: Cập nhật UI (Gỡ khung mờ / Nhãn cảnh báo / Ẩn + Kháng nghị)
-else Tài khoản (USER)
-    alt SUSPEND_USER (RBAC chỉ role=USER; sai → trả 403)
-        BE -> DB: @Transactional: Đặt SUSPENDED + RESOLVED, xả hàng chờ (Lớp 4),\nghi decisions (version++), xóa review_claims, đóng reports & audit_logs
-        DB --> BE: COMMIT OK
-        BE ->> Realtime: Evict cache & đóng ngay SSE user bị khóa
-    else APPROVE
-        BE -> DB: @Transactional: Đặt RESOLVED, đóng reports, reset report_count=0,\npriority_score=0, ghi decisions, xóa review_claims & audit_logs
-        DB --> BE: COMMIT OK
-        BE ->> Realtime: Tăng false_report (Lớp 5)
-    end
-else Nhóm cộng đồng (GROUP: APPROVE / SUSPEND_GROUP / RESTORE_GROUP)
-    BE -> DB: @Transactional: Cập nhật groups.status (ACTIVE/SUSPENDED) + RESOLVED,\nxóa review_claims, đóng reports, ghi decisions (version++) & audit_logs
-    DB --> BE: COMMIT OK
-    BE ->> Realtime: Evict cache nhóm/Feed (APPROVE: reset điểm & false_report)
+opt Chống treo bài (OFF_DUTY / mất SSE > 2–3p)
+  BE ->> DB : Nhả review_claims & chia lại cho Mod khác
 end
-BE --> Mod: 200 OK (hoặc 403 nếu sai RBAC)
-deactivate BE
 
-== 4. Cơ chế chống treo bài ==
-alt Moderator chủ động
-    Mod -> BE: Tắt OFF_DUTY / Logout
-    activate BE
-    BE -> DB: Đặt is_on_duty=false, xóa review_claims &\nkhôi phục review_status về QUEUED / APPEALED
-    DB --> BE: COMMIT OK
-    BE -> BE: Kích hoạt Auto-Dispatch chia lại cho Mod ON_DUTY khác
-    BE --> Mod: 200 OK
-    deactivate BE
-else Hệ thống / Admin
-    BE -> BE: Phát hiện mất SSE > 2–3p hoặc Admin tắt cưỡng bức
-    activate BE
-    BE -> DB: Đặt is_on_duty=false, xóa review_claims,\nkhôi phục review_status (QUEUED / APPEALED) & audit_logs
-    DB --> BE: COMMIT OK
-    BE -> BE: Kích hoạt Auto-Dispatch chia lại cho Mod ON_DUTY khác
-    deactivate BE
-end
 @enduml

@@ -1,5 +1,4 @@
 @startuml
-title ViKids - Sơ đồ Use Case Tổng quát (Toàn hệ thống)
 
 left to right direction
 skinparam shadowing false
@@ -19,7 +18,7 @@ actor "Khách\n(Guest)" as Guest
 actor "Quản trị viên\n(ADMIN)" as Admin
 
 ' === Cột 2 & Cột 3: Khung hệ thống ===
-rectangle "Hệ thống Mạng xã hội An toàn cho Trẻ em ViKids" {
+rectangle {
   ' Cột 2: Use Case phía người dùng
   usecase "Quản lý hồ sơ cá nhân,\nđổi mật khẩu & đăng xuất" as UC_Profile
   usecase "Đăng, sửa, xóa bài viết,\nbình luận, thả tim & chia sẻ" as UC_Post

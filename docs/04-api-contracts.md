@@ -17,9 +17,9 @@ Tài liệu đặc tả **đầy đủ, thống nhất** các nhóm API cho mạ
 - **Thời gian:** ISO-8601 UTC (ví dụ `"2026-12-16T09:40:00Z"`).
 - **Xác thực người dùng:** `Authorization: Bearer <accessToken>` (JWT; trên Android lưu an toàn trong `expo-secure-store`, không dùng plain `AsyncStorage`).
 - **Phạm vi truy cập theo nền tảng Client:** Web (`frontend/`) gọi toàn bộ nhóm API (Mục 2–8); Android (`mobile/`) gọi các nhóm dành cho người dùng cuối (`USER`: Mục 3, 4, 5, 6 và SSE Mục 8 khi foreground — **không triển khai** màn hình Moderator/Admin ở Mục 7 trên Android).
-- **Chống tạo trùng:** `POST /posts`, `POST /posts/{postId}/comments`, `POST /conversations/{id}/messages` chấp nhận header `Idempotency-Key: <UUIDv4>`. Trùng key + hash trả `200 OK` + header `Idempotency-Replayed: true`; trùng key khác hash trả `409 Conflict`.
+- **Chống tạo trùng:** `POST /posts`, `POST /posts/{postId}/comments`, `POST /conversations/{id}/messages` chấp nhận header `Idempotency-Key: <UUIDv4>` (`<= 64` ký tự, sai định dạng trả `400 VALIDATION_ERROR`). Kiểm tra `Idempotency-Key` replay **trước** Lớp 2 chống lặp văn bản: trùng key + `request_hash` (SHA-256 JSON chuẩn hóa) trả `200 OK` + header `Idempotency-Replayed: true`; trùng key khác hash trả `409 IDEMPOTENCY_CONFLICT`.
 - **Truy vết & Hiệu năng HTTP:** Mọi request/response hỗ trợ header `X-Request-Id` (Correlation ID truyền xuyên suốt Web/Mobile → Spring Boot MDC log → `moderation_jobs.request_id` → FastAPI); Backend bật nén phản hồi Gzip cho JSON (`server.compression.enabled=true`).
-- **Giới hạn kích thước đầu vào (`@Size` Validation bắt buộc ở Backend):** `posts.body` `<= 5000` ký tự, tối đa **`4` ảnh/bài viết** (`mediaIds.size() <= 4`), `comments.body` `<= 2000` ký tự, `direct_messages.body` `<= 2000` ký tự, `users.bio` `<= 500` ký tự, `reports.reason` / `appeals.reason` `<= 1000` ký tự.
+- **Giới hạn kích thước đầu vào (`@Size` Validation bắt buộc ở Backend):** `users.username` (`3–30` ký tự), `user_profiles.display_name <= 100` ký tự, `user_profiles.bio <= 500` ký tự, `user_profiles.interests` tối đa **`5` thẻ** preset (`UPPER_SNAKE_CASE`), `conversations.name` / `groups.name <= 120` ký tự, `posts.body <= 5000` ký tự, tối đa **`4` ảnh/bài viết** (`mediaIds.size() <= 4`), `comments.body <= 2000` ký tự, `direct_messages.body <= 2000` ký tự, `reports.reason` / `appeals.reason <= 1000` ký tự.
 
 ### 1.1. Chuẩn Phân trang (Pagination — áp dụng toàn bộ API danh sách)
 Query params: `?page=1&size=20` (**`page` bắt đầu từ `1`**, `size` mặc định `20`, tối đa `50`).
@@ -42,9 +42,9 @@ Query params: `?page=1&size=20` (**`page` bắt đầu từ `1`**, `size` mặc 
   "timestamp": "2026-12-16T10:00:00Z"
 }
 ```
-Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` / `IDEMPOTENCY_CONFLICT` / `CLAIM_CONFLICT` (409), `PAYLOAD_TOO_LARGE` (413), `TOO_MANY_REQUESTS` (429), `INTERNAL_ERROR` (500).
+Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` / `IDEMPOTENCY_CONFLICT` / `CLAIM_CONFLICT` (409), `PAYLOAD_TOO_LARGE` (413), `TOO_MANY_REQUESTS` (429), `INTERNAL_ERROR` (500), `AI_SERVICE_UNAVAILABLE` (503).
 
-> **Quy ước bắt buộc cho `429 TOO_MANY_REQUESTS` (Chống spam Lớp 1–3 trên Spring Cache):** Mọi phản hồi `429` bắt buộc trả kèm header **`Retry-After: <seconds>`** (không ghi DB, không tạo `ModerationJob`), áp dụng cho: (1) **Rate Limit phân tầng theo `(userId, actionType)` & tuổi tài khoản (`users.created_at < 24h`)**: `POST /api/v1/posts` (`5/10p`, `<24h`: `2/10p`), `POST /api/v1/posts/{id}/comments` (`15/p`, `<24h`: `5/p`), `POST /api/v1/media/upload` (`10/10p`, `<24h`: `3/10p`), `POST /api/v1/reports` (`10/giờ`), `POST /api/v1/appeals` (`3/ngày`), cùng `login`/`register`/mời thành viên nhóm; (2) **Chặn lặp văn bản** (`dup:{userId}:{entityType}:{hash}` trong `5–10p`, lặp `>= 2–3 lần`); và (3) **Strike Cooldown** (`cooldown:{userId}` khóa tạm **đăng bài / bình luận / upload ảnh** `15 phút` khi `>= 3` lần `HIGH`/`CRITICAL`/`HIDE` trong `30 phút`, hoặc `2 giờ` + đẩy `users.review_status = 'QUEUED'` khi `>= 5` lần trong `24 giờ`; vẫn cho đọc Feed và nhắn tin văn bản bình thường).
+> **Quy ước bắt buộc cho `429 TOO_MANY_REQUESTS` (Chống spam Lớp 1–3 trên Spring Cache):** Mọi phản hồi `429` bắt buộc trả kèm header **`Retry-After: <seconds>`** (không ghi DB, không tạo `ModerationJob`), áp dụng cho: (1) **Rate Limit phân tầng theo `(userId, actionType)` & tuổi tài khoản (`users.created_at < 24h`)**: `POST`/`PATCH /api/v1/posts` (`5/10p`, `<24h`: `2/10p`), `POST`/`PATCH /api/v1/.../comments` (`15/p`, `<24h`: `5/p`), `POST /api/v1/conversations/{id}/messages` (`30/p`, `<24h`: `10/p`), `POST /api/v1/media/upload` (`10/10p`, `<24h`: `3/10p`), `POST /api/v1/reports` (`10/giờ`), `POST /api/v1/appeals` (`3/ngày`), cùng `login`/`register`/mời thành viên nhóm; (2) **Chặn lặp văn bản** (`dup:{userId}:{entityType}:{hash}` mặc định `>= 3 lần` trong `5 phút`, cấu hình `5–10p`); và (3) **Strike Cooldown** (`cooldown:{userId}` khóa tạm **đăng bài / bình luận / upload ảnh** `15 phút` khi `>= 3` lần `HIGH`/`CRITICAL`/`HIDE` trong `30 phút`, hoặc `2 giờ` + đẩy `users.review_status = 'QUEUED'` khi `>= 5` lần trong `24 giờ`; vẫn cho đọc Feed và nhắn tin văn bản bình thường).
 
 ---
 
@@ -61,14 +61,16 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/register` | Public | Đăng ký tài khoản mới (`username`, `email`, `password`, `displayName`) |
-| `POST` | `/api/v1/auth/login` | Public | Đăng nhập bằng `usernameOrEmail` + `password`; **chống User Enumeration** (luôn trả thông báo lỗi chung *"Tên đăng nhập hoặc mật khẩu không chính xác"* không phân biệt sai user hay sai mật khẩu) và **khóa tạm `5–15 phút` trong Cache** sau `5–10` lần nhập sai liên tiếp |
+| `POST` | `/api/v1/auth/register` | Public | Đăng ký tài khoản mới giữ gọn nhẹ (`username`, `email`, `password`, `displayName` — **không** bắt nhập `coverUrl`/`gradeLevel`/`gender`/`interests`); Backend tự tạo đồng thời `users` + `user_profiles` trong cùng 1 `@Transactional`, trả `201 Created` (cùng cấu trúc `accessToken` + `user` như `/login`) |
+| `POST` | `/api/v1/auth/login` | Public | Đăng nhập bằng `usernameOrEmail` + `password`; **chống User Enumeration** (luôn trả thông báo lỗi chung *"Tên đăng nhập hoặc mật khẩu không chính xác"*) và **khóa tạm mặc định `15 phút`** (cấu hình `5–15p`) sau **`5` lần nhập sai liên tiếp** theo cặp `(usernameOrEmail, clientIp)` (tránh DoS khóa nick `admin`/`mod1`), trả `429 TOO_MANY_REQUESTS` + `Retry-After`. *(Lưu ý: `JwtAuthenticationFilter` luôn kiểm tra `user.status == ACTIVE` từ cache để vô hiệu hóa tức thì JWT khi tài khoản bị `SUSPENDED`.)* |
 | `POST` | `/api/v1/auth/logout` | Auth | Đăng xuất phiên hiện tại: **thu hồi/blacklist JWT trong Cache** đến hết hạn *(nếu là `MODERATOR`: tự động đặt `is_on_duty = false` và nhả toàn bộ `review_claims`)* |
 | `PATCH` | `/api/v1/auth/password` | Auth | Đổi mật khẩu (`{ "currentPassword", "newPassword" }`, kiểm tra mật khẩu cũ bằng BCrypt và thu hồi JWT hiện tại) |
-| `GET` | `/api/v1/auth/me` | Auth | Lấy thông tin người dùng hiện tại |
-| `PATCH` | `/api/v1/users/me` | Auth | Cập nhật hồ sơ (`displayName`, `bio`, `avatarUrl`): `displayName` & `bio` kiểm duyệt từ cấm/an toàn hồ sơ trước khi lưu; **`avatarUrl` chỉ chấp nhận danh sách Avatar mặc định an toàn cho trẻ em (preset tĩnh của hệ thống, validate whitelist ở Backend)** — không cho truyền URL ảnh ngoài tự do và không lưu vào `post_media` để tránh lọt ảnh NSFW/bạo lực và không bị `OrphanMediaCleanupJob` xóa nhầm sau `24h` |
-| `GET` | `/api/v1/users/search?q=...&page=1&size=20` | Auth | Tìm kiếm người dùng theo `username` / `displayName` để phục vụ kết bạn (trả `PageResponse`, loại trừ tài khoản `SUSPENDED` và tài khoản đã chặn 2 chiều) |
-| `GET` | `/api/v1/users/{username}` | Public/Auth | Xem hồ sơ công khai + trạng thái quan hệ bạn bè (`friendshipStatus`) |
+| `GET` | `/api/v1/auth/me` | Auth | Lấy thông tin tài khoản + hồ sơ đầy đủ của người dùng hiện tại (`displayName`, `bio`, `avatarUrl`, `coverUrl`, `gradeLevel`, `gender`, `interests`) |
+| `GET` | `/api/v1/presets` | Public | Lấy danh mục preset tĩnh an toàn dùng chung cho Web & Android (`avatars`, `covers`, `groupAvatars`, `interests` — cacheable `Cache-Control: public, max-age=3600`) |
+| `PATCH` | `/api/v1/users/me` | Auth | Cập nhật hồ sơ trên `user_profiles` (`displayName`, `bio <= 500`, `avatarUrl`, `coverUrl`, `gradeLevel`, `gender`, `interests` — **quy ước partial update:** trường không gửi giữ nguyên, gửi `null` xóa giá trị cột nullable; evict cache hồ sơ ngay lập tức): kiểm duyệt từ cấm **chỉ áp dụng cho `displayName` & `bio`**; **`avatarUrl` và `coverUrl` chỉ chấp nhận preset whitelist tĩnh an toàn** (không nhận URL ngoài, không lưu `post_media`); `gradeLevel` validate enum 4 mức (`PRIMARY`, `SECONDARY`, `HIGH_SCHOOL`, `UNIVERSITY` hoặc `null`); `gender` validate enum (`UNSPECIFIED`, `MALE`, `FEMALE` hoặc `null`); `interests` validate whitelist mã thẻ cố định (`UPPER_SNAKE_CASE`, tối đa 5 thẻ, không nhập tự do) |
+| `GET` | `/api/v1/users/search?q=...&page=1&size=20` | Auth | Tìm kiếm người dùng theo `username` / `displayName` để phục vụ kết bạn — sử dụng **2 GIN index `pg_trgm` tách biệt** (`idx_users_username_trgm` trên `users(username)` và `idx_user_profiles_display_name_trgm` trên `user_profiles(display_name)`), **DTO Projection `LEFT JOIN user_profiles` chỉ nạp `id`, `username`, `displayName`, `avatarUrl`** (tuyệt đối không nạp `interests` JSONB, `bio` hay `coverUrl`), loại trừ tài khoản `SUSPENDED` và tài khoản đã chặn 2 chiều |
+| `GET` | `/api/v1/users/{username}` | Public/Auth | Xem hồ sơ công khai đầy đủ (`displayName`, `bio`, `avatarUrl`, `coverUrl`, `gradeLevel`, `gender`, `interests`) + trạng thái quan hệ bạn bè (`friendshipStatus`: `SELF` \| `NONE` \| `ACCEPTED` \| `PENDING_INCOMING` \| `PENDING_OUTGOING` \| `BLOCKED`, với Guest là `null`; nếu bị chặn 2 chiều trả `404 NOT_FOUND` để bảo vệ quyền riêng tư) |
+| `GET` | `/api/v1/users/{username}/posts?page=1&size=20` | Public/Auth | Danh sách bài viết trên trang cá nhân tác giả (dùng `idx_posts_author_created`, trả `PageResponse<PostResponse>`): ẩn bài nhóm `PRIVATE` nếu người xem không phải thành viên `APPROVED`, ẩn bài nhóm `SUSPENDED`, ẩn 2 chiều nếu `BLOCKED`, chỉ trả `PUBLISHED`/`PUBLISHED_FLAGGED` (chủ tài khoản thấy thêm bài của mình) |
 
 **`POST /api/v1/auth/login` — Request & Response (`200 OK`):**
 ```json
@@ -95,6 +97,42 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 }
 ```
 
+**`GET /api/v1/auth/me` & `GET /api/v1/users/{username}` — Response hồ sơ đầy đủ (`200 OK`):**
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440001",
+  "username": "user1",
+  "displayName": "Nguyễn Minh An",
+  "bio": "Mình thích vẽ tranh và đọc sách khoa học.",
+  "avatarUrl": "/presets/avatars/cat-blue.png",
+  "coverUrl": "/presets/covers/sky-pastel.png",
+  "gradeLevel": "PRIMARY",
+  "gender": "UNSPECIFIED",
+  "interests": ["DRAWING", "READING", "SCIENCE"],
+  "role": "USER",
+  "status": "ACTIVE",
+  "friendshipStatus": "NONE"
+}
+```
+*(Ghi chú: `GET /api/v1/auth/me` trả thêm `email` và không trả `friendshipStatus`.)*
+
+**`PATCH /api/v1/users/me` — Request (`200 OK` trả hồ sơ đã cập nhật):**
+```json
+{
+  "displayName": "Nguyễn Minh An",
+  "bio": "Mình thích vẽ tranh và đọc sách khoa học.",
+  "avatarUrl": "/presets/avatars/cat-blue.png",
+  "coverUrl": "/presets/covers/sky-pastel.png",
+  "gradeLevel": "SECONDARY",
+  "gender": "FEMALE",
+  "interests": ["DRAWING", "READING", "SCIENCE"]
+}
+```
+- **Enum `gradeLevel`:** `PRIMARY` | `SECONDARY` | `HIGH_SCHOOL` | `UNIVERSITY` | `null`.
+- **Enum `gender`:** `UNSPECIFIED` | `MALE` | `FEMALE` | `null`.
+- **Preset whitelist `interests` (tối đa 5 thẻ, không cho nhập tự do):** `DRAWING`, `READING`, `SCIENCE`, `SPORTS`, `MUSIC`, `CODING`, `NATURE`, `COOKING`.
+- **Preset whitelist `avatarUrl` / `coverUrl` / `groupAvatars`:** chỉ chấp nhận đường dẫn preset tĩnh an toàn từ `ProfilePresets` (đồng bộ qua `GET /api/v1/presets`, ví dụ `/presets/avatars/...`, `/presets/covers/...`, `/presets/groups/...`), không nhận URL ngoài và không lưu `post_media`.
+
 ---
 
 ## 4. Nhóm Mạng xã hội: Bài viết, Ảnh, Bình luận, Like, Share
@@ -102,20 +140,20 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/feed?page=1&size=20&tab=all\|friends&q=...` | Public / User | Feed công khai (`PUBLISHED`, `PUBLISHED_FLAGGED`), chỉ trả bài ngoài nhóm (`group_id IS NULL`), bài nhóm `PUBLIC` và bài nhóm `PRIVATE` mà người gọi là thành viên `APPROVED` (Guest tuyệt đối không thấy bài nhóm `PRIVATE`); hỗ trợ lọc bài của bạn bè và tìm kiếm từ khóa tùy chọn `q`; **tự động ẩn bài viết 2 chiều (`BLOCKED`)** của người đã chặn hoặc người đã chặn mình |
-| `POST` | `/api/v1/posts` | User | Tạo bài viết mới, bài trong nhóm cộng đồng hoặc bài chia sẻ (`body <= 5000` ký tự, `mediaIds.size() <= 4`, `sharedPostId`, tùy chọn **`groupId: "uuid \| null"`** kiểm tra tác giả là thành viên `APPROVED` của nhóm), header `Idempotency-Key`; **cấm chia sẻ (`sharedPostId`) bài viết từ nhóm `PRIVATE` ra ngoài (`403 FORBIDDEN`)**; **Publish-First** (trả ngay `visibilityStatus = PUBLISHED`) và đẩy job AI bất đồng bộ |
+| `POST` | `/api/v1/posts` | User | Tạo bài viết mới, bài trong nhóm cộng đồng hoặc bài chia sẻ (`body <= 5000` ký tự, `mediaIds.size() <= 4`, `sharedPostId`, tùy chọn **`groupId: "uuid \| null"`** kiểm tra nhóm `ACTIVE` & tác giả là thành viên `APPROVED` của nhóm), header `Idempotency-Key`; bắt buộc có ít nhất 1 trong `body` không rỗng / `mediaIds` không rỗng / `sharedPostId != null`, và mỗi `mediaId` phải thuộc `uploader_id = currentUser` & chưa gắn vào bài/tin nhắn khác (`403`/`409`); **cấm chia sẻ (`sharedPostId`) bài viết từ nhóm `PRIVATE` ra ngoài (`403 FORBIDDEN`)**; **Publish-First** (trả ngay `visibilityStatus = PUBLISHED`) và đẩy job AI bất đồng bộ |
 | `GET` | `/api/v1/posts/{postId}` | Public / Owner / Mod | Xem chi tiết bài viết (kiểm soát hiển thị RBAC, **kiểm tra thành viên `APPROVED` nếu bài thuộc nhóm `PRIVATE`** trừ Mod/Admin khi bài vào hàng chờ, và **chặn 2 chiều `BLOCKED`** giữa tác giả và người xem) |
-| `POST` | `/api/v1/posts/{postId}/view` | Public / Auth | Ghi nhận lượt xem bài viết (khử trùng theo `userId`/IP trong cửa sổ `10–15 phút` chống spam F5), cập nhật `viewCount` và tính lại `priorityScore` |
-| `PATCH` | `/api/v1/posts/{postId}` | Owner | Sửa bài viết (tăng `contentRevision`, giữ `PUBLISHED` Publish-First và đẩy job AI mới) |
-| `DELETE` | `/api/v1/posts/{postId}` | Owner / Group Owner | Xóa mềm (`DELETED_BY_AUTHOR`, hoặc Chủ nhóm `OWNER` xóa bài vi phạm nội quy trong nhóm kèm ghi `audit_logs`) |
+| `POST` | `/api/v1/posts/{postId}/view` | Public / Auth | Ghi nhận lượt xem bài viết (**bắt buộc kiểm tra RBAC giống `GET /posts/{postId}`**, chỉ tăng với bài `PUBLISHED`/`PUBLISHED_FLAGGED` mà người gọi được xem; khử trùng theo `userId`/IP trong cửa sổ `10–15 phút` chống spam F5), cập nhật `viewCount` và tính lại `priorityScore` |
+| `PATCH` | `/api/v1/posts/{postId}` | Owner | Sửa `body` bài viết (**chỉ cho phép khi `visibilityStatus IN ('PUBLISHED', 'PUBLISHED_FLAGGED')`** — cấm sửa khi `HELD_FOR_REVIEW`/`HIDDEN`/`DELETED_BY_AUTHOR` → trả `403`/`409` để không vượt khung mờ cứng; chịu Rate Limit Lớp 1; tăng `contentRevision`, giữ trạng thái hiện tại, evict cache và đẩy job AI mới; `canEdit = isAuthor && visibilityStatus IN ('PUBLISHED', 'PUBLISHED_FLAGGED')`) |
+| `DELETE` | `/api/v1/posts/{postId}` | Owner / Group Owner | Xóa mềm (`DELETED_BY_AUTHOR` với tác giả — **cấm tác giả xóa khi đang `HELD_FOR_REVIEW`/`HIDDEN` → `403 FORBIDDEN`** để tránh kẹt `review_claims`/né strike; hoặc Chủ nhóm `OWNER` xóa bài vi phạm nội quy trong nhóm đặt `HIDDEN`, nhả `review_claims` nếu có, evict cache & ghi `audit_logs`) |
 | `POST` / `DELETE` | `/api/v1/posts/{postId}/like` | User | Thả tim / Bỏ tim bài viết (idempotent) |
 | `POST` | `/api/v1/media/upload` | User | Upload ảnh (`IMAGE`: `image/jpeg`, `image/png`, `image/webp`) kèm **nén tự động 2 lớp + xóa sạch EXIF/GPS cho 100% ảnh + trần DoS `20MB`**, trả `mediaId` — **dùng chung 100% cho bài viết (gồm bài trong nhóm) và tin nhắn (`DIRECT`/`GROUP`)**: Client tự nén/resize ảnh `> 5MB` (`<= 2048px`) trước khi gửi; Backend đặt trần cứng `spring.servlet.multipart.max-file-size=20MB` (chỉ trả `413 PAYLOAD_TOO_LARGE` khi `> 20MB`), kiểm tra magic bytes MIME thực tế, **luôn chạy `ImageCompressionService` chuẩn hóa hướng EXIF và xóa sạch toàn bộ siêu dữ liệu EXIF / GPS / thông tin thiết bị cho 100% ảnh (kể cả `<= 5MB`)** để bảo vệ vị trí nhà/trường học của trẻ em; nếu vẫn `> 5MB` mới nén/resize xuống `<= 5MB`, rồi mới tính `sha256_checksum` trên tệp cuối và lưu `post_media.file_size_bytes <= 5MB` |
-| `GET` | `/api/v1/media/{mediaId}` | Public / Owner / Participant / Mod | Tải/xem tệp ảnh kèm kiểm tra RBAC bắt buộc + trả **`X-Content-Type-Options: nosniff`**, `Content-Type` chỉ trong whitelist (`image/jpeg`, `image/png`, `image/webp`), `ETag` (theo `sha256_checksum` + `visibility_status`) và `Cache-Control: private, must-revalidate` (hỗ trợ `304 Not Modified`). **Khóa chặt tải tệp ảnh:** Backend **bắt buộc trả `403`/`404` cho mọi `User` và `Guest` (kể cả tác giả, người gửi hay người nhận mở trực tiếp qua DevTools)** trong suốt thời gian ảnh thuộc `posts` hoặc `direct_messages` ở trạng thái **`HELD_FOR_REVIEW`** hoặc **`HIDDEN`**, chỉ mở tải lại khi Moderator chốt **`APPROVE`** (`PUBLISHED`). Khi ảnh ở trạng thái `PUBLISHED`/`PUBLISHED_FLAGGED`: (1) nếu gắn vào `posts` → kiểm tra thành viên `APPROVED` với nhóm `PRIVATE`, ẩn khi nhóm `SUSPENDED` và chặn 2 chiều `BLOCKED`; (2) nếu gắn vào `direct_messages` (`DIRECT` & `GROUP`) → chỉ các thành viên hiện tại trong `conversation_participants` được tải (chặn nếu đã `BLOCKED` với người gửi), Guest & người ngoài luôn nhận `403`/`404`. **Moderator/Admin:** được tải ảnh bằng chứng khi `review_status IN ('QUEUED','UNDER_REVIEW','APPEALED','APPROVED','REJECTED','RESOLVED')` (bao gồm cả ca **ảnh chat `HIGH` do AI tự đẩy `QUEUED`** lẫn ca có `Report`/`Appeal`; nếu ảnh chat `CRITICAL` chưa có `Appeal` và `review_status = 'NOT_REQUIRED'` thì vẫn khóa) |
+| `GET` | `/api/v1/media/{mediaId}` | Public / Owner / Participant / Mod | Tải/xem tệp ảnh kèm **kiểm tra toàn bộ RBAC TRƯỚC khi đánh giá `If-None-Match` (`304 Not Modified`)**, trả **`X-Content-Type-Options: nosniff`**, `Content-Type` chỉ trong whitelist (`image/jpeg`, `image/png`, `image/webp`), `ETag` dạng mã băm mờ (opaque hash) và `Cache-Control: private, must-revalidate`. Ảnh mới upload chưa gắn vào bài/tin nhắn (`post_id IS NULL` & chưa gắn DM) chỉ cho chính `uploader_id` xem trước. **Khóa chặt tải tệp ảnh:** trong suốt thời gian ảnh thuộc `posts` hoặc `direct_messages` ở trạng thái **`HELD_FOR_REVIEW`** hoặc **`HIDDEN`**, trả **`403 FORBIDDEN`** cho tác giả/thành viên chat và **`404 NOT_FOUND`** cho người ngoài/bị chặn/Guest, chỉ mở tải lại khi Moderator chốt **`APPROVE`** (`PUBLISHED`). Khi ảnh ở trạng thái `PUBLISHED`/`PUBLISHED_FLAGGED`: (1) nếu gắn vào `posts` → kiểm tra thành viên `APPROVED` với nhóm `PRIVATE`, ẩn khi nhóm `SUSPENDED` và chặn 2 chiều `BLOCKED`; (2) nếu gắn vào `direct_messages` (`DIRECT` & `GROUP`) → chỉ các thành viên hiện tại trong `conversation_participants` được tải (chặn nếu đã `BLOCKED` với người gửi), Guest & người ngoài luôn nhận `404`. **Moderator/Admin:** được tải ảnh bằng chứng khi `review_status IN ('QUEUED','UNDER_REVIEW','APPEALED','APPROVED','REJECTED','RESOLVED')` (bao gồm cả ca **ảnh chat `HIGH` do AI tự đẩy `QUEUED`** lẫn ca có `Report`/`Appeal`; nếu ảnh chat `CRITICAL` chưa có `Appeal` và `review_status = 'NOT_REQUIRED'` thì vẫn khóa) |
 | `GET` | `/api/v1/posts/{postId}/comments?page=1&size=50` | Public / Owner / Mod | Danh sách bình luận & cây trả lời theo trình tự thời gian (**kiểm tra thành viên `APPROVED` nếu bài thuộc nhóm `PRIVATE`**, trừ Mod/Admin khi bài vào hàng chờ) |
 | `POST` | `/api/v1/posts/{postId}/comments` | User | Tạo bình luận / trả lời (`body <= 2000` ký tự, `parentId`), header `Idempotency-Key`; **Publish-First** (`PUBLISHED`) và đẩy job AI bất đồng bộ |
-| `PATCH` | `/api/v1/comments/{commentId}` | Owner | Sửa bình luận (tăng `contentRevision`, giữ `PUBLISHED` Publish-First và đẩy job AI mới) |
-| `DELETE` | `/api/v1/comments/{commentId}` | Owner | Xóa mềm bình luận |
+| `PATCH` | `/api/v1/comments/{commentId}` | Owner | Sửa bình luận (**chỉ cho phép khi `visibilityStatus IN ('PUBLISHED', 'PUBLISHED_FLAGGED')`** — cấm sửa khi `HELD_FOR_REVIEW`/`HIDDEN`/`DELETED_BY_AUTHOR` → `403`/`409`; tăng `contentRevision`, giữ trạng thái hiện tại và đẩy job AI mới) |
+| `DELETE` | `/api/v1/comments/{commentId}` | Owner / Group Owner | Xóa mềm bình luận (tác giả xóa khi `PUBLISHED`/`PUBLISHED_FLAGGED`, hoặc Chủ nhóm `OWNER` xóa bình luận vi phạm nội quy trong bài thuộc nhóm kèm `audit_logs`) |
 | `POST` / `DELETE` | `/api/v1/comments/{commentId}/like` | User | Thả tim / Bỏ tim bình luận |
-| `GET` | `/api/v1/me/moderation-items?page=1&size=20` | User | Xem trạng thái kiểm duyệt tất cả **bài viết (gồm bài trong nhóm), bình luận và tin nhắn (`DIRECT_MESSAGE`, cả chat 1–1 & nhóm chat) của chính người gửi** bị tạm giữ/ẩn (`HELD_FOR_REVIEW`, `HIDDEN`), trả kèm nội dung/caption tóm tắt và thời gian tạo để người gửi nhận diện và gửi kháng nghị (`POST /api/v1/appeals`) |
+| `GET` | `/api/v1/me/moderation-items?visibilityStatus=&page=1&size=20` | User | Xem trạng thái kiểm duyệt tất cả **bài viết (gồm bài trong nhóm), bình luận và tin nhắn (`DIRECT_MESSAGE`, cả chat 1–1 & nhóm chat) của chính người gửi** (mặc định gồm `PUBLISHED_FLAGGED`, `HELD_FOR_REVIEW`, `HIDDEN`; hỗ trợ lọc `visibilityStatus`), trả kèm nội dung/caption tóm tắt và thời gian tạo để người gửi theo dõi và gửi kháng nghị (`POST /api/v1/appeals`) |
 
 **`PostResponse` mẫu:**
 ```json
@@ -154,7 +192,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
   "updatedAt": "2026-12-16T08:00:02Z"
 }
 ```
-*(Trường `"group"` có dạng `{ "id": "group-uuid", "name": "CLB Vẽ Tranh", "privacy": "PUBLIC" }` nếu bài viết thuộc nhóm cộng đồng, hoặc `null` nếu là bài cá nhân.)*
+*(Trường `"group"` có dạng `{ "id": "group-uuid", "name": "CLB Vẽ Tranh", "privacy": "PUBLIC" }` nếu bài viết thuộc nhóm cộng đồng, hoặc `null` nếu là bài cá nhân. **Quy ước `author` summary trên mọi API danh sách** — Feed, Bình luận, Nhóm, Chat, Tìm kiếm: dùng DTO Projection có `JOIN` tường minh và **chỉ nạp `id`, `username`, `displayName`, `avatarUrl`**, tuyệt đối không nạp `interests` JSONB, `bio` hay `coverUrl` để tránh N+1 theo `RULE-P01`.)*
 
 ---
 
@@ -163,18 +201,18 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 ### 5.1. Kết bạn, Chặn, Nhắn tin 1–1 (`DIRECT`) & Nhóm chat (`GROUP` — không giới hạn thành viên)
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/friends?status=ACCEPTED\|PENDING_INCOMING\|PENDING_OUTGOING\|BLOCKED` | User | Danh sách bạn bè, lời mời đến/đi hoặc người đã chặn |
+| `GET` | `/api/v1/friends?status=ACCEPTED\|PENDING_INCOMING\|PENDING_OUTGOING\|BLOCKED` | User | Danh sách bạn bè, lời mời đến/đi hoặc người đã chặn (mỗi phần tử gồm `{ friendshipId, user: { id, username, displayName, avatarUrl }, status, createdAt }`) |
 | `POST` | `/api/v1/friends/requests` | User | Gửi lời mời kết bạn (`{ "targetUserId": "uuid" }`) |
-| `POST` | `/api/v1/friends/requests/{friendshipId}/accept` | User | Chấp nhận lời mời kết bạn |
-| `DELETE` | `/api/v1/friends/{targetUserId}` | User | Từ chối / Hủy lời mời / Hủy kết bạn |
-| `POST` / `DELETE` | `/api/v1/users/{targetUserId}/block` | User | Chặn / Bỏ chặn người dùng (ngăn nhắn tin 1–1, kết bạn, mời vào nhóm, bình luận, ẩn bài 2 chiều; trong cùng nhóm chat ẩn nội dung tin của người bị chặn bằng placeholder & không đẩy SSE) |
-| `GET` | `/api/v1/conversations?page=1&size=20` | User | Danh sách hội thoại (`DIRECT` & `GROUP`) sắp theo `lastMessageAt DESC`; **không trả toàn bộ mảng thành viên**, mỗi phần tử chỉ trả `type`, `name`, `avatarUrl`, `memberCount`, tối đa `3–4` `previewParticipants`, **`unreadCount`** (tính từ `conversation_participants.last_read_at`, không đổi schema DB) và **`lastMessagePreview`** |
+| `POST` | `/api/v1/friends/requests/{friendshipId}/accept` | User | Chấp nhận lời mời kết bạn (evict cache `friendIds` của cả 2 phía) |
+| `DELETE` | `/api/v1/friends/{targetUserId}` | User | Từ chối / Hủy lời mời / Hủy kết bạn (evict cache `friendIds` của cả 2 phía) |
+| `POST` / `DELETE` | `/api/v1/users/{targetUserId}/block` | User | Chặn / Bỏ chặn người dùng (evict ngay cache `blockedUserIds`/`friendIds` của **cả 2 phía**; ngăn nhắn tin 1–1, kết bạn, mời vào nhóm, bình luận, ẩn bài 2 chiều; trong cùng nhóm chat ẩn nội dung tin của người bị chặn bằng placeholder & không đẩy SSE) |
+| `GET` | `/api/v1/conversations?page=1&size=20` | User | Danh sách hội thoại (`DIRECT` & `GROUP`) sắp theo `lastMessageAt DESC`; **không trả toàn bộ mảng thành viên**, mỗi phần tử chỉ trả `id`, `type`, `name`, `avatarUrl`, `memberCount`, tối đa `3–4` `previewParticipants` (chỉ `{ id, username, displayName, avatarUrl }`), **`unreadCount`** (tính từ `conversation_participants.last_read_at`) và **`lastMessagePreview`** |
 | `POST` | `/api/v1/conversations` | User | Mở hội thoại 1–1 (`{ "type": "DIRECT", "participantId": "uuid" }` — chỉ cho phép khi 2 người đã là bạn bè `ACCEPTED` và không chặn nhau, trả `403` nếu chưa kết bạn) **hoặc** tạo **Nhóm chat** (`{ "type": "GROUP", "name": "...", "avatarUrl": "...", "participantIds": [...] }` — **không giới hạn tổng số thành viên**, tối đa **`50` `userId`/lượt mời** kèm Rate Limiting `429`, mọi người được mời đều phải là bạn bè `ACCEPTED` và không chặn nhau; `name` kiểm duyệt từ cấm, `avatarUrl` preset whitelist) |
-| `GET` | `/api/v1/conversations/{conversationId}/members?q=&page=1&size=20` | Participant | Danh sách đầy đủ thành viên hội thoại có phân trang (`PageResponse`) & **tìm kiếm thành viên theo `q`** (tái sử dụng GIN `pg_trgm` trên `users(username, display_name)`) kèm `role` (`OWNER` \| `MEMBER`) & `joinedAt` |
+| `GET` | `/api/v1/conversations/{conversationId}/members?q=&page=1&size=20` | Participant | Danh sách đầy đủ thành viên hội thoại có phân trang (`PageResponse`) & **tìm kiếm thành viên theo `q`** (tái sử dụng **2 GIN index `pg_trgm` tách biệt** trên `users(username)` và `user_profiles(display_name)` — chỉ nạp `username`, `displayName`, `avatarUrl`) kèm `role` (`OWNER` \| `MEMBER`) & `joinedAt` |
 | `PATCH` | `/api/v1/conversations/{conversationId}` | Group Owner | Chủ nhóm chat (`OWNER`) đổi tên nhóm (`name`, kiểm duyệt từ cấm) hoặc `avatarUrl` (preset whitelist an toàn) |
 | `POST` | `/api/v1/conversations/{conversationId}/members` | Participant | Mời thêm bạn bè vào Nhóm chat (`{ "participantIds": [...] }` — tối đa **`50` `userId`/lượt** kèm Rate Limiting `429`, đều là bạn bè `ACCEPTED` và không chặn nhau) |
 | `DELETE` | `/api/v1/conversations/{conversationId}/members/{userId}` | Self / Group Owner | Tự rời nhóm chat hoặc `OWNER` gỡ thành viên (khi `OWNER` rời nhóm mà vẫn còn người khác, tự động chuyển `OWNER` cho thành viên tham gia sớm nhất `ORDER BY joined_at ASC`; nếu là người cuối cùng thì giữ lịch sử hội thoại rỗng) |
-| `GET` | `/api/v1/conversations/{conversationId}/messages?page=1&size=30` | Participant | Tải lịch sử tin nhắn trong hội thoại (`DIRECT` & `GROUP`); trong nhóm chat nếu người xem đã chặn người gửi (`BLOCKED`), API thay nội dung bằng placeholder (*"Tin nhắn từ người bạn đã chặn"*) và ẩn `media` |
+| `GET` | `/api/v1/conversations/{conversationId}/messages?page=1&size=30` | Participant | Tải lịch sử tin nhắn trong hội thoại (`DIRECT` & `GROUP`): với tin ở trạng thái `HELD_FOR_REVIEW`/`HIDDEN`, API trả **khung tối giản đã lược nội dung (redacted shell)**: `media: null`, `body: null`, chỉ giữ `id`, `senderId`, `visibilityStatus`, `canAppeal`, `createdAt` để UI hiển thị `HardBlurPlaceholder` / thẻ vi phạm mà không rò rỉ dữ liệu; trong nhóm chat nếu người xem đã chặn người gửi (`BLOCKED`), API thay bằng placeholder (*"Tin nhắn từ người bạn đã chặn"*) và ẩn `media` |
 | `POST` | `/api/v1/conversations/{conversationId}/messages` | Participant | Gửi tin nhắn mới (`{ "body": "... (<= 2000 ký tự)", "mediaId": "uuid \| null" }`, header `Idempotency-Key`; với `DIRECT` yêu cầu 2 bên vẫn là bạn bè `ACCEPTED` và không chặn nhau, với `GROUP` yêu cầu là thành viên hiện tại); bắt buộc có `body` không rỗng hoặc `mediaId`; kiểm tra `mediaId` thuộc `uploader_id = currentUser` và chưa gắn vào bài viết/tin nhắn nào khác; bắn SSE chạy `@Async` ngoài `@Transactional` chỉ tới thành viên đang online (loại trừ người đã chặn người gửi) |
 | `POST` | `/api/v1/conversations/{conversationId}/read` | Participant | Đánh dấu đã đọc tin nhắn mới nhất |
 
@@ -214,7 +252,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | `PATCH` | `/api/v1/groups/{groupId}` | Group Owner | Chủ nhóm (`OWNER`) cập nhật `name`, `description` (kiểm duyệt từ cấm), `avatarUrl` (preset whitelist) hoặc `privacy` (`PUBLIC` \| `PRIVATE`) |
 | `POST` | `/api/v1/groups/{groupId}/join` | User | Tham gia nhóm: vào ngay nếu `PUBLIC` (`APPROVED`), hoặc tạo đơn chờ duyệt nếu `PRIVATE` (`PENDING`) |
 | `DELETE` | `/api/v1/groups/{groupId}/leave` | Member | Rời nhóm cộng đồng; nếu `OWNER` rời nhóm mà vẫn còn thành viên `APPROVED`, tự động chuyển `OWNER` cho thành viên tham gia sớm nhất (`ORDER BY joined_at ASC`), nếu là người cuối cùng thì đánh dấu `groups.status = 'ARCHIVED'` |
-| `GET` | `/api/v1/groups/{groupId}/members?status=APPROVED\|PENDING&q=&page=1&size=20` | Member / Group Owner | Danh sách & **tìm kiếm thành viên trong nhóm theo `q`** (`username`/`displayName`, tái sử dụng GIN `pg_trgm` trên `users(username, display_name)`) có phân trang (`PageResponse`; nhóm `PRIVATE` chỉ mở cho thành viên `APPROVED`, lọc `status=PENDING` chỉ dành cho `OWNER`) |
+| `GET` | `/api/v1/groups/{groupId}/members?status=APPROVED\|PENDING&q=&page=1&size=20` | Member / Group Owner | Danh sách & **tìm kiếm thành viên trong nhóm theo `q`** (`username`/`displayName`, tái sử dụng **2 GIN index `pg_trgm` tách biệt** trên `users(username)` và `user_profiles(display_name)` — chỉ nạp `username`, `displayName`, `avatarUrl`) có phân trang (`PageResponse`; nhóm `PRIVATE` chỉ mở cho thành viên `APPROVED`, lọc `status=PENDING` chỉ dành cho `OWNER`) |
 | `POST` | `/api/v1/groups/{groupId}/members` | Group Owner | Chủ nhóm mời bạn bè (`{ "userIds": [...] }` — tối đa **`50` `userId`/lượt** kèm Rate Limiting `429`, đều là bạn bè `ACCEPTED` và không chặn nhau) |
 | `POST` | `/api/v1/groups/{groupId}/members/{userId}/approve` | Group Owner | Chủ nhóm duyệt đơn tham gia nhóm `PRIVATE` (`PENDING` → `APPROVED`) |
 | `DELETE` | `/api/v1/groups/{groupId}/members/{userId}` | Group Owner | Chủ nhóm từ chối đơn `PENDING` hoặc gỡ thành viên khỏi nhóm |
@@ -239,12 +277,12 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 | `PATCH` | `/api/v1/moderation/me/duty` | Mod / Admin | Bật/tắt trạng thái Đang trực (`{ "onDuty": true \| false }`); khi tắt `false` lập tức xóa toàn bộ `review_claims` chưa hoàn thành, khôi phục `previous_review_status` và chạy chia lại |
 | `GET` | `/api/v1/moderation/queue?riskTier=CRITICAL\|HIGH\|REVIEW\|UNKNOWN&reviewStatus=&entityType=POST\|COMMENT\|DIRECT_MESSAGE\|USER\|GROUP&assignedToMe=&page=1&size=20` | Mod / Admin | Hàng chờ ưu tiên theo tác động (**`ORDER BY priority_score DESC, created_at ASC`**); hỗ trợ lọc `entityType` (đủ 5 loại gồm **`USER`** & **`GROUP`**), `riskTier` (`CRITICAL`, `HIGH`, `REVIEW`, `UNKNOWN`) và `assignedToMe=true` cho tab *"Được giao cho tôi"* |
 | `POST` | `/api/v1/moderation/queue/next` | Mod / Admin | Kéo ngay 1 mục có **`priority_score` cao nhất (`ORDER BY priority_score DESC, created_at ASC`)** kế tiếp vào hàng chờ cá nhân (`FOR UPDATE SKIP LOCKED`, không gặp `409 CLAIM_CONFLICT`); trả `200 OK` hoặc `204 No Content` nếu hàng chờ trống |
-| `GET` | `/api/v1/moderation/{entityType}/{entityId}` | Mod / Admin | Chi tiết toàn cảnh: (1) `POST`/`COMMENT`: trả nội dung, chuỗi bình luận kéo dài, ảnh (OCR + `visualSafety`), `aiAnalyses`, `attackEvents`, `reports`, `appeals`, `auditLogs`; (2) **`GET /api/v1/moderation/DIRECT_MESSAGE/{id}`** áp dụng ranh giới riêng tư 2 cổng (`RULE-S07`): khi vào `QUEUED` do **AI tự đẩy ảnh chat mức `HIGH`** (chưa có `Report` và chưa có `Appeal`) thì **CHỈ trả đúng 1 tin nhắn/ảnh bị gắn cờ đó** kèm kết quả AI (**`contextMessages: []` — tuyệt đối KHÔNG mở cửa sổ 10 tin nhắn văn bản xung quanh**); **chỉ mở cửa sổ 10 tin nhắn ngữ cảnh** khi có thành viên gửi `Report` hoặc người gửi gửi `Appeal`; (3) **`GET /api/v1/moderation/USER/{userId}`**: trả toàn cảnh hồ sơ (`username`, `displayName`, `bio`, `avatarUrl`, `role`, `status`, `createdAt`), `reports`, thống kê nội dung từng bị `HIDDEN`, `attackEvents` (vai trò `actor_user_id`), `auditLogs`; (4) **`GET /api/v1/moderation/GROUP/{groupId}`**: trả toàn cảnh nhóm (`name`, `description`, `avatarUrl`, `privacy`, `status`, `createdBy`, `memberCount`, `createdAt`), `reports`, thống kê số bài trong nhóm từng bị `HIDDEN`/`HELD_FOR_REVIEW`, danh sách bài viết bị gắn cờ/ẩn gần đây trong nhóm và `auditLogs` *(Moderator/Admin được quyền xem cả nhóm `PRIVATE` khi có Report/Appeal)* |
+| `GET` | `/api/v1/moderation/{entityType}/{entityId}` | Mod / Admin | Chi tiết toàn cảnh: (1) `POST`/`COMMENT`: trả nội dung, chuỗi bình luận kéo dài, ảnh (OCR + `visualSafety`), `aiAnalyses`, `attackEvents`, `reports`, `appeals`, `auditLogs`; (2) **`GET /api/v1/moderation/DIRECT_MESSAGE/{id}`** áp dụng ranh giới riêng tư 2 cổng (`RULE-S07`): khi vào `QUEUED` do **AI tự đẩy ảnh chat mức `HIGH`** (chưa có `Report` và chưa có `Appeal`) thì **CHỈ trả đúng 1 tin nhắn/ảnh bị gắn cờ đó** kèm kết quả AI (**`contextMessages: []` — tuyệt đối KHÔNG mở cửa sổ 10 tin nhắn văn bản xung quanh**); **chỉ mở cửa sổ 10 tin nhắn ngữ cảnh** khi có thành viên gửi `Report` hoặc người gửi gửi `Appeal`; (3) **`GET /api/v1/moderation/USER/{userId}`**: trả toàn cảnh hồ sơ từ `users` + `user_profiles` (`username`, `displayName`, `bio`, `avatarUrl`, `coverUrl`, `gradeLevel`, `gender`, `interests`, `role`, `status`, `createdAt`), `reports`, thống kê nội dung từng bị `HIDDEN`, `attackEvents` (vai trò `actor_user_id`), `auditLogs`; (4) **`GET /api/v1/moderation/GROUP/{groupId}`**: trả toàn cảnh nhóm (`name`, `description`, `avatarUrl`, `privacy`, `status`, `createdBy`, `memberCount`, `createdAt`), `reports`, thống kê số bài trong nhóm từng bị `HIDDEN`/`HELD_FOR_REVIEW`, danh sách bài viết bị gắn cờ/ẩn gần đây trong nhóm và `auditLogs` *(Moderator/Admin được quyền xem cả nhóm `PRIVATE` khi có Report/Appeal)* |
 | `POST` / `DELETE` | `/api/v1/moderation/{entityType}/{entityId}/claim` | Mod / Admin | Nhận / Nhả khóa duyệt mềm thủ công cho ca đặc biệt (`entityType`: `POST\|COMMENT\|DIRECT_MESSAGE\|USER\|GROUP`, `review_claims`, `leaseUntil = +10m`, trả `409 CLAIM_CONFLICT` nếu người khác đang giữ) |
-| `POST` | `/api/v1/moderation/{entityType}/{entityId}/decision` | Mod / Admin | Chốt quyết định kiểm duyệt (bắt buộc `reason`). (1) Với **nội dung (`POST`/`COMMENT`/`DIRECT_MESSAGE`)**, đặc biệt với ca **ảnh `HIGH` đang `HELD_FOR_REVIEW` (cả Bài viết & Chat)**: chốt **`APPROVE`** chuyển về `PUBLISHED`, mở lại quyền tải tại `GET /api/v1/media/{mediaId}`, evict cache (với `POST`), bắn SSE `moderation.updated` để UI gỡ **khung mờ cứng** và hiển thị lại ảnh gốc (đồng thời tăng `false_report:{reporterId}` TTL `24h` cho các báo cáo sai của đợt đó — Lớp 5); chốt **`HIDE`** chuyển sang `HIDDEN`, giữ khóa tải `403`/`404`, evict cache (với `POST`), tăng `strike:{authorId}` (Lớp 3), bắn SSE `moderation.updated` đổi sang thẻ *"Ảnh đã bị ẩn do vi phạm tiêu chuẩn an toàn"* + nút **Gửi kháng nghị** cho tác giả/người gửi. (2) Với **`USER`**: `action` = **`SUSPEND_USER`** \| **`APPROVE`** (`content_revision = 0`, `decision_version = COUNT(*) + 1`; Moderator chỉ được `SUSPEND_USER` tài khoản **`role = 'USER'`**, cấm tự khóa mình/`MODERATOR`/`ADMIN` → `403 FORBIDDEN`; **`SUSPEND_USER` kèm xả hàng chờ hàng loạt — Lớp 4:** ngoài đặt `SUSPENDED`, evict cache, **đóng ngay kết nối SSE đang mở**, đóng `OPEN` reports & xóa `review_claims` của `USER`, Backend **tự động ẩn hàng loạt** toàn bộ bài viết, bình luận và tin nhắn ảnh đang `QUEUED`/`UNDER_REVIEW` của `author_id` sang `visibility_status = 'HIDDEN'`, `review_status = 'RESOLVED'`, xóa toàn bộ `review_claims` liên quan, evict cache bài/Feed và ghi `audit_logs`; `APPROVE` đặt lại `report_count = 0`, `priority_score = 0` và tăng `false_report:{reporterId}` TTL `24h`). (3) Với **`POST /api/v1/moderation/GROUP/{groupId}/decision`**: `content_revision = 0`, `decision_version = COUNT(*) + 1`, hỗ trợ 3 hành động: **`APPROVE`** (`groups.review_status = 'RESOLVED'`, đóng `OPEN` reports, đặt lại `groups.report_count = 0` & `priority_score = 0`, tăng `false_report:{reporterId}` TTL `24h`, xóa `review_claims`), **`SUSPEND_GROUP`** (`groups.status = 'SUSPENDED'`, `review_status = 'RESOLVED'`, đóng `OPEN` reports, xóa `review_claims`, evict cache nhóm & Feed công khai, ghi `before_visibility='ACTIVE'`, `after_visibility='SUSPENDED'`), **`RESTORE_GROUP`** (`groups.status = 'ACTIVE'`, `review_status = 'RESOLVED'`, evict cache, ghi `before_visibility='SUSPENDED'`, `after_visibility='ACTIVE'`) |
-| `GET` | `/api/v1/moderation/appeals?status=OPEN&page=1&size=20` | Mod / Admin | Danh sách kháng nghị đang chờ xử lý (gồm nội dung & nhóm `GROUP`) |
+| `POST` | `/api/v1/moderation/{entityType}/{entityId}/decision` | Mod / Admin | Chốt quyết định kiểm duyệt (bắt buộc `reason`; hỗ trợ Optimistic Locking `expectedDecisionVersion` / `expectedContentRevision` & kiểm tra lease `review_claims` còn hạn, lệch trả `409 CONFLICT`). (1) Với **nội dung (`POST`/`COMMENT`/`DIRECT_MESSAGE`)**, đặc biệt với ca **ảnh `HIGH` đang `HELD_FOR_REVIEW` (cả Bài viết & Chat)**: chốt **`APPROVE`** chuyển về `PUBLISHED`, đóng `OPEN` reports sang `'DISMISSED'`, mở lại quyền tải tại `GET /api/v1/media/{mediaId}`, evict cache (với `POST`), bắn SSE `moderation.updated` để UI gỡ **khung mờ cứng** và hiển thị lại ảnh gốc (đồng thời tăng `false_report:{reporterId}` TTL `24h` nếu có báo cáo `OPEN` — Lớp 5); chốt **`HIDE`** chuyển sang `HIDDEN`, đóng `OPEN` reports sang `'RESOLVED'`, giữ khóa tải `403`/`404`, evict cache (với `POST`), tăng `strike:{authorId}` (Lớp 3), bắn SSE `moderation.updated` đổi sang thẻ *"Ảnh đã bị ẩn do vi phạm tiêu chuẩn an toàn"* + nút **Gửi kháng nghị** cho tác giả/người gửi. (2) Với **`USER`**: `action` = **`SUSPEND_USER`** \| **`APPROVE`** (khóa hàng `users` `FOR UPDATE`, `content_revision = 0`, `decision_version = COUNT(*) + 1`, giữ `before_visibility = NULL, after_visibility = NULL`, lưu `beforeStatus`/`afterStatus` vào `audit_logs.details_json`; Moderator chỉ được `SUSPEND_USER` tài khoản **`role = 'USER'`**, cấm tự khóa mình/`MODERATOR`/`ADMIN` → `403 FORBIDDEN`; **`SUSPEND_USER` kèm xả hàng chờ hàng loạt — Lớp 4:** ngoài đặt `SUSPENDED`, evict cache, **đóng ngay kết nối SSE đang mở**, đóng `OPEN` reports sang `'RESOLVED'` & xóa `review_claims` của `USER`, Backend **tự động ẩn hàng loạt** toàn bộ bài viết, bình luận và tin nhắn đang `QUEUED`/`UNDER_REVIEW`/`APPEALED` của `author_id` sang `visibility_status = 'HIDDEN'`, `review_status = 'RESOLVED'`, xóa toàn bộ `review_claims` liên quan, evict cache bài/Feed và ghi `audit_logs`; `APPROVE` đóng `OPEN` reports sang `'DISMISSED'`, đặt lại `report_count = 0`, `priority_score = 0` và tăng `false_report:{reporterId}` TTL `24h`). (3) Với **`POST /api/v1/moderation/GROUP/{groupId}/decision`**: khóa hàng `groups` `FOR UPDATE`, `content_revision = 0`, `decision_version = COUNT(*) + 1`, giữ `before_visibility = NULL, after_visibility = NULL` (lưu `beforeStatus`/`afterStatus` vào `audit_logs.details_json`), hỗ trợ 3 hành động: **`APPROVE`** (`groups.review_status = 'RESOLVED'`, đóng `OPEN` reports sang `'DISMISSED'`, đặt lại `groups.report_count = 0` & `priority_score = 0`, tăng `false_report:{reporterId}` TTL `24h`, xóa `review_claims`), **`SUSPEND_GROUP`** (`groups.status = 'SUSPENDED'`, `review_status = 'RESOLVED'`, đóng `OPEN` reports sang `'RESOLVED'`, xóa `review_claims`, evict cache nhóm & Feed công khai), **`RESTORE_GROUP`** (`groups.status = 'ACTIVE'`, `review_status = 'RESOLVED'`, evict cache) |
+| `GET` | `/api/v1/moderation/appeals?status=OPEN&page=1&size=20` | Mod / Admin | Danh sách kháng nghị đang chờ xử lý (gồm 4 loại `POST`, `COMMENT`, `DIRECT_MESSAGE`, `GROUP`) |
 | `POST` | `/api/v1/moderation/appeals/{appealId}/resolve` | Mod / Admin | Giải quyết kháng nghị (`outcome`: `UPHELD\|REJECTED`, `resolutionReason`): nếu `UPHELD` khôi phục `PUBLISHED` (nội dung) hoặc thực hiện `RESTORE_GROUP` đặt `groups.status = 'ACTIVE'` (nhóm), ghi `audit_logs` |
-| `GET` | `/api/v1/moderation/queue/stats` | Mod / Admin | Thống kê hàng đợi: số job đang chờ, tỷ lệ lỗi AI, tuổi mục chờ lâu nhất (SLA), số mục đang bị claim và **danh sách Moderator đang `ON_DUTY` kèm số `review_claims` đang giữ (`onDutyModerators`)** |
+| `GET` | `/api/v1/moderation/queue/stats` | Mod / Admin | Thống kê hàng đợi: `{ queuedCount, underReviewCount, appealedCount, aiErrorRate, oldestQueuedAt, onDutyModerators: [{ userId, username, displayName, activeClaimsCount, dutyUpdatedAt }] }` |
 
 **`PATCH /api/v1/moderation/me/duty` — Request & Response (`200 OK`):**
 ```json
@@ -285,22 +323,26 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 **`POST /api/v1/moderation/{entityType}/{entityId}/decision` — Request:**
 ```json
 {
+  "expectedDecisionVersion": 1,
+  "expectedContentRevision": 1,
   "action": "HIDE",
   "humanLabel": "HARASSMENT",
   "edgeCaseTags": ["sarcasm", "long_thread_context"],
   "reason": "Người dùng liên tục mỉa mai và công kích ngoại hình của tác giả qua 4 bình luận liên tiếp trong chuỗi hội thoại."
 }
 ```
-- `action`: `APPROVE` | `PUBLISH_FLAGGED` | `HIDE` | `RESTORE` *(với `POST`/`COMMENT`/`DIRECT_MESSAGE`)*; `SUSPEND_USER` | `APPROVE` *(với `USER` — Moderator chỉ được `SUSPEND_USER` tài khoản `role = 'USER'`, trả `403 FORBIDDEN` nếu nhắm vào chính mình hoặc `MODERATOR`/`ADMIN`)*; `APPROVE` | `SUSPEND_GROUP` | `RESTORE_GROUP` *(với `GROUP` — Nhóm cộng đồng)*
+- `expectedDecisionVersion` *(tùy chọn nhưng khuyến nghị bắt buộc ở UI)* & `expectedContentRevision` *(cho nội dung)*: lệch phiên bản hoặc hết lease `review_claims` trả `409 CONFLICT`.
+- `action`: `APPROVE` | `PUBLISH_FLAGGED` | `HIDE` | `RESTORE` *(với `POST`/`COMMENT`)*; `APPROVE` | `HIDE` | `RESTORE` *(với `DIRECT_MESSAGE` — không dùng `PUBLISH_FLAGGED`)*; `SUSPEND_USER` | `APPROVE` *(với `USER` — Moderator chỉ được `SUSPEND_USER` tài khoản `role = 'USER'`, trả `403 FORBIDDEN` nếu nhắm vào chính mình hoặc `MODERATOR`/`ADMIN`)*; `APPROVE` | `SUSPEND_GROUP` | `RESTORE_GROUP` *(với `GROUP` — Nhóm cộng đồng)*
 - `humanLabel`: `CLEAN` | `OFFENSIVE` | `HATE_SPEECH` | `HARASSMENT` | `SPAM` | `NSFW_SEXUAL` | `VIOLENCE_GORE` *(tùy chọn với `USER`/`GROUP`, bắt buộc với nội dung)*
 - `edgeCaseTags`: mảng các thẻ chuẩn (đúng 8 thẻ): `sarcasm`, `slang_teencode`, `long_thread_context`, `coordinated_harassment`, `quote_or_defense`, `ocr_meme`, `visual_safety_borderline`, `false_positive_ai`
 
 ### 7.2. Admin System Management
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/admin/users?query=&role=&status=&onDuty=&page=1&size=20` | Admin | Tìm kiếm và quản lý tài khoản (kèm trạng thái `onDuty` & số `activeClaimsCount` cho Moderator) |
+| `GET` | `/api/v1/admin/users?q=&role=&status=&onDuty=&page=1&size=20` | Admin | Tìm kiếm và quản lý tài khoản (kèm trạng thái `onDuty` & số `activeClaimsCount` cho Moderator) |
+| `GET` | `/api/v1/admin/groups?q=&status=ACTIVE\|SUSPENDED\|ARCHIVED&page=1&size=20` | Admin | Tìm kiếm và quản lý toàn bộ Nhóm cộng đồng (bao gồm cả nhóm `SUSPENDED`/`ARCHIVED` để Admin khôi phục `RESTORE_GROUP` khi cần mà không phụ thuộc Appeal) |
 | `PATCH` | `/api/v1/admin/users/{userId}/role` | Admin | Cấp/thu hồi vai trò (`{ "role": "MODERATOR", "reason": "..." }`) — nếu thu hồi `MODERATOR` tự đặt `is_on_duty = false` và nhả toàn bộ `review_claims` |
-| `PATCH` | `/api/v1/admin/users/{userId}/status` | Admin | Toàn quyền khóa/mở **mọi** tài khoản (`{ "status": "SUSPENDED" \| "ACTIVE", "reason": "..." }`, kể cả mở lại tài khoản do Moderator khóa nhầm) — ghi `audit_logs`, evict cache user; nếu `SUSPENDED` tự đặt `is_on_duty = false`, nhả toàn bộ `review_claims` và **đóng ngay toàn bộ kết nối SSE đang mở** của tài khoản bị khóa |
+| `PATCH` | `/api/v1/admin/users/{userId}/status` | Admin | Toàn quyền khóa/mở **mọi** tài khoản (`{ "status": "SUSPENDED" \| "ACTIVE", "reason": "..." }`, kể cả mở lại tài khoản do Moderator khóa nhầm) — ghi `audit_logs`, evict cache user; nếu `SUSPENDED` tự đặt `is_on_duty = false`, nhả toàn bộ `review_claims`, **đóng ngay toàn bộ kết nối SSE đang mở** và *(với `role = 'USER'`)* xả hàng chờ hàng loạt Lớp 4 |
 | `PATCH` | `/api/v1/admin/users/{userId}/duty` | Admin | Tắt cưỡng bức trạng thái trực của Moderator (`{ "onDuty": false, "reason": "..." }`) — **bắt buộc có `reason`**, ghi `audit_logs` và giải phóng ngay toàn bộ `review_claims` |
 | `GET` | `/api/v1/admin/policies` | Admin | Xem cấu hình `policy_version` hiện hành (ngưỡng 5 mức `LOW`/`REVIEW`/`HIGH`/`CRITICAL`/`UNKNOWN` và trọng số `priority_score`) |
 | `PATCH` | `/api/v1/admin/policies/active` | Admin | Cập nhật tham số chính sách và tăng `policy_version` (ghi `audit_logs`) |
@@ -323,6 +365,7 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
      {
        "entityType": "POST",
        "entityId": "post-uuid",
+       "conversationId": null,
        "contentRevision": 1,
        "visibilityStatus": "HIDDEN",
        "reviewStatus": "NOT_REQUIRED",
@@ -330,7 +373,19 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
        "updatedAt": "2026-12-18T09:40:01Z"
      }
      ```
-   - `queue.item_updated` *(gửi cho `MODERATOR` / `ADMIN`)*: thông báo có mục mới vào hàng chờ hoặc trạng thái claim/decision vừa thay đổi.
+     *(Khi `entityType = "DIRECT_MESSAGE"`, trường `conversationId` chứa UUID hội thoại để UI chat Web/Android định tuyến cập nhật tức thì.)*
+   - `queue.item_updated` *(gửi cho `MODERATOR` / `ADMIN`)*: thông báo có mục mới vào hàng chờ hoặc trạng thái claim/decision vừa thay đổi:
+     ```json
+     {
+       "entityType": "POST",
+       "entityId": "post-uuid",
+       "reviewStatus": "QUEUED",
+       "riskTier": "HIGH",
+       "priorityScore": 118.5,
+       "claimedByReviewerId": null,
+       "updatedAt": "2026-12-18T09:40:01Z"
+     }
+     ```
    - `queue.item_assigned` *(gửi đích danh tới `MODERATOR` vừa được Auto-Dispatch giao bài)*:
      ```json
      {
@@ -338,13 +393,25 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
        "entityId": "post-uuid",
        "contentRevision": 1,
        "riskTier": "HIGH",
+       "priorityScore": 118.5,
        "reviewStatus": "UNDER_REVIEW",
        "leaseUntil": "2026-12-17T08:10:00Z",
        "assignedAt": "2026-12-17T08:00:00Z"
      }
      ```
      *(Lưu ý chống treo bài: nếu kết nối SSE của Moderator đang `ON_DUTY` bị ngắt quá `2–3 phút` không nối lại, Backend tự chuyển `is_on_duty = false` và nhả toàn bộ `review_claims`.)*
-   - `dm.message_received` *(gửi `@Async` ngoài `@Transactional` tới các thành viên đang mở kết nối SSE trong hội thoại `DIRECT`/`GROUP`, loại trừ người gửi và người đã chặn người gửi)*: đẩy tin nhắn mới vào màn hình chat.
+   - `dm.message_received` *(gửi `@Async` ngoài `@Transactional` tới các thành viên đang mở kết nối SSE trong hội thoại `DIRECT`/`GROUP`, loại trừ người gửi và người đã chặn người gửi; `body` đã đi qua `ProfanityMasker`)*:
+     ```json
+     {
+       "id": "message-uuid",
+       "conversationId": "conversation-uuid",
+       "sender": { "id": "user1-uuid", "username": "user1", "displayName": "Nguyễn Minh An", "avatarUrl": null },
+       "body": "Nội dung tin nhắn (đã qua ProfanityMasker nếu có từ thô tục nặng)",
+       "media": null,
+       "visibilityStatus": "PUBLISHED",
+       "createdAt": "2026-12-18T09:40:01Z"
+     }
+     ```
 
 ---
 
@@ -382,13 +449,16 @@ Trả `{ "status": "ready", "service": "vikids-ai-service", "engine_mode": "viso
         "timestamp": "2026-12-16T09:35:00Z"
       }
     ],
+    "conversation_id": null,
+    "recent_messages": [],
     "complete": true
   }
 }
 ```
+*(Khi `entity_type = "DIRECT_MESSAGE"` có `Report`/`Appeal`: `conversation_id` chứa UUID hội thoại và `recent_messages` chứa tối đa `10` tin nhắn ngữ cảnh dạng `{ message_id, sender_id, text, has_media, timestamp }`; với ảnh chat `HIGH` tự quét không có `Report`/`Appeal`, `recent_messages` để mảng rỗng `[]`.)*
 
 ### 9.3. `POST /api/v1/moderate/multimodal` *(Chặng 6 — Caption + OCR chữ trên ảnh/meme + Visual Safety NSFW/Bạo lực)*
-**Request bổ sung thêm mảng `media_items` (chỉ nhận `IMAGE`):**
+**Request bổ sung mảng `media_items` (chỉ nhận `IMAGE`, kèm `sha256_checksum` để dedup/cache AI) và `context` tùy chọn:**
 ```json
 {
   "schema_version": "1.0",
@@ -398,10 +468,12 @@ Trả `{ "status": "ready", "service": "vikids-ai-service", "engine_mode": "viso
   "content_revision": 1,
   "text": "Caption bài viết",
   "author_id": "user-uuid",
+  "context": null,
   "media_items": [
     {
       "media_id": "media-uuid",
       "media_type": "IMAGE",
+      "sha256_checksum": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "local_path": "/shared/uploads/image-uuid.jpg"
     }
   ]
@@ -452,7 +524,7 @@ Trả `{ "status": "ready", "service": "vikids-ai-service", "engine_mode": "viso
   "analyzed_at": "2026-12-16T09:40:01Z"
 }
 ```
-> *Ghi chú `signals` chuẩn cho nhánh Hình ảnh:* `ocr_toxic_detected`, `ocr_caption_conflict`, `ocr_low_confidence`, `nsfw_detected`, `violence_detected`, `visual_safety_borderline`.
+> *Ghi chú ánh xạ lưu trữ & enum chuẩn:* `source_scores` (object) lưu vào `ai_analyses.source_scores_json`; `signals` (array) lưu vào `ai_analyses.signals_json`. Giá trị `ai_label`: `CLEAN` | `TOXIC` | `HARASSMENT` | `NSFW` | `VIOLENCE` | `UNKNOWN`; `suggested_action`: `ALLOW` | `NEEDS_REVIEW` | `FLAG` | `HOLD` | `HIDE`; `signals` nhánh Hình ảnh: `ocr_toxic_detected`, `ocr_caption_conflict`, `ocr_low_confidence`, `nsfw_detected`, `violence_detected`, `visual_safety_borderline`.
 
 ---
 

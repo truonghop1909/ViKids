@@ -1,80 +1,133 @@
 @startuml
-title Sequence Diagram - Chat 1-1 / Nhóm chat & Lá chắn RULE-S07
 
-autonumber
-hide footbox
-scale max 1100 width
-<style>
-participant {
-  Padding 8
-}
-</style>
 skinparam dpi 300
 skinparam shadowing false
+skinparam backgroundColor #FFFFFF
 skinparam defaultFontName Arial
 skinparam defaultFontSize 12
-skinparam maxMessageSize 180
-skinparam sequenceMessageAlign center
-skinparam responseMessageBelowArrow true
-skinparam ParticipantBackgroundColor #EFF6FF
-skinparam ParticipantBorderColor #2563EB
-skinparam ActorBackgroundColor #DBEAFE
-skinparam ActorBorderColor #1E3A8A
-skinparam DatabaseBackgroundColor #F8FAFC
-skinparam DatabaseBorderColor #475569
+skinparam defaultFontColor #1F2937
+skinparam roundcorner 6
+skinparam participantPadding 24
+skinparam boxPadding 10
+skinparam sequenceMessageAlign left
+skinparam ArrowThickness 1.1
+skinparam ArrowColor #2B6094
+skinparam ArrowFontColor #1F2937
+skinparam ArrowFontSize 11
 
-actor "Người gửi\n(Web/Android)" as Sender
-participant "Chat API &\nWorker (BE)" as BE
+skinparam ParticipantBackgroundColor #EBF2FA
+skinparam ParticipantBorderColor #8FB1D4
+skinparam ParticipantBorderThickness 1
+skinparam ParticipantFontColor #1F2937
+
+skinparam ActorBackgroundColor #EBF2FA
+skinparam ActorBorderColor #8FB1D4
+skinparam ActorBorderThickness 1
+skinparam ActorFontColor #1F2937
+
+skinparam DatabaseBackgroundColor #E6E7F2
+skinparam DatabaseBorderColor #9498B3
+skinparam DatabaseBorderThickness 1
+skinparam DatabaseFontColor #1F2937
+
+skinparam SequenceLifeLineBorderColor #B3C7DD
+skinparam SequenceLifeLineBorderThickness 1
+skinparam SequenceLifeLineBackgroundColor #FFFFFF
+
+skinparam SequenceGroupBackgroundColor #EBF2FA
+skinparam SequenceGroupBodyBackgroundColor #FFFFFF
+skinparam SequenceGroupBorderColor #B3C7DD
+skinparam SequenceGroupBorderThickness 1
+skinparam SequenceGroupHeaderFontColor #2B6094
+skinparam SequenceGroupFontColor #2B6094
+
+<style>
+root {
+  BackgroundColor #FFFFFF
+  FontName Arial
+  FontColor #1F2937
+  FontSize 12
+  Shadowing 0
+}
+sequenceDiagram {
+  participant {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    RoundCorner 6
+    Padding 8
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  actor {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  database {
+    BackgroundColor #E6E7F2
+    LineColor #9498B3
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  lifeline {
+    LineColor #B3C7DD
+    LineThickness 1
+    LineStyle 4
+  }
+  arrow {
+    LineColor #2B6094
+    LineThickness 1.1
+    FontColor #1F2937
+    FontSize 11
+    FontStyle plain
+    HorizontalAlignment left
+  }
+  group {
+    BackgroundColor #FFFFFF
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle plain
+  }
+  groupHeader {
+    BackgroundColor #EBF2FA
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle bold
+  }
+}
+</style>
+
+actor "Người gửi" as Sender
+participant "App A" as AppA
+participant "Chat API &\nWorker" as BE
 database "PostgreSQL 16" as DB
 participant "AI Service\n(FastAPI)" as AI
-actor "Thành viên\nChat" as Member
-actor "Moderator\n24/7" as Mod
+participant "SSE & App B /\nMod Web" as Receiver
 
-== 1. Gửi tin nhắn 1-1 (DIRECT) hoặc Nhóm chat (GROUP) ==
-Sender -> BE: POST /conversations/{id}/messages\n(Idempotency-Key; body / mediaId)
-activate BE
-BE -> DB: Kiểm tra Idempotency-Key & quyền hội thoại:\nDIRECT (bạn ACCEPTED, không BLOCKED) | GROUP (conversation_participants)
-DB --> BE: Kết quả kiểm tra
+Sender ->> AppA : Nhập tin nhắn / chọn ảnh & bấm Gửi
+AppA ->> AppA : Optimistic insert (status=SENDING)
+AppA ->> BE : POST /conversations/{id}/messages
+BE ->> DB : Kiểm tra quyền & lưu direct_messages
+BE ->> Receiver : @Async SSE dm.message_received
+BE -[#9EBAD6]>> AppA : 201 Created (văn bản dừng tại đây)
+AppA ->> Sender : Cập nhật trạng thái đã gửi
 
-alt Sai quyền (403) / Replay (200) / Xung đột Key (409)
-    BE --> Sender: 403 Forbidden / 200 Replay / 409 Conflict
-else Hợp lệ
-    BE -> DB: @Transactional: INSERT direct_messages (PUBLISHED)\n+ INSERT moderation_jobs (chỉ khi có mediaId)
-    DB --> BE: COMMIT OK
-    BE -->> Member: @Async SSE dm.message_received\n(che *** ở DTO; loại người đã BLOCKED người gửi)
-    BE --> Sender: 201 Created
+opt Tin nhắn có ảnh (Hậu kiểm RULE-S07)
+  BE ->> AI : POST /moderate/multimodal (OCR + Visual)
+  AI -[#9EBAD6]>> BE : Kết quả đánh giá (Advisory)
+  BE ->> DB : HIGH: HELD + QUEUED | CRITICAL: HIDDEN
+  BE ->> Receiver : SSE khung mờ cứng / ẩn ảnh (Cổng 1)
 end
-deactivate BE
 
-== 2. Hậu kiểm ảnh chat theo RULE-S07 (Zero-Human-Eyes) ==
-note over BE, DB: Tin thuần văn bản không quét AI tự động (chỉ quét & mở 10 tin khi có Report).
-activate BE
-BE -> DB: Worker nhận job ảnh & kiểm tra trùng sha256 (Lớp 2)
-DB --> BE: Kết quả kiểm tra sha256
-
-alt Trùng ảnh từng bị HIDE / CRITICAL (Lớp 2)
-    BE -> DB: Đặt HIDDEN + NOT_REQUIRED, audit_logs & đóng job
-    DB --> BE: COMMIT OK
-    BE -->> Member: @Async SSE moderation.updated (ẩn ngay, khóa 403/404)
-else Không trùng → Gọi AI (NGOÀI DB Transaction)
-    BE -> AI: POST /moderate/multimodal\n(OCR + Visual Safety)
-    activate AI
-    AI --> BE: 200 OK (Advisory scores) / Lỗi
-    deactivate AI
-
-    alt LOW / REVIEW / AI lỗi (UNKNOWN)
-        BE -> DB: Giữ visibility=PUBLISHED, review=NOT_REQUIRED\n(Zero-Human-Eyes)
-        DB --> BE: COMMIT OK
-    else HIGH (Visual 0.70–0.85 hoặc OCR 0.70–0.90)
-        BE -> DB: Đặt HELD_FOR_REVIEW + QUEUED (W=60, view=0),\naudit_logs & khóa tải 403/404
-        DB --> BE: COMMIT OK
-        BE -->> Member: @Async SSE moderation.updated\n(Khung mờ cứng, không nút mở xem)
-        BE -->> Mod: Auto-Dispatch Cổng 1 (chỉ 1 ảnh, context=[])
-    else CRITICAL ảnh chat (Visual ≥ 0.85 hoặc OCR/Text ≥ 0.90)
-        BE -> DB: Tự xóa mềm HIDDEN + NOT_REQUIRED,\naudit_logs & khóa tải 403/404
-        DB --> BE: COMMIT OK
-        BE -->> Member: @Async SSE moderation.updated\n(ẩn ngay; Mod chỉ xem khi có Appeal)
-    end
-end
-deactivate BE
 @enduml

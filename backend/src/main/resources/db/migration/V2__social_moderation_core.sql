@@ -1,6 +1,6 @@
 -- V2: Mo rong schema cot loi mang xa hoi & kiem duyet (Chặng 2 - P2-02)
 -- Khong chinh sua V1__init_schema.sql (RULE-D02); khong tao bang groups hay FK posts.group_id (thuoc V3 - P2-03).
--- Tong so bang sau V2: 11 bang (6 bang V1 + 5 bang moi: post_media, moderation_decisions, review_claims, reports, appeals).
+-- Tong so bang sau V2: 12 bang (6 bang V1 + 6 bang moi: user_profiles, post_media, moderation_decisions, review_claims, reports, appeals).
 
 -- =============================================================================
 -- 1. Extensions ho tro tim kiem tieng Viet (pg_trgm & unaccent)
@@ -12,11 +12,8 @@ CREATE EXTENSION IF NOT EXISTS unaccent;
 -- 2. Mo rong 6 bang hien co tu V1
 -- =============================================================================
 
--- 2.1. users: ho so co ban & hang cho kiem duyet tai khoan bi bao cao (is_on_duty thuoc V5)
+-- 2.1. users: hang cho kiem duyet tai khoan bi bao cao (cot ho so da tach sang user_profiles; is_on_duty thuoc V5)
 ALTER TABLE users
-    ADD COLUMN display_name   VARCHAR(100)     NULL,
-    ADD COLUMN bio            TEXT             NULL,
-    ADD COLUMN avatar_url     VARCHAR(255)     NULL,
     ADD COLUMN review_status  VARCHAR(32)      NOT NULL DEFAULT 'NOT_REQUIRED',
     ADD COLUMN report_count   INT              NOT NULL DEFAULT 0,
     ADD COLUMN priority_score DOUBLE PRECISION NOT NULL DEFAULT 0,
@@ -105,6 +102,10 @@ ALTER TABLE moderation_jobs
     ADD COLUMN next_retry_at             TIMESTAMP WITH TIME ZONE NULL;
 
 -- Drop va tao lai constraints tu V1 de ho tro DIRECT_MESSAGE va FAILED_PERMANENTLY (RULE-D02)
+UPDATE moderation_jobs
+SET status = 'FAILED_PERMANENTLY'
+WHERE status = 'FAILED';
+
 ALTER TABLE moderation_jobs
     DROP CONSTRAINT ck_jobs_entity,
     ADD CONSTRAINT ck_jobs_entity CHECK (
@@ -116,27 +117,41 @@ ALTER TABLE moderation_jobs
     ),
     ADD CONSTRAINT ck_jobs_outcome CHECK (
         outcome IS NULL OR outcome IN ('APPLIED', 'STALE_IGNORED', 'FAILED')
+    ),
+    ADD CONSTRAINT ck_jobs_counters CHECK (
+        attempts >= 0 AND content_revision >= 1 AND expected_decision_version >= 1
     );
 
--- 2.5. ai_analyses: bo sung 5 cot thieu tu V1, noi ai_label va chuyen signals_json sang JSONB
+-- 2.5. ai_analyses: bo sung 5 cot thieu tu V1, source_scores_json, noi ai_label va chuyen signals_json sang JSONB
 -- Phai DROP DEFAULT dang TEXT truoc khi ep kieu JSONB de tranh loi cast tu dong tren PostgreSQL
 ALTER TABLE ai_analyses
-    ADD COLUMN entity_type      VARCHAR(32)      NULL,
-    ADD COLUMN entity_id        UUID             NULL,
-    ADD COLUMN content_revision INT              NULL,
-    ADD COLUMN lexicon_version  VARCHAR(64)      NULL,
-    ADD COLUMN threshold        DOUBLE PRECISION NULL,
+    ADD COLUMN entity_type        VARCHAR(32)      NULL,
+    ADD COLUMN entity_id          UUID             NULL,
+    ADD COLUMN content_revision   INT              NULL,
+    ADD COLUMN lexicon_version    VARCHAR(64)      NULL,
+    ADD COLUMN threshold          DOUBLE PRECISION NULL,
+    ADD COLUMN source_scores_json JSONB            NOT NULL DEFAULT '{}'::jsonb,
     ALTER COLUMN ai_label TYPE VARCHAR(32),
     ALTER COLUMN signals_json DROP DEFAULT,
     ALTER COLUMN signals_json TYPE JSONB USING signals_json::jsonb,
     ALTER COLUMN signals_json SET DEFAULT '[]'::jsonb,
     ADD CONSTRAINT ck_ai_analyses_entity_type CHECK (
         entity_type IS NULL OR entity_type IN ('POST', 'COMMENT', 'DIRECT_MESSAGE')
+    ),
+    ADD CONSTRAINT ck_ai_analyses_authority CHECK (
+        decision_authority = 'advisory'
+    ),
+    ADD CONSTRAINT ck_ai_analyses_toxicity CHECK (
+        toxicity_score >= 0.0 AND toxicity_score <= 1.0
+    ),
+    ADD CONSTRAINT ck_ai_analyses_signals_array CHECK (
+        jsonb_typeof(signals_json) = 'array'
     );
 
--- 2.6. audit_logs: noi entity_type du 5 loai (+ thuc the quan tri) & cho phep after_visibility NULL cho thao tac Admin/Mod
+-- 2.6. audit_logs: noi entity_type du 7 loai, noi reason len VARCHAR(1000) khop moderation_decisions/reports/appeals & cho phep after_visibility NULL
 ALTER TABLE audit_logs
     ALTER COLUMN entity_type TYPE VARCHAR(32),
+    ALTER COLUMN reason TYPE VARCHAR(1000),
     ALTER COLUMN after_visibility DROP NOT NULL,
     ADD COLUMN content_revision INT         NULL,
     ADD COLUMN decision_version INT         NULL,
@@ -144,13 +159,43 @@ ALTER TABLE audit_logs
     ADD COLUMN details_json     JSONB       NOT NULL DEFAULT '{}'::jsonb,
     ADD CONSTRAINT ck_audit_logs_entity_type CHECK (
         entity_type IN ('POST', 'COMMENT', 'DIRECT_MESSAGE', 'USER', 'GROUP', 'POLICY', 'SYSTEM')
+    ),
+    ADD CONSTRAINT ck_audit_logs_reason_not_blank CHECK (
+        NULLIF(BTRIM(reason), '') IS NOT NULL
     );
 
 -- =============================================================================
--- 3. Tao moi 5 bang cot loi (nang tong CSDL tu 6 -> 11 bang)
+-- 3. Tao moi 6 bang cot loi (nang tong CSDL tu 6 -> 12 bang)
 -- =============================================================================
 
--- 3.1. post_media: dung chung cho bai viet (post_id) va tin nhan chat (post_id NULL), luon <= 5MB sau strip EXIF/nen (RULE-S05)
+-- 3.1. user_profiles: tach ho so ca nhan 1-1 khoi users (giu gon bang xac thuc & tranh nap JSONB o API danh sach - RULE-P01)
+CREATE TABLE user_profiles (
+    user_id      UUID         PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    display_name VARCHAR(100) NULL,
+    bio          VARCHAR(500) NULL,
+    avatar_url   VARCHAR(500) NULL,
+    cover_url    VARCHAR(500) NULL,
+    grade_level  VARCHAR(20)  NULL,
+    gender       VARCHAR(20)  NULL,
+    interests    JSONB        NOT NULL DEFAULT '[]'::jsonb,
+    updated_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_user_profiles_grade_level CHECK (
+        grade_level IS NULL OR grade_level IN ('PRIMARY', 'SECONDARY', 'HIGH_SCHOOL', 'UNIVERSITY')
+    ),
+    CONSTRAINT ck_user_profiles_gender CHECK (
+        gender IS NULL OR gender IN ('UNSPECIFIED', 'MALE', 'FEMALE')
+    ),
+    CONSTRAINT ck_user_profiles_interests_array CHECK (
+        jsonb_typeof(interests) = 'array'
+    )
+);
+
+-- Backfill an toan cho cac tai khoan da ton tai tu V1 tranh mat dong khi JOIN user_profiles
+INSERT INTO user_profiles (user_id)
+SELECT id FROM users
+ON CONFLICT (user_id) DO NOTHING;
+
+-- 3.2. post_media: dung chung cho bai viet (post_id) va tin nhan chat (post_id NULL), luon <= 5MB sau strip EXIF/nen (RULE-S05)
 CREATE TABLE post_media (
     id                 UUID PRIMARY KEY,
     post_id            UUID         NULL REFERENCES posts(id),
@@ -169,7 +214,7 @@ CREATE TABLE post_media (
     CONSTRAINT ck_post_media_size CHECK (file_size_bytes > 0 AND file_size_bytes <= 5242880)
 );
 
--- 3.2. moderation_decisions (append-only - RULE-A06): tach biet human_label & edge_case_tags_json voi AI (RULE-A04)
+-- 3.3. moderation_decisions (append-only - RULE-A06): tach biet human_label & edge_case_tags_json voi AI (RULE-A04)
 -- Cho phep human_label, before_visibility, after_visibility NULL vi tuy chon voi USER/GROUP (content_revision = 0)
 CREATE TABLE moderation_decisions (
     id                  UUID PRIMARY KEY,
@@ -199,12 +244,16 @@ CREATE TABLE moderation_decisions (
     CONSTRAINT ck_mod_decisions_versions CHECK (
         content_revision >= 0 AND decision_version >= 1
     ),
+    CONSTRAINT uq_mod_decisions_entity_version UNIQUE (entity_type, entity_id, decision_version),
+    CONSTRAINT ck_mod_decisions_tags_array CHECK (
+        jsonb_typeof(edge_case_tags_json) = 'array'
+    ),
     CONSTRAINT ck_mod_decisions_reason_not_blank CHECK (
         NULLIF(BTRIM(reason), '') IS NOT NULL
     )
 );
 
--- 3.3. review_claims: khoa mem chong 2 kiem duyet vien xu ly trung mot muc (lease 10 phut)
+-- 3.4. review_claims: khoa mem chong 2 kiem duyet vien xu ly trung mot muc (lease 10 phut)
 CREATE TABLE review_claims (
     entity_type            VARCHAR(32) NOT NULL,
     entity_id              UUID        NOT NULL,
@@ -219,7 +268,7 @@ CREATE TABLE review_claims (
     CONSTRAINT ck_review_claims_revision CHECK (content_revision >= 0)
 );
 
--- 3.4. reports: ho tro du 5 loai; dung 2 Partial Unique Index tach biet thay cho UNIQUE toan bang (RULE-S06)
+-- 3.5. reports: ho tro du 5 loai; dung 2 Partial Unique Index tach biet thay cho UNIQUE toan bang (RULE-S06)
 CREATE TABLE reports (
     id               UUID PRIMARY KEY,
     entity_type      VARCHAR(32)   NOT NULL,
@@ -237,7 +286,7 @@ CREATE TABLE reports (
     CONSTRAINT ck_reports_reason_not_blank CHECK (NULLIF(BTRIM(reason), '') IS NOT NULL)
 );
 
--- 3.5. appeals: khang nghi cho noi dung (POST/COMMENT/DIRECT_MESSAGE) & nhom bi dinh chi (GROUP)
+-- 3.6. appeals: khang nghi cho noi dung (POST/COMMENT/DIRECT_MESSAGE) & nhom bi dinh chi (GROUP)
 CREATE TABLE appeals (
     id                        UUID PRIMARY KEY,
     entity_type               VARCHAR(32)   NOT NULL,
@@ -254,27 +303,43 @@ CREATE TABLE appeals (
     created_at                TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_appeals_entity_decision UNIQUE (entity_type, entity_id, content_revision, appealed_decision_version),
     CONSTRAINT ck_appeals_entity_type CHECK (
-        entity_type IN ('POST', 'COMMENT', 'DIRECT_MESSAGE', 'USER', 'GROUP')
+        entity_type IN ('POST', 'COMMENT', 'DIRECT_MESSAGE', 'GROUP')
     ),
     CONSTRAINT ck_appeals_status CHECK (status IN ('OPEN', 'RESOLVED')),
     CONSTRAINT ck_appeals_outcome CHECK (outcome IS NULL OR outcome IN ('UPHELD', 'REJECTED')),
     CONSTRAINT ck_appeals_versions CHECK (content_revision >= 0 AND appealed_decision_version >= 1),
-    CONSTRAINT ck_appeals_reason_not_blank CHECK (NULLIF(BTRIM(reason), '') IS NOT NULL)
+    CONSTRAINT ck_appeals_reason_not_blank CHECK (NULLIF(BTRIM(reason), '') IS NOT NULL),
+    CONSTRAINT ck_appeals_resolved_complete CHECK (
+        status = 'OPEN'
+        OR (
+            outcome IS NOT NULL
+            AND resolved_by IS NOT NULL
+            AND resolved_at IS NOT NULL
+            AND NULLIF(BTRIM(resolution_reason), '') IS NOT NULL
+        )
+    )
 );
 
 -- =============================================================================
 -- 4. Chi muc (Indexes): Hang cho uu tien, FK, Idempotency, Chong spam & pg_trgm
 -- =============================================================================
 
--- users: hang cho bao cao tai khoan & tim kiem nguoi dung theo username/display_name
+-- users & user_profiles: hang cho bao cao tai khoan & 2 GIN index pg_trgm tach biet phuc vu tim kiem nguoi dung
 CREATE INDEX idx_users_moderation_queue
     ON users (review_status, priority_score DESC, created_at ASC)
     WHERE review_status IN ('QUEUED', 'UNDER_REVIEW');
 
-CREATE INDEX idx_users_search_trgm
-    ON users USING gin (username gin_trgm_ops, display_name gin_trgm_ops);
+CREATE INDEX idx_users_username_trgm
+    ON users USING gin (username gin_trgm_ops);
 
--- posts: idempotency, hang cho uu tien, FK author/shared_post & tim kiem body pg_trgm
+CREATE INDEX idx_user_profiles_display_name_trgm
+    ON user_profiles USING gin (display_name gin_trgm_ops);
+
+-- posts: tao lai idx_posts_feed kem tie-breaker id DESC, idempotency, hang cho uu tien, FK author/shared_post & tim kiem body pg_trgm
+DROP INDEX IF EXISTS idx_posts_feed;
+CREATE INDEX idx_posts_feed
+    ON posts (visibility_status, created_at DESC, id DESC);
+
 CREATE UNIQUE INDEX uq_posts_author_create_key
     ON posts (author_id, create_key)
     WHERE create_key IS NOT NULL;
@@ -292,7 +357,11 @@ CREATE INDEX idx_posts_shared_post_id
 CREATE INDEX idx_posts_body_trgm
     ON posts USING gin (body gin_trgm_ops);
 
--- comments: idempotency, hang cho uu tien & FK parent/author
+-- comments: tao lai idx_comments_post kem tie-breaker id ASC, idempotency, hang cho uu tien & FK parent/author
+DROP INDEX IF EXISTS idx_comments_post;
+CREATE INDEX idx_comments_post
+    ON comments (post_id, created_at ASC, id ASC);
+
 CREATE UNIQUE INDEX uq_comments_author_create_key
     ON comments (author_id, create_key)
     WHERE create_key IS NOT NULL;
@@ -315,8 +384,12 @@ CREATE UNIQUE INDEX uq_jobs_active_revision
 CREATE INDEX idx_jobs_worker_poll
     ON moderation_jobs (status, next_retry_at, created_at);
 
--- ai_analyses & audit_logs: FK va truy vet timeline theo thuc the
-CREATE INDEX idx_ai_analyses_job_id
+CREATE INDEX idx_jobs_processing_lease
+    ON moderation_jobs (lease_until)
+    WHERE status = 'PROCESSING';
+
+-- ai_analyses & audit_logs: 1-0..1 unique job_id va truy vet timeline theo thuc the
+CREATE UNIQUE INDEX uq_ai_analyses_job_id
     ON ai_analyses (job_id);
 
 CREATE INDEX idx_ai_analyses_entity
@@ -366,7 +439,7 @@ CREATE UNIQUE INDEX uq_reports_entity_open
     WHERE entity_type IN ('USER', 'GROUP') AND status = 'OPEN';
 
 CREATE INDEX idx_reports_entity_status
-    ON reports (entity_type, entity_id, status);
+    ON reports (entity_type, entity_id, status, created_at ASC);
 
 CREATE INDEX idx_reports_reporter_id
     ON reports (reporter_id);
