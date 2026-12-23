@@ -26,6 +26,31 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-23 09:46] — `P2-02 / RBAC / DOC` — Đồng bộ chuẩn hóa RBAC (`roles`, `user_roles`, `permissions`) & đổi tên 4 bảng (`profiles`, `media_files`, `moderation_claims`, `harassment_events`) trên `V2` và toàn bộ tài liệu (21 → 24 bảng)
+- **Phạm vi / Tầng:** `DB` / `DOC`
+- **Đã hoàn thành:**
+  - **Cập nhật Flyway `V2__social_moderation_core.sql` (giữ nguyên 100% `V1__init_schema.sql`):**
+    - Đổi tên 3 bảng mới trong `V2` kèm toàn bộ CHECK constraint, backfill, comment và chỉ mục: `user_profiles` → `profiles` (`idx_profiles_display_name_trgm`), `post_media` → `media_files` (`idx_media_files_post_id`, `idx_media_files_uploader_id`, `idx_media_files_sha256`, `idx_media_files_orphan_created_at`), `review_claims` → `moderation_claims` (`idx_moderation_claims_reviewer_id`, `idx_moderation_claims_lease_until`).
+    - Hoàn thiện cụm 3 bảng RBAC chuẩn hóa (`roles`, `user_roles`, `permissions`), seed 3 vai trò (`USER`, `MODERATOR`, `ADMIN`), backfill `users.role` → `user_roles`, seed **60 quyền** tách biệt (Strict Role Separation), gỡ `ck_users_role` + `DROP COLUMN role` và bổ sung `idx_permissions_role_id` trên `permissions(role_id)`.
+  - **Đồng bộ toàn bộ bộ tài liệu nguồn, checklist review & bộ sơ đồ (Phiên 2–5, tổng 21 → 24 bảng):**
+    - Cập nhật nguồn chân lý CSDL `docs/03-database-design.md` (ERD Mermaid, đặc tả 24 bảng, bảng chỉ mục, kế hoạch `V2`–`V5` gồm `harassment_events` ở `V4` và partial index `is_on_duty` kết hợp `user_roles` ở `V5`).
+    - Đồng bộ bộ tài liệu nghiệp vụ, API và quy chuẩn (`docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/04-api-contracts.md`, `docs/05-project-rules.md`) — bảo toàn 100% URL endpoint, cấu trúc JSON `camelCase`, Publish-First, Advisory-Only AI, `RULE-S07` và chống spam 5 lớp.
+    - Đồng bộ tài liệu tổng quan, cây thư mục, danh sách task và checklist review (`AGENTS.md`, `README.md`, `docs/architecture.md`, `docs/06-project-structure.md` với `ProfileEntity`/`ProfileRepository`, `MediaFileEntity`/`MediaFileRepository`, `ModerationClaimEntity`/`ModerationClaimRepository`, `HarassmentEventEntity`/`HarassmentEventRepository`, `ModerationClaimConflictTest`, `vikids-erd-24-tables.dbml`, `docs/07-implementation-tasks.md` và `.agents/skills/vikids-code-review/SKILL.md`).
+    - Đồng bộ bộ sơ đồ CSDL & Sequence (`docs/diagrams/Database/erd-00-overview.puml`, `erd-01-social-and-groups.puml`, `erd-02-moderation-ai-audit.puml`, `vikids-erd-24-tables.dbml`, `docs/diagrams/Sequences/seq-01-publish-first-upload.puml`, `seq-02-async-ai-moderation.puml`, `seq-04-moderator-247.puml`).
+- **Tệp thay đổi chính:**
+  - `backend/src/main/resources/db/migration/V2__social_moderation_core.sql`
+  - `docs/03-database-design.md`
+  - `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/04-api-contracts.md`, `docs/05-project-rules.md`
+  - `AGENTS.md`, `README.md`, `docs/architecture.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`, `.agents/skills/vikids-code-review/SKILL.md`
+  - `docs/diagrams/Database/erd-00-overview.puml`, `docs/diagrams/Database/erd-01-social-and-groups.puml`, `docs/diagrams/Database/erd-02-moderation-ai-audit.puml`, `docs/diagrams/Database/vikids-erd-24-tables.dbml`
+  - `docs/diagrams/Sequences/seq-01-publish-first-upload.puml`, `docs/diagrams/Sequences/seq-02-async-ai-moderation.puml`, `docs/diagrams/Sequences/seq-04-moderator-247.puml`
+- **Kết quả kiểm thử / xác minh:**
+  - Reset PostgreSQL 16.16 Docker sạch (`docker compose down -v` → `docker compose up -d`) & chạy `.\backend\mvnw.cmd -f backend\pom.xml test`: **PASS** (`Tests run: 1, Failures: 0, Errors: 0`, Flyway `V1` + `V2` áp dụng sạch lên `v2`, Hibernate `ddl-auto=validate` PASS).
+  - Truy vấn `psql`: đúng **15 bảng** trong `public` sau `V2` (`users`, `profiles`, `roles`, `user_roles`, `permissions`, `posts`, `comments`, `media_files`, `moderation_jobs`, `ai_analyses`, `moderation_decisions`, `moderation_claims`, `reports`, `appeals`, `audit_logs`), `users` không còn cột `role`, `roles` đủ 3 dòng, `permissions` đủ 60 dòng và đủ 9 chỉ mục mục tiêu (`idx_profiles_*`, `idx_media_files_*`, `idx_moderation_claims_*`, `idx_user_roles_role_id`, `idx_permissions_role_id`).
+  - Quét toàn văn các tệp tài liệu, skill và sơ đồ hoạt động (trừ lịch sử cũ trong `08-progress-log.md`): **0** điểm sót tên bảng cũ (`user_profiles`, `post_media`, `review_claims`, `attack_events`) hay `21 bảng`.
+- **Bước tiếp theo:**
+  - Commit đợt chuẩn hóa RBAC 3 bảng & đổi tên 4 bảng (24 bảng), sau đó tiếp tục triển khai `P2-03` (`V3__social_interactions_and_chat.sql`) và `P2-04`.
+
 ### [2026-12-23 09:00] — `P2-02 / RBAC / DOC` — Chuẩn hóa cụm RBAC 3 bảng (`roles` — `user_roles` — `permissions`) trong Flyway `V2` & đồng bộ toàn bộ tài liệu (21 → 24 bảng)
 - **Phạm vi / Tầng:** `DB` / `BE` / `DOC`
 - **Đã hoàn thành:**

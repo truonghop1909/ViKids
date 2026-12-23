@@ -138,7 +138,7 @@ package "Hàng đợi & Phân tích AI Advisory-Only (3 bảng)" as PkgAi {
     * analyzed_at : timestamptz
   }
 
-  entity "attack_events" as attack_events {
+  entity "harassment_events" as harassment_events {
     * id : uuid <<PK>>
     --
     * ai_analysis_id : uuid <<FK>>
@@ -176,7 +176,7 @@ package "Kiểm duyệt viên 24/7, Báo cáo, Kháng nghị & Audit (5 bảng)"
     * decided_at : timestamptz
   }
 
-  entity "review_claims" as review_claims {
+  entity "moderation_claims" as moderation_claims {
     * entity_type : varchar(32) <<PK>>
     * entity_id : uuid <<PK>>
     --
@@ -238,10 +238,10 @@ package "Kiểm duyệt viên 24/7, Báo cáo, Kháng nghị & Audit (5 bảng)"
 ' KHÓA NGOẠI CỨNG (NÉT LIỀN)
 ' =============================================================================
 mod_jobs ||--o| ai_analyses : job_id (produces)
-ai_analyses ||--o{ attack_events : ai_analysis_id
+ai_analyses ||--o{ harassment_events : ai_analysis_id
 
 users ||--o{ mod_decisions : reviewer_id
-users ||--o{ review_claims : reviewer_id
+users ||--o{ moderation_claims : reviewer_id
 users ||--o{ reports : reporter_id
 users ||--o{ appeals : author_id / resolved_by
 users |o--o{ audit_logs : actor_id
@@ -267,7 +267,7 @@ note bottom of PkgHuman
   <b>Quy tắc bất biến & Liên kết đa hình (entity_type + entity_id):</b>
   • <b>Append-Only:</b> ai_analyses, moderation_decisions, audit_logs (không UPDATE / DELETE).
   • <b>Phạm vi đa hình:</b> 5 loại (POST, COMMENT, DIRECT_MESSAGE, USER, GROUP) cho moderation_decisions,
-    review_claims, reports; 4 loại (không gồm USER) cho appeals; 7 loại (+ POLICY, SYSTEM) cho audit_logs.
+    moderation_claims, reports; 4 loại (không gồm USER) cho appeals; 7 loại (+ POLICY, SYSTEM) cho audit_logs.
   • <b>reports:</b> dùng 2 Partial Unique Index (uq_reports_content_revision & uq_reports_entity_open)
     để chặn trùng trong cùng đợt nhưng cho phép báo cáo lại khi USER/GROUP tái phạm sau RESOLVED.
 end note

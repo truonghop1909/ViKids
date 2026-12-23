@@ -126,7 +126,7 @@ else Gọi AI ngoài DB Transaction
   AI -[#9EBAD6]>> Worker : Advisory score (hoặc Retry / UNKNOWN)
   Worker ->> Policy : Chấm 5 mức rủi ro & priority_score
   Worker ->> DB : Lưu ai_analyses, cập nhật trạng thái (Revision/Decision Guard) & audit
-  Worker ->> DB : Auto-Dispatch (SKIP LOCKED → review_claims, khi QUEUED)
+  Worker ->> DB : Auto-Dispatch (SKIP LOCKED → moderation_claims, khi QUEUED)
   Worker ->> SSE : Phát moderation.updated / queue.item_assigned
 end
 
