@@ -1,6 +1,6 @@
 -- V2: Mo rong schema cot loi RBAC, mang xa hoi & kiem duyet (Chặng 2 - P2-02)
 -- Khong chinh sua V1__init_schema.sql (RULE-D02); khong tao bang groups hay FK posts.group_id (thuoc V3 - P2-03).
--- Tong so bang sau V2: 15 bang (6 bang V1 + 9 bang moi: roles, user_roles, permissions, user_profiles, post_media, moderation_decisions, review_claims, reports, appeals).
+-- Tong so bang sau V2: 15 bang (6 bang V1 + 9 bang moi: roles, user_roles, permissions, profiles, media_files, moderation_decisions, moderation_claims, reports, appeals).
 
 -- =============================================================================
 -- 1. Extensions ho tro tim kiem tieng Viet (pg_trgm & unaccent)
@@ -12,7 +12,7 @@ CREATE EXTENSION IF NOT EXISTS unaccent;
 -- 2. Mo rong 6 bang hien co tu V1
 -- =============================================================================
 
--- 2.1. users: hang cho kiem duyet tai khoan bi bao cao (cot ho so da tach sang user_profiles; is_on_duty thuoc V5)
+-- 2.1. users: hang cho kiem duyet tai khoan bi bao cao (cot ho so da tach sang profiles; is_on_duty thuoc V5)
 ALTER TABLE users
     ADD COLUMN review_status  VARCHAR(32)      NOT NULL DEFAULT 'NOT_REQUIRED',
     ADD COLUMN report_count   INT              NOT NULL DEFAULT 0,
@@ -293,8 +293,8 @@ ALTER TABLE users
     DROP CONSTRAINT IF EXISTS ck_users_role,
     DROP COLUMN role;
 
--- 3.2. user_profiles: tach ho so ca nhan 1-1 khoi users (giu gon bang xac thuc & tranh nap JSONB o API danh sach - RULE-P01)
-CREATE TABLE user_profiles (
+-- 3.2. profiles: tach ho so ca nhan 1-1 khoi users (giu gon bang xac thuc & tranh nap JSONB o API danh sach - RULE-P01)
+CREATE TABLE profiles (
     user_id      UUID         PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     display_name VARCHAR(100) NULL,
     bio          VARCHAR(500) NULL,
@@ -304,24 +304,24 @@ CREATE TABLE user_profiles (
     gender       VARCHAR(20)  NULL,
     interests    JSONB        NOT NULL DEFAULT '[]'::jsonb,
     updated_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    CONSTRAINT ck_user_profiles_grade_level CHECK (
+    CONSTRAINT ck_profiles_grade_level CHECK (
         grade_level IS NULL OR grade_level IN ('PRIMARY', 'SECONDARY', 'HIGH_SCHOOL', 'UNIVERSITY')
     ),
-    CONSTRAINT ck_user_profiles_gender CHECK (
+    CONSTRAINT ck_profiles_gender CHECK (
         gender IS NULL OR gender IN ('UNSPECIFIED', 'MALE', 'FEMALE')
     ),
-    CONSTRAINT ck_user_profiles_interests_array CHECK (
+    CONSTRAINT ck_profiles_interests_array CHECK (
         jsonb_typeof(interests) = 'array'
     )
 );
 
--- Backfill an toan cho cac tai khoan da ton tai tu V1 tranh mat dong khi JOIN user_profiles
-INSERT INTO user_profiles (user_id)
+-- Backfill an toan cho cac tai khoan da ton tai tu V1 tranh mat dong khi JOIN profiles
+INSERT INTO profiles (user_id)
 SELECT id FROM users
 ON CONFLICT (user_id) DO NOTHING;
 
--- 3.3. post_media: dung chung cho bai viet (post_id) va tin nhan chat (post_id NULL), luon <= 5MB sau strip EXIF/nen (RULE-S05)
-CREATE TABLE post_media (
+-- 3.3. media_files: dung chung cho bai viet (post_id) va tin nhan chat (post_id NULL), luon <= 5MB sau strip EXIF/nen (RULE-S05)
+CREATE TABLE media_files (
     id                 UUID PRIMARY KEY,
     post_id            UUID         NULL REFERENCES posts(id),
     uploader_id        UUID         NOT NULL REFERENCES users(id),
@@ -334,9 +334,9 @@ CREATE TABLE post_media (
     ocr_boxes_json     JSONB        NULL,
     visual_safety_json JSONB        NULL,
     created_at         TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT ck_post_media_type CHECK (media_type IN ('IMAGE')),
-    CONSTRAINT ck_post_media_mime CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
-    CONSTRAINT ck_post_media_size CHECK (file_size_bytes > 0 AND file_size_bytes <= 5242880)
+    CONSTRAINT ck_media_files_type CHECK (media_type IN ('IMAGE')),
+    CONSTRAINT ck_media_files_mime CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+    CONSTRAINT ck_media_files_size CHECK (file_size_bytes > 0 AND file_size_bytes <= 5242880)
 );
 
 -- 3.4. moderation_decisions (append-only - RULE-A06): tach biet human_label & edge_case_tags_json voi AI (RULE-A04)
@@ -378,8 +378,8 @@ CREATE TABLE moderation_decisions (
     )
 );
 
--- 3.5. review_claims: khoa mem chong 2 kiem duyet vien xu ly trung mot muc (lease 10 phut)
-CREATE TABLE review_claims (
+-- 3.5. moderation_claims: khoa mem chong 2 kiem duyet vien xu ly trung mot muc (lease 10 phut)
+CREATE TABLE moderation_claims (
     entity_type            VARCHAR(32) NOT NULL,
     entity_id              UUID        NOT NULL,
     content_revision       INT         NOT NULL,
@@ -387,10 +387,10 @@ CREATE TABLE review_claims (
     previous_review_status VARCHAR(32) NOT NULL,
     lease_until            TIMESTAMP WITH TIME ZONE NOT NULL,
     PRIMARY KEY (entity_type, entity_id),
-    CONSTRAINT ck_review_claims_entity_type CHECK (
+    CONSTRAINT ck_moderation_claims_entity_type CHECK (
         entity_type IN ('POST', 'COMMENT', 'DIRECT_MESSAGE', 'USER', 'GROUP')
     ),
-    CONSTRAINT ck_review_claims_revision CHECK (content_revision >= 0)
+    CONSTRAINT ck_moderation_claims_revision CHECK (content_revision >= 0)
 );
 
 -- 3.6. reports: ho tro du 5 loai; dung 2 Partial Unique Index tach biet thay cho UNIQUE toan bang (RULE-S06)
@@ -457,7 +457,10 @@ CREATE INDEX idx_user_roles_assigned_by
     ON user_roles (assigned_by)
     WHERE assigned_by IS NOT NULL;
 
--- users & user_profiles: hang cho bao cao tai khoan & 2 GIN index pg_trgm tach biet phuc vu tim kiem nguoi dung
+CREATE INDEX idx_permissions_role_id
+    ON permissions (role_id);
+
+-- users & profiles: hang cho bao cao tai khoan & 2 GIN index pg_trgm tach biet phuc vu tim kiem nguoi dung
 CREATE INDEX idx_users_moderation_queue
     ON users (review_status, priority_score DESC, created_at ASC)
     WHERE review_status IN ('QUEUED', 'UNDER_REVIEW');
@@ -465,8 +468,8 @@ CREATE INDEX idx_users_moderation_queue
 CREATE INDEX idx_users_username_trgm
     ON users USING gin (username gin_trgm_ops);
 
-CREATE INDEX idx_user_profiles_display_name_trgm
-    ON user_profiles USING gin (display_name gin_trgm_ops);
+CREATE INDEX idx_profiles_display_name_trgm
+    ON profiles USING gin (display_name gin_trgm_ops);
 
 -- posts: tao lai idx_posts_feed kem tie-breaker id DESC, idempotency, hang cho uu tien, FK author/shared_post & tim kiem body pg_trgm
 DROP INDEX IF EXISTS idx_posts_feed;
@@ -536,32 +539,32 @@ CREATE INDEX idx_audit_logs_actor_id
     ON audit_logs (actor_id)
     WHERE actor_id IS NOT NULL;
 
--- post_media: FK, chan lai anh trung sha256 hien van dang HIDDEN khong goi AI (Lop 2 chong spam - RULE-S06) & don anh mo coi 24h
-CREATE INDEX idx_post_media_post_id
-    ON post_media (post_id);
+-- media_files: FK, chan lai anh trung sha256 hien van dang HIDDEN khong goi AI (Lop 2 chong spam - RULE-S06) & don anh mo coi 24h
+CREATE INDEX idx_media_files_post_id
+    ON media_files (post_id);
 
-CREATE INDEX idx_post_media_uploader_id
-    ON post_media (uploader_id);
+CREATE INDEX idx_media_files_uploader_id
+    ON media_files (uploader_id);
 
-CREATE INDEX idx_post_media_sha256
-    ON post_media (sha256_checksum);
+CREATE INDEX idx_media_files_sha256
+    ON media_files (sha256_checksum);
 
-CREATE INDEX idx_post_media_orphan_created
-    ON post_media (created_at)
+CREATE INDEX idx_media_files_orphan_created_at
+    ON media_files (created_at)
     WHERE post_id IS NULL;
 
--- moderation_decisions & review_claims
+-- moderation_decisions & moderation_claims
 CREATE INDEX idx_mod_decisions_entity
     ON moderation_decisions (entity_type, entity_id, decided_at DESC);
 
 CREATE INDEX idx_mod_decisions_reviewer_id
     ON moderation_decisions (reviewer_id);
 
-CREATE INDEX idx_review_claims_reviewer_id
-    ON review_claims (reviewer_id);
+CREATE INDEX idx_moderation_claims_reviewer_id
+    ON moderation_claims (reviewer_id);
 
-CREATE INDEX idx_review_claims_lease_until
-    ON review_claims (lease_until);
+CREATE INDEX idx_moderation_claims_lease_until
+    ON moderation_claims (lease_until);
 
 -- reports: 2 Partial Unique Index tach biet tranh loi 23505 khi USER/GROUP tai pham sau RESOLVED (RULE-S06)
 CREATE UNIQUE INDEX uq_reports_content_revision
