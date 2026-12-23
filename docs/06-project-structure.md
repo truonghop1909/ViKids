@@ -171,11 +171,11 @@ backend/
     │   │   │   ├── TokenBlacklistService.java  # Thu hồi JWT vào Cache tới hết hạn khi logout / đổi mật khẩu / đổi vai trò
     │   │   │   ├── JwtTokenProvider.java
     │   │   │   └── JwtAuthenticationFilter.java
-    │   │   ├── user/                           # Tài khoản & hồ sơ cá nhân 1–1 (user_profiles)
+    │   │   ├── user/                           # Tài khoản & hồ sơ cá nhân 1–1 (profiles)
     │   │   │   ├── UserEntity.java             # Không còn cột role (đã tách sang user_roles ở V2)
-    │   │   │   ├── UserProfileEntity.java      # Quan hệ @OneToOne + @MapsId với UserEntity (9 cột)
+    │   │   │   ├── ProfileEntity.java      # Quan hệ @OneToOne + @MapsId với UserEntity (9 cột)
     │   │   │   ├── UserRepository.java
-    │   │   │   ├── UserProfileRepository.java
+    │   │   │   ├── ProfileRepository.java
     │   │   │   ├── UserController.java
     │   │   │   ├── UserService.java
     │   │   │   └── UserDtos.java
@@ -196,8 +196,8 @@ backend/
     │   │   │   ├── CommentService.java
     │   │   │   └── CommentDtos.java
     │   │   ├── media/                          # UC-02, UC-04 & UC-08: Upload & phục vụ ảnh IMAGE (strip 100% EXIF/GPS + nén trung gian 20MB -> <=5MB, RBAC + nosniff + ETag) dùng chung Post & DM + dọn ảnh mồ côi 24h + OCR & Visual Safety metadata
-    │   │   │   ├── PostMediaEntity.java
-    │   │   │   ├── PostMediaRepository.java
+    │   │   │   ├── MediaFileEntity.java
+    │   │   │   ├── MediaFileRepository.java
     │   │   │   ├── MediaController.java
     │   │   │   ├── ImageCompressionService.java# Luôn chuẩn hóa hướng & xóa sạch EXIF/GPS cho 100% ảnh (kể cả <=5MB); nén/resize nếu >5MB (trần DoS 20MB) xuống <=5MB trước khi tính SHA-256
     │   │   │   ├── MediaStorageService.java    # Interface lưu trữ tệp (sẵn sàng chuyển sang S3/MinIO)
@@ -232,15 +232,15 @@ backend/
     │   │   │   ├── entity/
     │   │   │   │   ├── ModerationJobEntity.java
     │   │   │   │   ├── AiAnalysisEntity.java
-    │   │   │   │   ├── AttackEventEntity.java
+    │   │   │   │   ├── HarassmentEventEntity.java
     │   │   │   │   ├── ModerationDecisionEntity.java
-    │   │   │   │   └── ReviewClaimEntity.java
+    │   │   │   │   └── ModerationClaimEntity.java
     │   │   │   ├── repository/
     │   │   │   │   ├── ModerationJobRepository.java
     │   │   │   │   ├── AiAnalysisRepository.java
-    │   │   │   │   ├── AttackEventRepository.java
+    │   │   │   │   ├── HarassmentEventRepository.java
     │   │   │   │   ├── ModerationDecisionRepository.java
-    │   │   │   │   └── ReviewClaimRepository.java
+    │   │   │   │   └── ModerationClaimRepository.java
     │   │   │   ├── worker/
     │   │   │   │   ├── ModerationWorker.java
     │   │   │   │   ├── ContextBuilderService.java
@@ -284,9 +284,9 @@ backend/
     │       ├── application-docker.yml
     │       └── db/migration/
     │           ├── V1__init_schema.sql                   # 6 bảng nền (KHÔNG chỉnh sửa)
-    │           ├── V2__social_moderation_core.sql        # +9 bảng (roles, user_roles, permissions, user_profiles, post_media, moderation_decisions, review_claims, reports, appeals) — tổng 15 bảng
+    │           ├── V2__social_moderation_core.sql        # +9 bảng (roles, user_roles, permissions, profiles, media_files, moderation_decisions, moderation_claims, reports, appeals) — tổng 15 bảng
     │           ├── V3__social_interactions_and_chat.sql  # +8 bảng (gồm groups, group_members, conversations GROUP & ALTER TABLE posts ADD group_id) — tổng 23 bảng
-    │           ├── V4__harassment_events.sql             # +1 bảng (attack_events) — đủ 24 bảng
+    │           ├── V4__harassment_events.sql             # +1 bảng (harassment_events) — đủ 24 bảng
     │           └── V5__moderator_duty_status.sql         # (Chặng 5) Bổ sung is_on_duty, duty_updated_at & partial index WHERE is_on_duty = TRUE AND status = 'ACTIVE' trên users (giữ nguyên 24 bảng)
     └── test/
         ├── java/com/vikids/social/
@@ -297,7 +297,7 @@ backend/
         │   ├── moderation/
         │   │   ├── PolicyEngineUnitTest.java
         │   │   ├── ModerationWorkerIntegrationTest.java
-        │   │   └── ReviewClaimConflictTest.java
+        │   │   └── ModerationClaimConflictTest.java
         │   └── report/ReportAndAppealTest.java
         └── resources/application-test.yml
 ```

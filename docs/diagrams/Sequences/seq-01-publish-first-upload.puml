@@ -120,7 +120,7 @@ App ->> App : Nén ảnh client (≤ 5MB)
 App ->> API : POST /api/v1/media/upload
 API ->> API : Xóa EXIF/GPS, nén ≤ 5MB & tính sha256
 API ->> Storage : Lưu file ảnh (<uuid>)
-API ->> DB : INSERT post_media (post_id = NULL)
+API ->> DB : INSERT media_files (post_id = NULL)
 API -[#9EBAD6]>> App : 201 Created { mediaId }
 
 App ->> API : POST /api/v1/posts { body, mediaIds }

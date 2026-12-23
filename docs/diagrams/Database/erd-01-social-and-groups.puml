@@ -88,7 +88,7 @@ package "Social Core, RBAC & Media (10 bảng)" as PkgCore {
     * created_at : timestamptz
   }
 
-  entity "user_profiles" as user_profiles {
+  entity "profiles" as profiles {
     * user_id : uuid <<PK,FK>>
     --
     display_name : varchar(100)
@@ -123,7 +123,7 @@ package "Social Core, RBAC & Media (10 bảng)" as PkgCore {
     * updated_at : timestamptz
   }
 
-  entity "post_media" as post_media {
+  entity "media_files" as media_files {
     * id : uuid <<PK>>
     --
     post_id : uuid <<FK>>
@@ -264,15 +264,15 @@ users ||--o{ user_roles : user_id (CASCADE)
 users |o--o{ user_roles : assigns (assigned_by)
 roles ||--o{ user_roles : role_id (RESTRICT)
 roles ||--o{ permissions : role_id (CASCADE)
-users ||--|| user_profiles : user_id (1-1 CASCADE)
+users ||--|| profiles : user_id (1-1 CASCADE)
 users ||--o{ posts : author_id
 users ||--o{ comments : author_id
-users ||--o{ post_media : uploader_id
+users ||--o{ media_files : uploader_id
 users ||--o{ post_likes : user_id
 users ||--o{ comment_likes : user_id
 
 posts |o--o{ posts : shared_post_id
-posts |o--o{ post_media : post_id
+posts |o--o{ media_files : post_id
 posts ||--o{ post_likes : post_id
 posts ||--o{ comments : post_id
 comments |o--o{ comments : parent_id
@@ -289,6 +289,6 @@ groups |o--o{ posts : group_id
 groups ||--o{ group_members : group_id
 conversations ||--o{ conv_part : conversation_id
 conversations ||--o{ direct_messages : conversation_id
-post_media |o--o| direct_messages : media_id (0..1)
+media_files |o--o| direct_messages : media_id (0..1)
 
 @enduml

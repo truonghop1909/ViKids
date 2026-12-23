@@ -123,7 +123,7 @@ SSE ->> ModWeb : Hiển thị mục được giao
 BE -[#9EBAD6]>> ModWeb : 200 OK
 
 ModWeb ->> BE : GET /api/v1/moderation/{entityType}/{id}
-BE ->> DB : Đọc bản gốc, AI/OCR & JOIN user_profiles
+BE ->> DB : Đọc bản gốc, AI/OCR & JOIN profiles
 BE -[#9EBAD6]>> ModWeb : Hồ sơ thẩm định (làm mờ mềm ảnh)
 
 Mod ->> ModWeb : Chọn quyết định, gắn nhãn & nhập lý do
@@ -134,7 +134,7 @@ SSE ->> User : Cập nhật trạng thái hiển thị realtime
 BE -[#9EBAD6]>> ModWeb : 200 OK
 
 opt Chống treo bài (OFF_DUTY / mất SSE > 2–3p)
-  BE ->> DB : Nhả review_claims & chia lại cho Mod khác
+  BE ->> DB : Nhả moderation_claims & chia lại cho Mod khác
 end
 
 @enduml

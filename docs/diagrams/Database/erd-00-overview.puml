@@ -86,7 +86,7 @@ package "Cụm 1: Social Core, RBAC & Media (10 bảng)" as PkgSocial {
     * command_code : varchar(32)
   }
 
-  entity "user_profiles" as user_profiles {
+  entity "profiles" as profiles {
     * user_id : uuid <<PK,FK>>
     --
     display_name, bio, avatar_url, cover_url
@@ -102,7 +102,7 @@ package "Cụm 1: Social Core, RBAC & Media (10 bảng)" as PkgSocial {
     visibility_status, review_status
   }
 
-  entity "post_media" as post_media {
+  entity "media_files" as media_files {
     * id : uuid <<PK>>
     --
     post_id : uuid <<FK>>
@@ -203,7 +203,7 @@ package "Cụm 3: Moderation, AI & Audit (8 bảng)" as PkgMod {
     decision_authority = advisory
   }
 
-  entity "attack_events" as attack_events {
+  entity "harassment_events" as harassment_events {
     * id : uuid <<PK>>
     --
     * ai_analysis_id : uuid <<FK>>
@@ -219,7 +219,7 @@ package "Cụm 3: Moderation, AI & Audit (8 bảng)" as PkgMod {
     action, human_label, reason
   }
 
-  entity "review_claims" as review_claims {
+  entity "moderation_claims" as moderation_claims {
     * entity_type : varchar(32) <<PK>>
     * entity_id : uuid <<PK>>
     --
@@ -259,14 +259,14 @@ users ||--o{ user_roles : assigned
 users |o--o{ user_roles : assigns
 roles ||--o{ user_roles : granted_to
 roles ||--o{ permissions : has
-users ||--|| user_profiles : has_profile
+users ||--|| profiles : has_profile
 users ||--o{ posts : writes
 users ||--o{ comments : writes
-users ||--o{ post_media : uploads
+users ||--o{ media_files : uploads
 users ||--o{ post_likes : likes
 users ||--o{ comment_likes : likes
 posts |o--o{ posts : shares
-posts |o--o{ post_media : has
+posts |o--o{ media_files : has
 posts ||--o{ post_likes : receives
 posts ||--o{ comments : contains
 comments |o--o{ comments : replies_to
@@ -283,24 +283,24 @@ groups |o--o{ posts : contains
 groups ||--o{ group_members : has
 conversations ||--o{ conv_part : has
 conversations ||--o{ direct_messages : contains
-post_media |o--o| direct_messages : attached_to
+media_files |o--o| direct_messages : attached_to
 
 ' Cụm 1 ↔ Cụm 3
 users ||--o{ mod_decisions : decides
-users ||--o{ review_claims : claims
+users ||--o{ moderation_claims : claims
 users ||--o{ reports : submits
 users ||--o{ appeals : submits / resolves
 users |o--o{ audit_logs : acts
 mod_jobs ||--o| ai_analyses : produces
-ai_analyses ||--o{ attack_events : extracts
+ai_analyses ||--o{ harassment_events : extracts
 
 note bottom of PkgMod
   <b>Lưu ý thiết kế (Tổng đúng 24 bảng — Flyway V1–V5):</b>
   • V1 (6 bảng): users, posts, comments, moderation_jobs, ai_analyses, audit_logs
-  • V2 (+9 bảng): roles, user_roles, permissions, user_profiles, post_media, moderation_decisions, review_claims, reports, appeals
+  • V2 (+9 bảng): roles, user_roles, permissions, profiles, media_files, moderation_decisions, moderation_claims, reports, appeals
   • V3 (+8 bảng): post_likes, comment_likes, friendships, conversations, conversation_participants, direct_messages, groups, group_members
-  • V4 (+1 bảng): attack_events | V5 (0 bảng mới): bổ sung is_on_duty, duty_updated_at & partial index WHERE is_on_duty = TRUE AND status = 'ACTIVE' trên users
-  • Tách 2 GIN index pg_trgm: idx_users_username_trgm (users.username) & idx_user_profiles_display_name_trgm (user_profiles.display_name).
+  • V4 (+1 bảng): harassment_events | V5 (0 bảng mới): bổ sung is_on_duty, duty_updated_at & partial index WHERE is_on_duty = TRUE AND status = 'ACTIVE' trên users
+  • Tách 2 GIN index pg_trgm: idx_users_username_trgm (users.username) & idx_profiles_display_name_trgm (profiles.display_name).
   • Liên kết đa hình (entity_type + entity_id) được thể hiện chi tiết tại sơ đồ erd-02-moderation-ai-audit.puml.
 end note
 

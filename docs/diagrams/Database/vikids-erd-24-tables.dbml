@@ -8,9 +8,9 @@ Project ViKids_Database {
   database_type: 'PostgreSQL'
   Note: '''
     CSDL PostgreSQL 16 gồm đúng 24 bảng (Flyway V1–V5) của nền tảng ViKids:
-    • Social Core, RBAC & Media (10 bảng): users, roles, user_roles, permissions, user_profiles, posts, post_media, comments, post_likes, comment_likes
+    • Social Core, RBAC & Media (10 bảng): users, roles, user_roles, permissions, profiles, posts, media_files, comments, post_likes, comment_likes
     • Social Graph, Chat & Groups (6 bảng): friendships, conversations, conversation_participants, direct_messages, groups, group_members
-    • Moderation, AI & Audit (8 bảng): moderation_jobs, ai_analyses, attack_events, moderation_decisions, review_claims, reports, appeals, audit_logs
+    • Moderation, AI & Audit (8 bảng): moderation_jobs, ai_analyses, harassment_events, moderation_decisions, moderation_claims, reports, appeals, audit_logs
     Lưu ý: Bộ đếm Chống spam 5 lớp chạy trên Spring Cache (Caffeine → Redis 7), không thêm bảng mới.
   '''
 }
@@ -38,7 +38,7 @@ Table users [headercolor: #2563EB] {
     (username) [type: gin, name: 'idx_users_username_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho username']
   }
 
-  Note: 'V1 + V2 + V5 — Tài khoản, xác thực, hàng chờ báo cáo USER & trạng thái trực 24/7 (vai trò tách sang roles/user_roles ở V2; hồ sơ tách sang user_profiles)'
+  Note: 'V1 + V2 + V5 — Tài khoản, xác thực, hàng chờ báo cáo USER & trạng thái trực 24/7 (vai trò tách sang roles/user_roles ở V2; hồ sơ tách sang profiles)'
 }
 
 Table roles [headercolor: #2563EB] {
@@ -80,19 +80,19 @@ Table permissions [headercolor: #2563EB] {
   Note: 'V2 — Ma trận phân quyền (role_id, function_code, command_code) tách biệt tuyệt đối 3 vai trò'
 }
 
-Table user_profiles [headercolor: #2563EB] {
+Table profiles [headercolor: #2563EB] {
   user_id uuid [pk, note: 'Shared PK & FK 1–1 tới users.id (ON DELETE CASCADE)']
-  display_name varchar(100) [note: 'V2; đánh chỉ mục GIN pg_trgm (idx_user_profiles_display_name_trgm)']
+  display_name varchar(100) [note: 'V2; đánh chỉ mục GIN pg_trgm (idx_profiles_display_name_trgm)']
   bio varchar(500) [note: 'V2; giới thiệu ngắn ≤ 500 ký tự']
-  avatar_url varchar(500) [note: 'V2; preset whitelist tĩnh an toàn, không lưu post_media']
-  cover_url varchar(500) [note: 'V2; preset whitelist tĩnh cho ảnh bìa/màu nền, không lưu post_media']
+  avatar_url varchar(500) [note: 'V2; preset whitelist tĩnh an toàn, không lưu media_files']
+  cover_url varchar(500) [note: 'V2; preset whitelist tĩnh cho ảnh bìa/màu nền, không lưu media_files']
   grade_level varchar(20) [note: 'V2: PRIMARY | SECONDARY | HIGH_SCHOOL | UNIVERSITY (cho phép NULL)']
   gender varchar(20) [note: 'V2: UNSPECIFIED | MALE | FEMALE (cho phép NULL)']
   interests jsonb [not null, default: `'[]'::jsonb`, note: 'V2: mảng JSONB tối đa 5 thẻ whitelist cố định (không nạp ở API danh sách - RULE-P01)']
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (display_name) [type: gin, name: 'idx_user_profiles_display_name_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho display_name']
+    (display_name) [type: gin, name: 'idx_profiles_display_name_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho display_name']
   }
 
   Note: 'V2 — Hồ sơ cá nhân 1–1 tách khỏi users (9 cột; tránh nạp JSONB ở API danh sách)'
@@ -131,7 +131,7 @@ Table posts [headercolor: #2563EB] {
   Note: 'V1 + V2 + V3 — Bài đăng Feed, bài chia sẻ & bài trong nhóm cộng đồng (100% Publish-First)'
 }
 
-Table post_media [headercolor: #2563EB] {
+Table media_files [headercolor: #2563EB] {
   id uuid [pk]
   post_id uuid [note: 'Cho phép NULL khi vừa upload hoặc khi gắn vào direct_messages.media_id']
   uploader_id uuid [not null]
@@ -146,10 +146,10 @@ Table post_media [headercolor: #2563EB] {
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (post_id) [name: 'idx_post_media_post_id']
-    (uploader_id) [name: 'idx_post_media_uploader_id']
-    (sha256_checksum) [name: 'idx_post_media_sha256']
-    (created_at) [name: 'idx_post_media_orphan_created', note: 'Partial WHERE post_id IS NULL (dọn ảnh mồ côi 24h)']
+    (post_id) [name: 'idx_media_files_post_id']
+    (uploader_id) [name: 'idx_media_files_uploader_id']
+    (sha256_checksum) [name: 'idx_media_files_sha256']
+    (created_at) [name: 'idx_media_files_orphan_created_at', note: 'Partial WHERE post_id IS NULL (dọn ảnh mồ côi 24h)']
   }
 
   Note: 'V2 — Ảnh đính kèm dùng chung cho Bài viết (≤ 4 ảnh/bài) & Tin nhắn Chat (≤ 5MB)'
@@ -264,7 +264,7 @@ Table direct_messages [headercolor: #0284C7] {
   id uuid [pk]
   conversation_id uuid [not null]
   sender_id uuid [not null]
-  media_id uuid [note: 'V3: ảnh chat ≤ 5MB trỏ post_media.id (Partial UNIQUE WHERE media_id IS NOT NULL)']
+  media_id uuid [note: 'V3: ảnh chat ≤ 5MB trỏ media_files.id (Partial UNIQUE WHERE media_id IS NOT NULL)']
   body text [note: 'Cho phép rỗng/NULL nếu có media_id; lưu nguyên bản gốc']
   content_revision int [not null, default: 1]
   decision_version int [not null, default: 1]
@@ -382,7 +382,7 @@ Table ai_analyses [headercolor: #1E40AF] {
   Note: 'V1 + V2 (Append-Only) — Kết quả phân tích tham vấn từ Python AI Service'
 }
 
-Table attack_events [headercolor: #1E40AF] {
+Table harassment_events [headercolor: #1E40AF] {
   id uuid [pk]
   ai_analysis_id uuid [not null]
   post_id uuid [note: 'ID bài viết gốc chứa chuỗi bình luận']
@@ -397,7 +397,7 @@ Table attack_events [headercolor: #1E40AF] {
   event_timestamp timestamptz [not null]
 
   indexes {
-    (post_id, actor_user_id, target_user_id, event_timestamp) [name: 'idx_attack_events_thread']
+    (post_id, actor_user_id, target_user_id, event_timestamp) [name: 'idx_harassment_events_thread']
   }
 
   Note: 'V4 — Bằng chứng công kích hướng đối tượng & bắt nạt lặp lại (Repeated Harassment)'
@@ -427,7 +427,7 @@ Table moderation_decisions [headercolor: #1E40AF] {
   Note: 'V2 (Append-Only) — Quyết định độc lập của Kiểm duyệt viên 24/7 & Admin'
 }
 
-Table review_claims [headercolor: #1E40AF] {
+Table moderation_claims [headercolor: #1E40AF] {
   entity_type varchar(32) [not null, note: 'POST | COMMENT | DIRECT_MESSAGE | USER | GROUP']
   entity_id uuid [not null]
   content_revision int [not null]
@@ -437,8 +437,8 @@ Table review_claims [headercolor: #1E40AF] {
 
   indexes {
     (entity_type, entity_id) [pk]
-    (reviewer_id) [name: 'idx_review_claims_reviewer_id']
-    (lease_until) [name: 'idx_review_claims_lease_until']
+    (reviewer_id) [name: 'idx_moderation_claims_reviewer_id']
+    (lease_until) [name: 'idx_moderation_claims_lease_until']
   }
 
   Note: 'V2 — Khóa mềm giữ mục duyệt (tự nhả khi OFF_DUTY / logout / mất SSE 2–3 phút)'
@@ -522,10 +522,10 @@ TableGroup "Social Core, RBAC & Media" [color: #2563EB] {
   roles
   user_roles
   permissions
-  user_profiles
+  profiles
   posts
   comments
-  post_media
+  media_files
   post_likes
   comment_likes
 }
@@ -543,11 +543,11 @@ TableGroup "Moderation, AI & Audit" [color: #1E40AF] {
   moderation_jobs
   ai_analyses
   moderation_decisions
-  review_claims
+  moderation_claims
   reports
   appeals
   audit_logs
-  attack_events
+  harassment_events
 }
 
 // =============================================================================
@@ -559,12 +559,12 @@ Ref: user_roles.user_id > users.id [delete: cascade]
 Ref: user_roles.role_id > roles.id [delete: restrict]
 Ref: user_roles.assigned_by > users.id
 Ref: permissions.role_id > roles.id [delete: cascade]
-Ref: user_profiles.user_id - users.id [delete: cascade]
+Ref: profiles.user_id - users.id [delete: cascade]
 Ref: posts.author_id > users.id
 Ref: posts.shared_post_id > posts.id
 Ref: posts.group_id > groups.id
-Ref: post_media.post_id > posts.id
-Ref: post_media.uploader_id > users.id
+Ref: media_files.post_id > posts.id
+Ref: media_files.uploader_id > users.id
 Ref: comments.post_id > posts.id
 Ref: comments.parent_id > comments.id
 Ref: comments.author_id > users.id
@@ -582,16 +582,16 @@ Ref: conversation_participants.conversation_id > conversations.id
 Ref: conversation_participants.user_id > users.id
 Ref: direct_messages.conversation_id > conversations.id
 Ref: direct_messages.sender_id > users.id
-Ref: direct_messages.media_id - post_media.id
+Ref: direct_messages.media_id - media_files.id
 Ref: groups.created_by > users.id
 Ref: group_members.group_id > groups.id
 Ref: group_members.user_id > users.id
 
 // Moderation, AI & Audit
 Ref: ai_analyses.job_id - moderation_jobs.id
-Ref: attack_events.ai_analysis_id > ai_analyses.id
+Ref: harassment_events.ai_analysis_id > ai_analyses.id
 Ref: moderation_decisions.reviewer_id > users.id
-Ref: review_claims.reviewer_id > users.id
+Ref: moderation_claims.reviewer_id > users.id
 Ref: reports.reporter_id > users.id
 Ref: appeals.author_id > users.id
 Ref: appeals.resolved_by > users.id
