@@ -25,9 +25,6 @@ public class UserEntity {
     private String passwordHash;
 
     @Column(nullable = false, length = 16)
-    private String role = "USER";
-
-    @Column(nullable = false, length = 16)
     private String status = "ACTIVE";
 
     @Column(name = "created_at", nullable = false)
@@ -38,7 +35,6 @@ public class UserEntity {
     public UUID getId() { return id; }
     public String getUsername() { return username; }
     public String getEmail() { return email; }
-    public String getRole() { return role; }
     public String getStatus() { return status; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
 }
