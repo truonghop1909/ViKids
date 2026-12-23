@@ -29,7 +29,7 @@ lamDoAnBanMoi/
 │   ├── architecture.md                         # Kiến trúc 3 tầng, AI Text / Image (OCR & Visual Safety) / Context & Mod 24/7
 │   ├── 01-srs-and-use-cases.md                 # SRS, Use Cases (Social + AI + Mod 24/7) & RBAC
 │   ├── 02-business-flows.md                    # Luồng nghiệp vụ, State Machine, Policy v1.0 & Quyết định KT
-│   ├── 03-database-design.md                   # CSDL 21 bảng PostgreSQL 16, ERD & Flyway V1–V5
+│   ├── 03-database-design.md                   # CSDL 24 bảng PostgreSQL 16, ERD & Flyway V1–V5
 │   ├── 04-api-contracts.md                     # Giao kèo REST API (đủ JSON), Admin, SSE & Internal AI
 │   ├── 05-project-rules.md                     # Quy tắc kỹ thuật, bảo mật, ML & DoD
 │   ├── 06-project-structure.md                 # Cây thư mục dự án (tài liệu này)
@@ -38,7 +38,7 @@ lamDoAnBanMoi/
 │   ├── git-workflow.md                         # Quy trình Git (3 nhịp độ), PR, Release & Backup/Rollback
 │   └── diagrams/                               # Sơ đồ PlantUML (.puml) & DBML đồng bộ Spec Freeze
 │       ├── Architecture/                       # 1 sơ đồ kiến trúc & triển khai hệ thống (system-architecture-deployment.puml)
-│       ├── Database/                           # 3 sơ đồ ERD PlantUML (erd-00..02.puml) + lược đồ DBML 21 bảng (vikids-erd-21-tables.dbml)
+│       ├── Database/                           # 3 sơ đồ ERD PlantUML (erd-00..02.puml) + lược đồ DBML 24 bảng (vikids-erd-24-tables.dbml)
 │       ├── Sequences/                          # 5 sơ đồ tuần tự (Publish-First, AI Async, RULE-S07, Mod 24/7, Report/Appeal)
 │       └── Use Case/                           # 5 sơ đồ Use Case (Overview, Guest, USER, MODERATOR, ADMIN)
 ├── backend/                                    # Java 21 + Spring Boot 3.4.5 (:8080)
@@ -146,24 +146,33 @@ backend/
     │   │   │   └── ProfanityMasker.java        # Che nhanh ~20–30 từ chửi tục nặng thành *** CHỈ ở tầng DTO (USER/GUEST & SSE dm.message_received), bật/tắt qua vikids.profanity-mask.enabled; không ghi đè DB/AI/Moderator
     │   │   ├── config/
     │   │   │   ├── SecurityConfig.java
-    │   │   │   ├── CacheConfig.java            # Spring Cache + Caffeine từ Chặng 2 (nâng cấp Redis 7 ở Chặng 8): cache hiệu năng + toàn bộ bộ đếm Chống spam 5 lớp (Rate Limit phân tầng, dup:{userId}:{entityType}:{hash}, strike/cooldown:{userId}, false_report:{reporterId} — 0 bảng DB mới)
+    │   │   │   ├── CacheConfig.java            # Spring Cache + Caffeine từ Chặng 2 (nâng cấp Redis 7 ở Chặng 8): cache hiệu năng + cache vai trò/ma trận permissions RBAC + toàn bộ bộ đếm Chống spam 5 lớp (Rate Limit phân tầng, dup:{userId}:{entityType}:{hash}, strike/cooldown:{userId}, false_report:{reporterId} — 0 bảng DB mới)
     │   │   │   ├── RateLimitFilter.java        # Chống spam Lớp 1–3: Rate Limit phân tầng theo (userId, actionType) & tuổi tài khoản < 24h (posts 5/2, comments 15/5, messages 30/10, upload 10/3, reports 10/h, appeals 3/d, login/register/mời nhóm), kiểm tra Strike Cooldown (15m/2h) & chặn lặp văn bản SHA-256 -> 429 TOO_MANY_REQUESTS + Retry-After
     │   │   │   ├── RequestIdFilter.java        # Correlation ID (X-Request-Id) gắn MDC log xuyên suốt 3 tầng
     │   │   │   ├── ViKidsProperties.java
     │   │   │   ├── AsyncSchedulingConfig.java
-    │   │   │   ├── DevDataSeeder.java          # Seed admin, mod1, mod2, user1, user2 ở profile local/dev
+    │   │   │   ├── DevDataSeeder.java          # Seed admin, mod1, mod2, user1, user2 ở profile local/dev (gán vai trò qua user_roles)
     │   │   │   └── WebConfig.java
     │   │   ├── health/
     │   │   │   └── HealthController.java
-    │   │   ├── auth/                           # UC-01: Register, Login, Logout (JWT revocation), Change Password, Me, JWT
+    │   │   ├── auth/                           # UC-01 & RBAC 3 bảng (roles, user_roles, permissions): Register, Login, Logout (JWT revocation), Change Password, Me, JWT & Permission Guard
+    │   │   │   ├── RoleEntity.java             # Bảng roles (id UUID, code UNIQUE, description, created_at)
+    │   │   │   ├── UserRoleEntity.java         # Bảng user_roles (PK (user_id, role_id), assigned_by, assigned_at)
+    │   │   │   ├── UserRoleId.java             # @Embeddable composite key (userId, roleId) cho UserRoleEntity
+    │   │   │   ├── PermissionEntity.java       # Bảng permissions (role_id, function_code, command_code)
+    │   │   │   ├── RoleRepository.java
+    │   │   │   ├── UserRoleRepository.java
+    │   │   │   ├── PermissionRepository.java
+    │   │   │   ├── RbacPermissionService.java  # Nạp & cache vai trò hiệu lực + tập (function_code, command_code) trên Spring Cache (Caffeine → Redis 7); evict ngay khi user_roles/permissions thay đổi
+    │   │   │   ├── PermissionGuard.java        # Bean kiểm tra fail-closed (401 → 403 thiếu (function_code, command_code)) dùng trong @PreAuthorize / Security layer
     │   │   │   ├── AuthController.java
     │   │   │   ├── AuthService.java
     │   │   │   ├── AuthDtos.java
-    │   │   │   ├── TokenBlacklistService.java  # Thu hồi JWT vào Cache tới hết hạn khi logout / đổi mật khẩu
+    │   │   │   ├── TokenBlacklistService.java  # Thu hồi JWT vào Cache tới hết hạn khi logout / đổi mật khẩu / đổi vai trò
     │   │   │   ├── JwtTokenProvider.java
     │   │   │   └── JwtAuthenticationFilter.java
     │   │   ├── user/                           # Tài khoản & hồ sơ cá nhân 1–1 (user_profiles)
-    │   │   │   ├── UserEntity.java
+    │   │   │   ├── UserEntity.java             # Không còn cột role (đã tách sang user_roles ở V2)
     │   │   │   ├── UserProfileEntity.java      # Quan hệ @OneToOne + @MapsId với UserEntity (9 cột)
     │   │   │   ├── UserRepository.java
     │   │   │   ├── UserProfileRepository.java
@@ -261,7 +270,7 @@ backend/
     │   │   │   ├── AuditLogEntity.java
     │   │   │   ├── AuditLogRepository.java
     │   │   │   └── AuditService.java
-    │   │   ├── admin/                          # UC-13: Quản trị tài khoản, phân quyền, chính sách & audit
+    │   │   ├── admin/                          # UC-13: Quản trị tài khoản, vai trò (user_roles), ma trận permissions (/admin/roles*), nhóm, chính sách & audit
     │   │   │   ├── AdminController.java
     │   │   │   ├── AdminService.java
     │   │   │   └── AdminDtos.java
@@ -274,11 +283,11 @@ backend/
     │       ├── application-local.yml
     │       ├── application-docker.yml
     │       └── db/migration/
-    │           ├── V1__init_schema.sql
-    │           ├── V2__social_moderation_core.sql
-    │           ├── V3__social_interactions_and_chat.sql # 8 bảng (gồm groups, group_members, conversations GROUP & ALTER TABLE posts ADD group_id)
-    │           ├── V4__harassment_events.sql
-    │           └── V5__moderator_duty_status.sql # (Chặng 5) Bổ sung is_on_duty, duty_updated_at & partial index trên users (giữ nguyên 21 bảng)
+    │           ├── V1__init_schema.sql                   # 6 bảng nền (KHÔNG chỉnh sửa)
+    │           ├── V2__social_moderation_core.sql        # +9 bảng (roles, user_roles, permissions, user_profiles, post_media, moderation_decisions, review_claims, reports, appeals) — tổng 15 bảng
+    │           ├── V3__social_interactions_and_chat.sql  # +8 bảng (gồm groups, group_members, conversations GROUP & ALTER TABLE posts ADD group_id) — tổng 23 bảng
+    │           ├── V4__harassment_events.sql             # +1 bảng (attack_events) — đủ 24 bảng
+    │           └── V5__moderator_duty_status.sql         # (Chặng 5) Bổ sung is_on_duty, duty_updated_at & partial index WHERE is_on_duty = TRUE AND status = 'ACTIVE' trên users (giữ nguyên 24 bảng)
     └── test/
         ├── java/com/vikids/social/
         │   ├── ViKidsApplicationTests.java
@@ -395,6 +404,7 @@ frontend/
     │   │   └── audit-logs/page.tsx             # Tra cứu lịch sử kiểm toán phạm vi kiểm duyệt (GET /api/v1/moderation/audit-logs)
     │   └── admin/
     │       ├── users/page.tsx                  # Quản trị tài khoản, tạo trực tiếp tài khoản MODERATOR & phân quyền (không cộng dồn)
+    │       ├── roles/page.tsx                  # Quản trị danh mục vai trò & ma trận permissions (/api/v1/admin/roles*)
     │       ├── groups/page.tsx                 # Quản lý Nhóm cộng đồng (GET /api/v1/admin/groups, PATCH /api/v1/admin/groups/{id}/status)
     │       └── system/page.tsx                 # Giám sát hệ thống/ca trực (GET /api/v1/admin/system/stats), Audit Logs & cấu hình Policy
     ├── components/

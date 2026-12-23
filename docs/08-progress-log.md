@@ -26,6 +26,28 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-23 09:00] — `P2-02 / RBAC / DOC` — Chuẩn hóa cụm RBAC 3 bảng (`roles` — `user_roles` — `permissions`) trong Flyway `V2` & đồng bộ toàn bộ tài liệu (21 → 24 bảng)
+- **Phạm vi / Tầng:** `DB` / `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Chuẩn hóa cụm RBAC trong `V2__social_moderation_core.sql` & đồng bộ `UserEntity` (giữ nguyên 100% `V1__init_schema.sql`):**
+    - Tạo mới 3 bảng `UUID` (`DEFAULT gen_random_uuid()`, `TIMESTAMPTZ`): `roles`, `user_roles` (`PK (user_id, role_id)`, `idx_user_roles_role_id`, `idx_user_roles_assigned_by`) và `permissions` (`UNIQUE (role_id, function_code, command_code)` — `uq_permissions_role_func_cmd` đã phủ tiền tố `role_id`, đã dọn chỉ mục dư trùng tiền tố trên `permissions`), nâng số bảng sau `V2` lên **15 bảng** và tổng lộ trình `V1`–`V5` từ **21 → 24 bảng** (`V1`: 6 → `V2`: 15 → `V3`: 23 → `V4–V5`: 24).
+    - Seed 3 vai trò độc lập (`USER`, `MODERATOR`, `ADMIN`), backfill an toàn dữ liệu từ cột `role` cũ của `users` sang `user_roles` (`ON CONFLICT DO NOTHING`), seed ma trận **60 dòng** `permissions (role_id, function_code, command_code)` theo **Strict Role Separation** (`USER`: 31, `MODERATOR`: 12, `ADMIN`: 17 — chỉ dùng chung cụm phiên `AUTH`), sau đó gỡ constraint cũ `ck_users_role` và chạy `ALTER TABLE users DROP COLUMN role;`.
+    - Cập nhật `backend/src/main/java/com/vikids/social/domain/UserEntity.java` (gỡ field `role` khớp schema `users` sau `V2` để vượt qua `Hibernate ddl-auto=validate`).
+  - **Đồng bộ toàn bộ bộ tài liệu thiết kế, API, quy chuẩn & skill review (Phiên 1–2):**
+    - Cập nhật `docs/03-database-design.md` (ERD Mermaid, đặc tả 24 bảng, bảng chỉ mục đã bỏ chỉ mục dư trên `permissions`, lộ trình `V2`–`V5` gồm đổi partial index `V5` sang `WHERE is_on_duty = TRUE AND status = 'ACTIVE'` kết hợp `user_roles`/`roles`).
+    - Đồng bộ mô hình RBAC fail-closed 3 lớp (`401` → `403` thiếu `(function_code, command_code)` → rào chắn bản ghi), quy ước 1 vai trò hiệu lực (sẵn sàng mở rộng multi-role), cache/eviction quyền RBAC (bổ sung cả bảng NFR `docs/01-srs-and-use-cases.md`) và API quản trị ma trận quyền (`/api/v1/admin/roles*` kèm quy ước JSON body `POST`, query param `?reason=...` cho `DELETE`, và ghi `audit_logs` với `entity_type = 'SYSTEM'`, `entity_id = role.id`) vào `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/04-api-contracts.md`, `docs/05-project-rules.md`.
+    - Đồng bộ tổng quan, cây thư mục Backend RBAC (`RoleEntity`, `UserRoleEntity`, `UserRoleId`, `PermissionEntity`, repositories, `RbacPermissionService`, `PermissionGuard`, ghi chú `UserEntity.java` không còn cột `role`, bổ sung Web UI `frontend/src/app/admin/roles/page.tsx`), danh sách task (`P2-02`, `P5-03` đổi sang `PermissionGuard (MODERATION_*)`, `P5-07` bổ sung `/admin/roles`) và checklist review `.agents/skills/vikids-code-review/SKILL.md` (Mục 3A & 3C).
+- **Tệp thay đổi chính:**
+  - `backend/src/main/resources/db/migration/V2__social_moderation_core.sql`, `backend/src/main/java/com/vikids/social/domain/UserEntity.java`
+  - `AGENTS.md`, `README.md`, `docs/architecture.md`, `.agents/skills/vikids-code-review/SKILL.md`
+  - `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/04-api-contracts.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Reset DB dev (`docker compose down -v; docker compose up -d`) & chạy `cd backend; .\mvnw.cmd test`: **PASS** (`BUILD SUCCESS`, Flyway `V1` + `V2` áp dụng sạch trên **PostgreSQL 16.16**, `Hibernate ddl-auto=validate` PASS sau khi gỡ `role` khỏi `UserEntity.java`).
+  - Kiểm chứng `psql`: đúng **15 bảng** trong `public`, `roles` đủ 3 dòng (`USER`, `MODERATOR`, `ADMIN`), `permissions` đủ **60 dòng**, bảng `users` không còn cột `role`, đã dọn chỉ mục dư trên `permissions` (giữ `uq_permissions_role_func_cmd`); kiểm chứng backfill `V1 → V2` trên schema tạm `verify_backfill` (đã dọn sạch): **PASS** (`3/3` user backfill đúng vai trò và `user_profiles`).
+  - Quét toàn văn các tài liệu ngoài `docs/diagrams/`: **0** tham chiếu cũ `21 bảng`, kiểm tra vai trò cứng kiểu cũ ở `P5-03`, chỉ mục dư trên `permissions` hay broken Markdown links; `V1__init_schema.sql` không thay đổi.
+- **Bước tiếp theo:**
+  - Commit đợt nâng cấp RBAC 3 bảng (24 bảng) và tiếp tục triển khai `P2-03` (`V3__social_interactions_and_chat.sql`) và `P2-04`/`P2-05` *(bộ sơ đồ `docs/diagrams/` sẽ cập nhật riêng sau khi hoàn tất dự án)*.
+
 ### [2026-12-22 14:25] — `DOC / RBAC` — Tách biệt hoàn toàn 3 vai trò `USER`, `MODERATOR`, `ADMIN` (Strict Role Separation — Không kế thừa RBAC) trên toàn bộ đặc tả & sơ đồ
 - **Phạm vi / Tầng:** `DOC`
 - **Đã hoàn thành:**

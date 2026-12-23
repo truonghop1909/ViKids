@@ -45,22 +45,46 @@ arrow {
 </style>
 
 ' =============================================================================
-' NHÓM 1: SOCIAL CORE & MEDIA (7 BẢNG)
+' NHÓM 1: SOCIAL CORE, RBAC & MEDIA (10 BẢNG)
 ' =============================================================================
-package "Social Core & Media (7 bảng)" as PkgCore {
+package "Social Core, RBAC & Media (10 bảng)" as PkgCore {
   entity "users" as users {
     * id : uuid <<PK>>
     --
     * username : varchar(30) <<UK>>
     * email : varchar(254) <<UK>>
     * password_hash : varchar(255)
-    * role : varchar(16)
     * status : varchar(16)
     * review_status : varchar(32)
     * report_count : int
     * priority_score : double precision
     * is_on_duty : boolean
     duty_updated_at : timestamptz
+    * created_at : timestamptz
+  }
+
+  entity "roles" as roles {
+    * id : uuid <<PK>>
+    --
+    * code : varchar(32) <<UK>>
+    description : varchar(255)
+    * created_at : timestamptz
+  }
+
+  entity "user_roles" as user_roles {
+    * user_id : uuid <<PK,FK>>
+    * role_id : uuid <<PK,FK>>
+    --
+    assigned_by : uuid <<FK>>
+    * assigned_at : timestamptz
+  }
+
+  entity "permissions" as permissions {
+    * id : uuid <<PK>>
+    --
+    * role_id : uuid <<FK,UK1>>
+    * function_code : varchar(64) <<UK1>>
+    * command_code : varchar(32) <<UK1>>
     * created_at : timestamptz
   }
 
@@ -234,8 +258,12 @@ package "Social Graph, Chat & Nhóm cộng đồng (6 bảng)" as PkgSocialGraph
 }
 
 ' =============================================================================
-' QUAN HỆ KHÓA NGOẠI (13 BẢNG)
+' QUAN HỆ KHÓA NGOẠI (16 BẢNG)
 ' =============================================================================
+users ||--o{ user_roles : user_id (CASCADE)
+users |o--o{ user_roles : assigns (assigned_by)
+roles ||--o{ user_roles : role_id (RESTRICT)
+roles ||--o{ permissions : role_id (CASCADE)
 users ||--|| user_profiles : user_id (1-1 CASCADE)
 users ||--o{ posts : author_id
 users ||--o{ comments : author_id

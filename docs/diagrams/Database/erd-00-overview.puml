@@ -51,16 +51,39 @@ note {
 </style>
 
 ' =============================================================================
-' CỤM 1: SOCIAL CORE & MEDIA (7 BẢNG)
+' CỤM 1: SOCIAL CORE, RBAC & MEDIA (10 BẢNG)
 ' =============================================================================
-package "Cụm 1: Social Core & Media (7 bảng)" as PkgSocial {
+package "Cụm 1: Social Core, RBAC & Media (10 bảng)" as PkgSocial {
   entity "users" as users {
     * id : uuid <<PK>>
     --
     * username : varchar(30) <<UK>>
     * email : varchar(254) <<UK>>
-    role, status, is_on_duty
+    status, is_on_duty
     review_status, priority_score
+  }
+
+  entity "roles" as roles {
+    * id : uuid <<PK>>
+    --
+    * code : varchar(32) <<UK>>
+    description : varchar(255)
+  }
+
+  entity "user_roles" as user_roles {
+    * user_id : uuid <<PK,FK>>
+    * role_id : uuid <<PK,FK>>
+    --
+    assigned_by : uuid <<FK>>
+    * assigned_at : timestamptz
+  }
+
+  entity "permissions" as permissions {
+    * id : uuid <<PK>>
+    --
+    * role_id : uuid <<FK>>
+    * function_code : varchar(64)
+    * command_code : varchar(32)
   }
 
   entity "user_profiles" as user_profiles {
@@ -232,6 +255,10 @@ package "Cụm 3: Moderation, AI & Audit (8 bảng)" as PkgMod {
 ' QUAN HỆ CHÍNH TRONG & GIỮA 3 CỤM
 ' =============================================================================
 ' Cụm 1
+users ||--o{ user_roles : assigned
+users |o--o{ user_roles : assigns
+roles ||--o{ user_roles : granted_to
+roles ||--o{ permissions : has
 users ||--|| user_profiles : has_profile
 users ||--o{ posts : writes
 users ||--o{ comments : writes
@@ -268,11 +295,11 @@ mod_jobs ||--o| ai_analyses : produces
 ai_analyses ||--o{ attack_events : extracts
 
 note bottom of PkgMod
-  <b>Lưu ý thiết kế (Tổng đúng 21 bảng — Flyway V1–V5):</b>
+  <b>Lưu ý thiết kế (Tổng đúng 24 bảng — Flyway V1–V5):</b>
   • V1 (6 bảng): users, posts, comments, moderation_jobs, ai_analyses, audit_logs
-  • V2 (+6 bảng): user_profiles, post_media, moderation_decisions, review_claims, reports, appeals
+  • V2 (+9 bảng): roles, user_roles, permissions, user_profiles, post_media, moderation_decisions, review_claims, reports, appeals
   • V3 (+8 bảng): post_likes, comment_likes, friendships, conversations, conversation_participants, direct_messages, groups, group_members
-  • V4 (+1 bảng): attack_events | V5 (0 bảng mới): bổ sung is_on_duty, duty_updated_at trên users
+  • V4 (+1 bảng): attack_events | V5 (0 bảng mới): bổ sung is_on_duty, duty_updated_at & partial index WHERE is_on_duty = TRUE AND status = 'ACTIVE' trên users
   • Tách 2 GIN index pg_trgm: idx_users_username_trgm (users.username) & idx_user_profiles_display_name_trgm (user_profiles.display_name).
   • Liên kết đa hình (entity_type + entity_id) được thể hiện chi tiết tại sơ đồ erd-02-moderation-ai-audit.puml.
 end note
