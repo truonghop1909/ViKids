@@ -1,5 +1,5 @@
 // =============================================================================
-// ViKids Platform — Entity Relationship Diagram (21 Tables, Flyway V1–V5)
+// ViKids Platform — Entity Relationship Diagram (24 Tables, Flyway V1–V5)
 // Engine: PostgreSQL 16 (Owned exclusively by Core Backend Spring Boot :8080)
 // Synced 100% with docs/03-database-design.md
 // =============================================================================
@@ -7,8 +7,8 @@
 Project ViKids_Database {
   database_type: 'PostgreSQL'
   Note: '''
-    CSDL PostgreSQL 16 gồm đúng 21 bảng (Flyway V1–V5) của nền tảng ViKids:
-    • Social Core & Media (7 bảng): users, user_profiles, posts, post_media, comments, post_likes, comment_likes
+    CSDL PostgreSQL 16 gồm đúng 24 bảng (Flyway V1–V5) của nền tảng ViKids:
+    • Social Core, RBAC & Media (10 bảng): users, roles, user_roles, permissions, user_profiles, posts, post_media, comments, post_likes, comment_likes
     • Social Graph, Chat & Groups (6 bảng): friendships, conversations, conversation_participants, direct_messages, groups, group_members
     • Moderation, AI & Audit (8 bảng): moderation_jobs, ai_analyses, attack_events, moderation_decisions, review_claims, reports, appeals, audit_logs
     Lưu ý: Bộ đếm Chống spam 5 lớp chạy trên Spring Cache (Caffeine → Redis 7), không thêm bảng mới.
@@ -16,7 +16,7 @@ Project ViKids_Database {
 }
 
 // =============================================================================
-// CLUSTER 1: SOCIAL CORE & MEDIA (7 BẢNG)
+// CLUSTER 1: SOCIAL CORE, RBAC & MEDIA (10 BẢNG)
 // =============================================================================
 
 Table users [headercolor: #2563EB] {
@@ -24,7 +24,6 @@ Table users [headercolor: #2563EB] {
   username varchar(30) [not null, unique, note: '3–30 ký tự; đánh chỉ mục GIN pg_trgm (idx_users_username_trgm)']
   email varchar(254) [not null, unique]
   password_hash varchar(255) [not null, note: 'Băm BCrypt; không trả ra API']
-  role varchar(16) [not null, default: 'USER', note: 'USER | MODERATOR | ADMIN']
   status varchar(16) [not null, default: 'ACTIVE', note: 'ACTIVE | SUSPENDED']
   review_status varchar(32) [not null, default: 'NOT_REQUIRED', note: 'V2: NOT_REQUIRED | QUEUED | UNDER_REVIEW | APPROVED | REJECTED | RESOLVED']
   report_count int [not null, default: 0, note: 'V2: ≥ 0']
@@ -35,11 +34,50 @@ Table users [headercolor: #2563EB] {
 
   indexes {
     (review_status, priority_score, created_at) [name: 'idx_users_moderation_queue', note: 'Partial WHERE review_status IN (QUEUED, UNDER_REVIEW)']
-    (is_on_duty, duty_updated_at) [name: 'idx_users_mod_on_duty', note: 'V5 Partial WHERE role = MODERATOR AND status = ACTIVE']
+    (is_on_duty, duty_updated_at) [name: 'idx_users_mod_on_duty', note: 'V5 Partial WHERE is_on_duty = TRUE AND status = ACTIVE (kết hợp EXISTS/JOIN user_roles + roles)']
     (username) [type: gin, name: 'idx_users_username_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho username']
   }
 
-  Note: 'V1 + V2 + V5 — Tài khoản, xác thực, RBAC, hàng chờ báo cáo USER & trạng thái trực 24/7 (hồ sơ tách sang user_profiles)'
+  Note: 'V1 + V2 + V5 — Tài khoản, xác thực, hàng chờ báo cáo USER & trạng thái trực 24/7 (vai trò tách sang roles/user_roles ở V2; hồ sơ tách sang user_profiles)'
+}
+
+Table roles [headercolor: #2563EB] {
+  id uuid [pk, default: `gen_random_uuid()`]
+  code varchar(32) [not null, unique, note: 'USER | MODERATOR | ADMIN (Strict Role Separation — không kế thừa RBAC)']
+  description varchar(255)
+  created_at timestamptz [not null, default: `now()`]
+
+  Note: 'V2 — Danh mục vai trò chuẩn hệ thống (seed 3 vai trò độc lập: USER, MODERATOR, ADMIN)'
+}
+
+Table user_roles [headercolor: #2563EB] {
+  user_id uuid [not null]
+  role_id uuid [not null]
+  assigned_by uuid [note: 'Admin thực hiện gán/chuyển vai trò (NULL khi tự đăng ký / backfill V1 → V2)']
+  assigned_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (user_id, role_id) [pk]
+    (role_id) [name: 'idx_user_roles_role_id']
+    (assigned_by) [name: 'idx_user_roles_assigned_by', note: 'Partial WHERE assigned_by IS NOT NULL']
+  }
+
+  Note: 'V2 — Gán vai trò cho tài khoản (mỗi tài khoản 1 vai trò hiệu lực tại ViKids; cấu trúc sẵn sàng mở rộng multi-role)'
+}
+
+Table permissions [headercolor: #2563EB] {
+  id uuid [pk, default: `gen_random_uuid()`]
+  role_id uuid [not null]
+  function_code varchar(64) [not null, note: 'Mã phân hệ chức năng (AUTH, POST, MODERATION_QUEUE, ADMIN_USER...)']
+  command_code varchar(32) [not null, note: 'Mã hành động (READ, CREATE, UPDATE, DELETE, CLAIM, RESOLVE, LOGOUT)']
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (role_id, function_code, command_code) [unique, name: 'uq_permissions_role_func_cmd']
+    (role_id) [name: 'idx_permissions_role_id']
+  }
+
+  Note: 'V2 — Ma trận phân quyền (role_id, function_code, command_code) tách biệt tuyệt đối 3 vai trò'
 }
 
 Table user_profiles [headercolor: #2563EB] {
@@ -479,8 +517,11 @@ Table audit_logs [headercolor: #1E40AF] {
 // TABLE GROUPS (3 CỤM CHỨC NĂNG)
 // =============================================================================
 
-TableGroup "Social Core & Media" [color: #2563EB] {
+TableGroup "Social Core, RBAC & Media" [color: #2563EB] {
   users
+  roles
+  user_roles
+  permissions
   user_profiles
   posts
   comments
@@ -513,7 +554,11 @@ TableGroup "Moderation, AI & Audit" [color: #1E40AF] {
 // RELATIONSHIPS (KHỚP 100% KHÓA NGOẠI POSTGRESQL V1–V5)
 // =============================================================================
 
-// Social Core & Media
+// Social Core, RBAC & Media
+Ref: user_roles.user_id > users.id [delete: cascade]
+Ref: user_roles.role_id > roles.id [delete: restrict]
+Ref: user_roles.assigned_by > users.id
+Ref: permissions.role_id > roles.id [delete: cascade]
 Ref: user_profiles.user_id - users.id [delete: cascade]
 Ref: posts.author_id > users.id
 Ref: posts.shared_post_id > posts.id

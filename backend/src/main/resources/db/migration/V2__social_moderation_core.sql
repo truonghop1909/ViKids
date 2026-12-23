@@ -1,6 +1,6 @@
--- V2: Mo rong schema cot loi mang xa hoi & kiem duyet (Chặng 2 - P2-02)
+-- V2: Mo rong schema cot loi RBAC, mang xa hoi & kiem duyet (Chặng 2 - P2-02)
 -- Khong chinh sua V1__init_schema.sql (RULE-D02); khong tao bang groups hay FK posts.group_id (thuoc V3 - P2-03).
--- Tong so bang sau V2: 12 bang (6 bang V1 + 6 bang moi: user_profiles, post_media, moderation_decisions, review_claims, reports, appeals).
+-- Tong so bang sau V2: 15 bang (6 bang V1 + 9 bang moi: roles, user_roles, permissions, user_profiles, post_media, moderation_decisions, review_claims, reports, appeals).
 
 -- =============================================================================
 -- 1. Extensions ho tro tim kiem tieng Viet (pg_trgm & unaccent)
@@ -167,10 +167,133 @@ ALTER TABLE audit_logs
     );
 
 -- =============================================================================
--- 3. Tao moi 6 bang cot loi (nang tong CSDL tu 6 -> 12 bang)
+-- 3. Tao moi 9 bang cot loi (nang tong CSDL tu 6 -> 15 bang)
 -- =============================================================================
 
--- 3.1. user_profiles: tach ho so ca nhan 1-1 khoi users (giu gon bang xac thuc & tranh nap JSONB o API danh sach - RULE-P01)
+-- 3.1. Cum RBAC chuan hoa (roles, user_roles, permissions) - Strict Role Separation (RULE-S01)
+CREATE TABLE roles (
+    id          UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    code        VARCHAR(32)  NOT NULL UNIQUE,
+    description VARCHAR(255) NULL,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_roles_code_not_blank CHECK (NULLIF(BTRIM(code), '') IS NOT NULL)
+);
+
+CREATE TABLE user_roles (
+    user_id     UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role_id     UUID        NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
+    assigned_by UUID        NULL REFERENCES users(id),
+    assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, role_id)
+);
+
+CREATE TABLE permissions (
+    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    role_id       UUID        NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    function_code VARCHAR(64) NOT NULL,
+    command_code  VARCHAR(32) NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_permissions_role_func_cmd UNIQUE (role_id, function_code, command_code),
+    CONSTRAINT ck_permissions_func_not_blank CHECK (NULLIF(BTRIM(function_code), '') IS NOT NULL),
+    CONSTRAINT ck_permissions_cmd_not_blank CHECK (NULLIF(BTRIM(command_code), '') IS NOT NULL)
+);
+
+-- Seed 3 vai tro doc lap (khong ke thua RBAC - RULE-S01)
+INSERT INTO roles (code, description) VALUES
+    ('USER',      'Người dùng cuối độc quyền phân hệ Mạng xã hội ViKids'),
+    ('MODERATOR', 'Kiểm duyệt viên 24/7 độc quyền phân hệ Kiểm duyệt nội dung, báo cáo và kháng nghị'),
+    ('ADMIN',     'Quản trị viên hệ thống độc quyền quản trị tài khoản, phân quyền, nhóm và chính sách')
+ON CONFLICT (code) DO NOTHING;
+
+-- Backfill an toan vai tro tu cot users.role (V1) sang user_roles truoc khi go cot cu
+INSERT INTO user_roles (user_id, role_id)
+SELECT u.id, r.id
+FROM users u
+JOIN roles r ON r.code = u.role
+ON CONFLICT (user_id, role_id) DO NOTHING;
+
+-- Seed ma tran permissions (role_id, function_code, command_code) theo Strict Role Separation:
+-- Chi dung chung duy nhat cum phien AUTH; tach biet hoan toan USER / MODERATOR / ADMIN (RULE-S01)
+INSERT INTO permissions (role_id, function_code, command_code)
+SELECT r.id, p.function_code, p.command_code
+FROM roles r
+JOIN (
+    VALUES
+        -- === USER: Phien xac thuc & Doc quyen Mang xa hoi ===
+        ('USER',      'AUTH',                'READ'),
+        ('USER',      'AUTH',                'UPDATE'),
+        ('USER',      'AUTH',                'LOGOUT'),
+        ('USER',      'PROFILE',             'READ'),
+        ('USER',      'PROFILE',             'UPDATE'),
+        ('USER',      'FEED',                'READ'),
+        ('USER',      'POST',                'READ'),
+        ('USER',      'POST',                'CREATE'),
+        ('USER',      'POST',                'UPDATE'),
+        ('USER',      'POST',                'DELETE'),
+        ('USER',      'COMMENT',             'READ'),
+        ('USER',      'COMMENT',             'CREATE'),
+        ('USER',      'COMMENT',             'UPDATE'),
+        ('USER',      'COMMENT',             'DELETE'),
+        ('USER',      'MEDIA',               'READ'),
+        ('USER',      'MEDIA',               'CREATE'),
+        ('USER',      'FRIEND',              'READ'),
+        ('USER',      'FRIEND',              'CREATE'),
+        ('USER',      'FRIEND',              'UPDATE'),
+        ('USER',      'FRIEND',              'DELETE'),
+        ('USER',      'CHAT',                'READ'),
+        ('USER',      'CHAT',                'CREATE'),
+        ('USER',      'CHAT',                'UPDATE'),
+        ('USER',      'CHAT',                'DELETE'),
+        ('USER',      'GROUP',               'READ'),
+        ('USER',      'GROUP',               'CREATE'),
+        ('USER',      'GROUP',               'UPDATE'),
+        ('USER',      'GROUP',               'DELETE'),
+        ('USER',      'REPORT',              'CREATE'),
+        ('USER',      'APPEAL',              'READ'),
+        ('USER',      'APPEAL',              'CREATE'),
+
+        -- === MODERATOR: Phien xac thuc & Doc quyen Kiem duyet 24/7 ===
+        ('MODERATOR', 'AUTH',                'READ'),
+        ('MODERATOR', 'AUTH',                'UPDATE'),
+        ('MODERATOR', 'AUTH',                'LOGOUT'),
+        ('MODERATOR', 'MODERATION_DUTY',     'READ'),
+        ('MODERATOR', 'MODERATION_DUTY',     'UPDATE'),
+        ('MODERATOR', 'MODERATION_QUEUE',    'READ'),
+        ('MODERATOR', 'MODERATION_QUEUE',    'CLAIM'),
+        ('MODERATOR', 'MODERATION_DECISION', 'CREATE'),
+        ('MODERATOR', 'MODERATION_APPEAL',   'READ'),
+        ('MODERATOR', 'MODERATION_APPEAL',   'RESOLVE'),
+        ('MODERATOR', 'MODERATION_AUDIT',    'READ'),
+        ('MODERATOR', 'MEDIA_EVIDENCE',      'READ'),
+
+        -- === ADMIN: Phien xac thuc & Doc quyen Quan tri he thong ===
+        ('ADMIN',     'AUTH',                'READ'),
+        ('ADMIN',     'AUTH',                'UPDATE'),
+        ('ADMIN',     'AUTH',                'LOGOUT'),
+        ('ADMIN',     'ADMIN_USER',          'READ'),
+        ('ADMIN',     'ADMIN_USER',          'CREATE'),
+        ('ADMIN',     'ADMIN_USER',          'UPDATE'),
+        ('ADMIN',     'ADMIN_ROLE',          'READ'),
+        ('ADMIN',     'ADMIN_ROLE',          'UPDATE'),
+        ('ADMIN',     'ADMIN_PERMISSION',    'READ'),
+        ('ADMIN',     'ADMIN_PERMISSION',    'CREATE'),
+        ('ADMIN',     'ADMIN_PERMISSION',    'DELETE'),
+        ('ADMIN',     'ADMIN_GROUP',         'READ'),
+        ('ADMIN',     'ADMIN_GROUP',         'UPDATE'),
+        ('ADMIN',     'ADMIN_SYSTEM',        'READ'),
+        ('ADMIN',     'ADMIN_POLICY',        'READ'),
+        ('ADMIN',     'ADMIN_POLICY',        'UPDATE'),
+        ('ADMIN',     'ADMIN_AUDIT',         'READ')
+) AS p(role_code, function_code, command_code)
+    ON r.code = p.role_code
+ON CONFLICT (role_id, function_code, command_code) DO NOTHING;
+
+-- Go constraint cu va xoa cot users.role sau khi da backfill an toan sang user_roles (RULE-D02)
+ALTER TABLE users
+    DROP CONSTRAINT IF EXISTS ck_users_role,
+    DROP COLUMN role;
+
+-- 3.2. user_profiles: tach ho so ca nhan 1-1 khoi users (giu gon bang xac thuc & tranh nap JSONB o API danh sach - RULE-P01)
 CREATE TABLE user_profiles (
     user_id      UUID         PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     display_name VARCHAR(100) NULL,
@@ -197,7 +320,7 @@ INSERT INTO user_profiles (user_id)
 SELECT id FROM users
 ON CONFLICT (user_id) DO NOTHING;
 
--- 3.2. post_media: dung chung cho bai viet (post_id) va tin nhan chat (post_id NULL), luon <= 5MB sau strip EXIF/nen (RULE-S05)
+-- 3.3. post_media: dung chung cho bai viet (post_id) va tin nhan chat (post_id NULL), luon <= 5MB sau strip EXIF/nen (RULE-S05)
 CREATE TABLE post_media (
     id                 UUID PRIMARY KEY,
     post_id            UUID         NULL REFERENCES posts(id),
@@ -216,7 +339,7 @@ CREATE TABLE post_media (
     CONSTRAINT ck_post_media_size CHECK (file_size_bytes > 0 AND file_size_bytes <= 5242880)
 );
 
--- 3.3. moderation_decisions (append-only - RULE-A06): tach biet human_label & edge_case_tags_json voi AI (RULE-A04)
+-- 3.4. moderation_decisions (append-only - RULE-A06): tach biet human_label & edge_case_tags_json voi AI (RULE-A04)
 -- Cho phep human_label, before_visibility, after_visibility NULL vi tuy chon voi USER/GROUP (content_revision = 0)
 CREATE TABLE moderation_decisions (
     id                  UUID PRIMARY KEY,
@@ -255,7 +378,7 @@ CREATE TABLE moderation_decisions (
     )
 );
 
--- 3.4. review_claims: khoa mem chong 2 kiem duyet vien xu ly trung mot muc (lease 10 phut)
+-- 3.5. review_claims: khoa mem chong 2 kiem duyet vien xu ly trung mot muc (lease 10 phut)
 CREATE TABLE review_claims (
     entity_type            VARCHAR(32) NOT NULL,
     entity_id              UUID        NOT NULL,
@@ -270,7 +393,7 @@ CREATE TABLE review_claims (
     CONSTRAINT ck_review_claims_revision CHECK (content_revision >= 0)
 );
 
--- 3.5. reports: ho tro du 5 loai; dung 2 Partial Unique Index tach biet thay cho UNIQUE toan bang (RULE-S06)
+-- 3.6. reports: ho tro du 5 loai; dung 2 Partial Unique Index tach biet thay cho UNIQUE toan bang (RULE-S06)
 CREATE TABLE reports (
     id               UUID PRIMARY KEY,
     entity_type      VARCHAR(32)   NOT NULL,
@@ -288,7 +411,7 @@ CREATE TABLE reports (
     CONSTRAINT ck_reports_reason_not_blank CHECK (NULLIF(BTRIM(reason), '') IS NOT NULL)
 );
 
--- 3.6. appeals: khang nghi cho noi dung (POST/COMMENT/DIRECT_MESSAGE) & nhom bi dinh chi (GROUP)
+-- 3.7. appeals: khang nghi cho noi dung (POST/COMMENT/DIRECT_MESSAGE) & nhom bi dinh chi (GROUP)
 CREATE TABLE appeals (
     id                        UUID PRIMARY KEY,
     entity_type               VARCHAR(32)   NOT NULL,
@@ -323,8 +446,16 @@ CREATE TABLE appeals (
 );
 
 -- =============================================================================
--- 4. Chi muc (Indexes): Hang cho uu tien, FK, Idempotency, Chong spam & pg_trgm
+-- 4. Chi muc (Indexes): RBAC, Hang cho uu tien, FK, Idempotency, Chong spam & pg_trgm
 -- =============================================================================
+
+-- user_roles & permissions: index FK phuc vu truy van vai tro, loc Moderator & nap ma tran quyen
+CREATE INDEX idx_user_roles_role_id
+    ON user_roles (role_id);
+
+CREATE INDEX idx_user_roles_assigned_by
+    ON user_roles (assigned_by)
+    WHERE assigned_by IS NOT NULL;
 
 -- users & user_profiles: hang cho bao cao tai khoan & 2 GIN index pg_trgm tach biet phuc vu tim kiem nguoi dung
 CREATE INDEX idx_users_moderation_queue
@@ -405,7 +536,7 @@ CREATE INDEX idx_audit_logs_actor_id
     ON audit_logs (actor_id)
     WHERE actor_id IS NOT NULL;
 
--- post_media: FK, chan lai anh trung sha256 da HIDE/CRITICAL khong goi AI (Lop 2 chong spam - RULE-S06) & don anh mo coi 24h
+-- post_media: FK, chan lai anh trung sha256 hien van dang HIDDEN khong goi AI (Lop 2 chong spam - RULE-S06) & don anh mo coi 24h
 CREATE INDEX idx_post_media_post_id
     ON post_media (post_id);
 

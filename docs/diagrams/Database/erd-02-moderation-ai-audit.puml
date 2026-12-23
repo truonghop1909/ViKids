@@ -57,7 +57,7 @@ package "Thực thể tham chiếu từ Cụm Social (5 bảng)" as PkgRefs {
   entity "users" as users <<Reference>> #F1F5F9 {
     * id : uuid <<PK>>
     --
-    role, status, is_on_duty
+    status, is_on_duty
     review_status, report_count
     priority_score
   }
