@@ -99,7 +99,7 @@ Thay vì gộp nghiệp vụ mạng xã hội và mô hình Deep Learning vào c
 ## 4. Nguyên tắc an toàn, Tách biệt Vai trò (Không kế thừa) & Advisory AI
 - Dịch vụ AI **không trực tiếp truy cập PostgreSQL** và **không tự ý xóa bài hay khóa tài khoản**.
 - AI chỉ trả về điểm số, nhãn tham khảo, phiên bản mô hình và bằng chứng (`decision_authority = "advisory"`).
-- Quyết định cuối cùng thuộc về **Policy Engine** ở Backend và **Moderator 24/7** (kiểm duyệt nội dung, báo cáo, kháng nghị), trong khi **Admin** đảm nhiệm độc lập quản trị tài khoản/vai trò/ma trận quyền/nhóm, giám sát ca trực/hệ thống và cấu hình `policy_version` — **3 vai trò `USER`, `MODERATOR`, `ADMIN` lưu chuẩn hóa qua 3 bảng `roles` — `user_roles` — `permissions (role_id, function_code, command_code)`** (kiểm tra fail-closed tại Backend, mỗi tài khoản 1 vai trò hiệu lực tại một thời điểm, tách biệt hoàn toàn không kế thừa quyền của nhau, chỉ dùng chung cụm Xác thực phiên) kèm nhật ký kiểm toán bất biến (`audit_logs`) và cơ chế kháng nghị (`appeals`).
+- Quyết định cuối cùng thuộc về **Policy Engine** ở Backend và **Moderator 24/7** (kiểm duyệt nội dung, báo cáo, kháng nghị), trong khi **Admin** đảm nhiệm độc lập quản trị tài khoản/vai trò/ma trận quyền/nhóm, giám sát ca trực/hệ thống và cấu hình `policy_version` — **3 vai trò `USER`, `MODERATOR`, `ADMIN` lưu chuẩn hóa qua 3 bảng khóa tự nhiên `roles (code PK)` — `user_roles (PK (user_id, role_code))` — `permissions (PK (role_code, function_code, command_code))`** (kiểm tra fail-closed tại Backend, mỗi tài khoản 1 vai trò hiệu lực tại một thời điểm, tách biệt hoàn toàn không kế thừa quyền của nhau, chỉ dùng chung cụm Xác thực phiên) kèm nhật ký kiểm toán bất biến (`audit_logs`) và cơ chế kháng nghị (`appeals`).
 
 ---
 

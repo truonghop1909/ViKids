@@ -62,25 +62,22 @@ erDiagram
     }
 
     ROLES {
-        uuid id PK
-        varchar code UK
+        varchar code PK
         varchar description
         timestamptz created_at
     }
 
     USER_ROLES {
         uuid user_id PK,FK
-        uuid role_id PK,FK
+        varchar role_code PK,FK
         uuid assigned_by FK
         timestamptz assigned_at
     }
 
     PERMISSIONS {
-        uuid id PK
-        uuid role_id FK
-        varchar function_code
-        varchar command_code
-        timestamptz created_at
+        varchar role_code PK,FK
+        varchar function_code PK
+        varchar command_code PK
     }
 
     PROFILES {
@@ -364,15 +361,15 @@ erDiagram
 1. **`users`**: Tài khoản, xác thực, hàng chờ kiểm duyệt tài khoản bị báo cáo (`review_status`, `report_count`, `priority_score`) và trạng thái trực kiểm duyệt (`is_on_duty`, `duty_updated_at`). Cột `role` từ `V1` đã được **backfill an toàn và tách sang cụm RBAC (`roles`, `user_roles`, `permissions`) ở `V2`** (đã `DROP COLUMN role`), đồng thời các trường hồ sơ cá nhân (`display_name`, `bio`, `avatar_url`, `cover_url`, `grade_level`, `gender`, `interests`) đã được **tách 1–1 sang bảng `profiles`** để giữ gọn bảng xác thực và tránh nạp dữ liệu `JSONB` không cần thiết ở API danh sách.
    - Ràng buộc: `username` (`UNIQUE`, 3–30 ký tự), `email` (`UNIQUE`), `status IN ('ACTIVE','SUSPENDED')`, `review_status VARCHAR(32) NOT NULL DEFAULT 'NOT_REQUIRED' CHECK (review_status IN ('NOT_REQUIRED','QUEUED','UNDER_REVIEW','APPROVED','REJECTED','RESOLVED'))`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE`, `duty_updated_at TIMESTAMPTZ`.
    - *(Ghi chú gọn nhẹ: không sửa `V1__init_schema.sql`; tách chuẩn hóa cụm RBAC ở `V2` và không tạo thêm bảng lịch trực hay bảng báo cáo user riêng; tổng số **24 bảng**; giới hạn số mục tối đa mỗi kiểm duyệt viên giữ cùng lúc `maxConcurrentClaims` mặc định `3` lưu ở cấu hình ứng dụng Backend properties.)*
-2. **`roles`** *(mới trong `V2`)*: Danh mục vai trò chuẩn hệ thống dùng `UUID` (`DEFAULT gen_random_uuid()`).
-   - Các cột: `id UUID PRIMARY KEY DEFAULT gen_random_uuid()`, `code VARCHAR(32) NOT NULL UNIQUE`, `description VARCHAR(255) NULL`, `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`.
+2. **`roles`** *(mới trong `V2`)*: Danh mục vai trò chuẩn hệ thống dùng khóa chính tự nhiên `code`.
+   - Các cột: `code VARCHAR(32) PRIMARY KEY`, `description VARCHAR(255) NULL`, `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`.
    - Seed sẵn 3 vai trò độc lập (Strict Role Separation — không kế thừa RBAC): `USER`, `MODERATOR`, `ADMIN`.
 3. **`user_roles`** *(mới trong `V2`)*: Bảng liên kết gán vai trò cho tài khoản, hỗ trợ truy vết người gán (`assigned_by`) và thời điểm gán (`assigned_at`).
-   - Các cột: `user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`, `role_id UUID NOT NULL REFERENCES roles(id) ON DELETE RESTRICT`, `assigned_by UUID NULL REFERENCES users(id)`, `assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`, `PRIMARY KEY (user_id, role_id)`.
-   - `V2` tự động backfill toàn bộ dữ liệu từ cột `users.role` cũ sang `user_roles` (`ON CONFLICT DO NOTHING`) trước khi gỡ `ck_users_role` và `ALTER TABLE users DROP COLUMN role;`.
+   - Các cột: `user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`, `role_code VARCHAR(32) NOT NULL REFERENCES roles(code) ON DELETE RESTRICT`, `assigned_by UUID NULL REFERENCES users(id)`, `assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`, `PRIMARY KEY (user_id, role_code)`.
+   - `V2` tự động backfill trực tiếp toàn bộ dữ liệu từ cột `users.role` cũ sang `user_roles (user_id, role_code)` không cần `JOIN roles` (`ON CONFLICT (user_id, role_code) DO NOTHING`) trước khi gỡ `ck_users_role` và `ALTER TABLE users DROP COLUMN role;`.
 4. **`permissions`** *(mới trong `V2`)*: Ma trận phân quyền chi tiết theo cặp `(function_code, command_code)` gắn với từng vai trò.
-   - Các cột: `id UUID PRIMARY KEY DEFAULT gen_random_uuid()`, `role_id UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE`, `function_code VARCHAR(64) NOT NULL`, `command_code VARCHAR(32) NOT NULL`, `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`, `CONSTRAINT uq_permissions_role_func_cmd UNIQUE (role_id, function_code, command_code)`.
-   - Seed ma trận quyền tách biệt tuyệt đối theo `RULE-S01` (chỉ dùng chung duy nhất cụm phiên `AUTH`): `USER` (`PROFILE`, `FEED`, `POST`, `COMMENT`, `MEDIA`, `FRIEND`, `CHAT`, `GROUP`, `REPORT`, `APPEAL`), `MODERATOR` (`MODERATION_DUTY`, `MODERATION_QUEUE`, `MODERATION_DECISION`, `MODERATION_APPEAL`, `MODERATION_AUDIT`, `MEDIA_EVIDENCE`), `ADMIN` (`ADMIN_USER`, `ADMIN_ROLE`, `ADMIN_PERMISSION`, `ADMIN_GROUP`, `ADMIN_SYSTEM`, `ADMIN_POLICY`, `ADMIN_AUDIT`).
+   - Các cột: `role_code VARCHAR(32) NOT NULL REFERENCES roles(code) ON DELETE CASCADE`, `function_code VARCHAR(64) NOT NULL`, `command_code VARCHAR(32) NOT NULL`, `PRIMARY KEY (role_code, function_code, command_code)` *(không có cột `id` hay `created_at`, không cần unique constraint phụ hay chỉ mục phụ vì khóa chính 3 cột đã đảm bảo duy nhất và phủ tiền tố trái `role_code`)*.
+   - Seed 60 dòng ma trận quyền tách biệt tuyệt đối theo `RULE-S01` (chỉ dùng chung duy nhất cụm phiên `AUTH`): `USER` (`PROFILE`, `FEED`, `POST`, `COMMENT`, `MEDIA`, `FRIEND`, `CHAT`, `GROUP`, `REPORT`, `APPEAL`), `MODERATOR` (`MODERATION_DUTY`, `MODERATION_QUEUE`, `MODERATION_DECISION`, `MODERATION_APPEAL`, `MODERATION_AUDIT`, `MEDIA_EVIDENCE`), `ADMIN` (`ADMIN_USER`, `ADMIN_ROLE`, `ADMIN_PERMISSION`, `ADMIN_GROUP`, `ADMIN_SYSTEM`, `ADMIN_POLICY`, `ADMIN_AUDIT`).
 5. **`profiles`** *(mới trong `V2` — quan hệ 1–1 với `users`, đủ **9 cột**)*:
    - `user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE`
    - `display_name VARCHAR(100) NULL` *(tìm kiếm bằng GIN index `idx_profiles_display_name_trgm`)*
@@ -440,10 +437,10 @@ erDiagram
 
 | Bảng | Chỉ mục đề xuất | Mục đích truy vấn |
 | :--- | :--- | :--- |
-| `users` | Partial index `(is_on_duty, duty_updated_at) WHERE is_on_duty = TRUE AND status = 'ACTIVE'` *(tạo ở `V5`, kết hợp lọc `MODERATOR` qua `EXISTS`/`JOIN user_roles` + `idx_user_roles_role_id`)*; Partial index `(review_status, priority_score DESC, created_at ASC) WHERE review_status IN ('QUEUED','UNDER_REVIEW')`; GIN `pg_trgm` `idx_users_username_trgm` trên `(username gin_trgm_ops)` | Lọc nhanh Moderator đang `ON_DUTY`, hàng chờ tài khoản `USER` bị báo cáo & tối ưu tìm kiếm theo `username` |
-| `roles` | `UNIQUE (code)` | Tra cứu nhanh mã vai trò (`USER`, `MODERATOR`, `ADMIN`) khi backfill, cấp vai trò và kiểm tra quyền |
-| `user_roles` | `PRIMARY KEY (user_id, role_id)`, `idx_user_roles_role_id (role_id)` và Partial FK index `idx_user_roles_assigned_by (assigned_by) WHERE assigned_by IS NOT NULL` | Nạp vai trò theo `user_id`, lọc nhanh danh sách `MODERATOR` kết hợp trạng thái trực & truy vết người gán vai trò |
-| `permissions` | `UNIQUE (role_id, function_code, command_code)` (`uq_permissions_role_func_cmd`) và FK index `idx_permissions_role_id (role_id)` | Chống gán trùng quyền trên cùng vai trò & tăng tốc nạp/xóa quyền theo `role_id` |
+| `users` | Partial index `(is_on_duty, duty_updated_at) WHERE is_on_duty = TRUE AND status = 'ACTIVE'` *(tạo ở `V5`, kết hợp lọc `ur.role_code = 'MODERATOR'` qua `EXISTS`/`JOIN user_roles` + `idx_user_roles_role_code`, không cần `JOIN roles`)*; Partial index `(review_status, priority_score DESC, created_at ASC) WHERE review_status IN ('QUEUED','UNDER_REVIEW')`; GIN `pg_trgm` `idx_users_username_trgm` trên `(username gin_trgm_ops)` | Lọc nhanh Moderator đang `ON_DUTY`, hàng chờ tài khoản `USER` bị báo cáo & tối ưu tìm kiếm theo `username` |
+| `roles` | `PRIMARY KEY (code)` | Tra cứu nhanh mã vai trò (`USER`, `MODERATOR`, `ADMIN`) khi cấp vai trò và kiểm tra ràng buộc FK |
+| `user_roles` | `PRIMARY KEY (user_id, role_code)`, `idx_user_roles_role_code (role_code)` và Partial FK index `idx_user_roles_assigned_by (assigned_by) WHERE assigned_by IS NOT NULL` | Nạp vai trò theo `user_id`, lọc nhanh `ur.role_code = 'MODERATOR'` kết hợp trạng thái trực (không cần `JOIN roles`) & truy vết người gán vai trò |
+| `permissions` | `PRIMARY KEY (role_code, function_code, command_code)` *(không cần chỉ mục phụ)* | Chống gán trùng quyền trên cùng vai trò & phủ tiền tố trái `role_code` giúp tăng tốc nạp/xóa quyền theo `role_code` |
 | `profiles` | `PRIMARY KEY (user_id)` (FK → `users(id) ON DELETE CASCADE`, tự động có B-tree index `profiles_pkey`); GIN `pg_trgm` `idx_profiles_display_name_trgm` trên `(display_name gin_trgm_ops)` | JOIN 1–1 nhanh với `users` & tối ưu tìm kiếm theo `display_name` (không đánh GIN trên `interests` JSONB) |
 | `posts` | `(visibility_status, created_at DESC, id DESC)`, Partial `UNIQUE (author_id, create_key) WHERE create_key IS NOT NULL` (`uq_posts_author_create_key`), `(review_status, priority_score DESC, created_at ASC)`, FK index `(author_id, created_at DESC)`, Partial FK index `(shared_post_id) WHERE shared_post_id IS NOT NULL`, Partial index `(group_id, visibility_status, created_at DESC) WHERE group_id IS NOT NULL` *(tạo ở `V3`)*, và GIN `pg_trgm` (`gin_trgm_ops`) trên `(body)` | Tải Feed công khai, chống tạo trùng Idempotency, bảng tin trong nhóm cộng đồng, sắp xếp hàng chờ `priority_score`, trang cá nhân tác giả, đếm/truy vết bài chia sẻ & tối ưu tìm kiếm `GET /api/v1/feed?q=...` |
 | `media_files` | FK index `idx_media_files_post_id (post_id)`, FK index `idx_media_files_uploader_id (uploader_id)`, index `idx_media_files_sha256 (sha256_checksum)` và Partial index `idx_media_files_orphan_created_at (created_at) WHERE post_id IS NULL` | Nạp ảnh theo bài viết/người tải, **tra cứu & chặn tức thì ảnh tải lại trùng `sha256_checksum` với ảnh hiện đang `HIDDEN` không cần gọi AI (Lớp 2 chống spam)** & tối ưu `OrphanMediaCleanupJob` *(bắt buộc kèm `NOT EXISTS (SELECT 1 FROM direct_messages dm WHERE dm.media_id = media_files.id)` để không xóa nhầm ảnh chat)* |
@@ -469,7 +466,7 @@ erDiagram
 - **`V1__init_schema.sql` (Đã tạo ở Base Project — KHÔNG CHỈNH SỬA — 6 bảng):** 6 bảng nền (`users`, `posts`, `comments`, `moderation_jobs`, `ai_analyses`, `audit_logs`).
 - **`V2__social_moderation_core.sql` (Chặng 2 — thêm 9 bảng, tổng 15 bảng sau V2, KHÔNG tạo FK sang `groups` ở V2):**
   - Bật extension tìm kiếm văn bản tiếng Việt: `CREATE EXTENSION IF NOT EXISTS pg_trgm;` *(kèm `unaccent` nếu hỗ trợ tìm không dấu)*.
-  - Chuẩn hóa cụm RBAC với **3 bảng mới** dùng `UUID` (`DEFAULT gen_random_uuid()`): `roles`, `user_roles` (kèm `idx_user_roles_role_id`, `idx_user_roles_assigned_by`), `permissions` (kèm `uq_permissions_role_func_cmd (role_id, function_code, command_code)` và `idx_permissions_role_id (role_id)`); seed 3 vai trò `USER`, `MODERATOR`, `ADMIN`; backfill an toàn dữ liệu từ `users.role` sang `user_roles` (`ON CONFLICT DO NOTHING`); seed ma trận `permissions (role_id, function_code, command_code)` theo Strict Role Separation; sau đó gỡ `ck_users_role` và chạy `ALTER TABLE users DROP COLUMN role;`.
+  - Chuẩn hóa cụm RBAC khóa tự nhiên với **3 bảng mới**: `roles` (`code VARCHAR(32) PRIMARY KEY`), `user_roles` (`PRIMARY KEY (user_id, role_code)`, kèm `idx_user_roles_role_code` và `idx_user_roles_assigned_by`), `permissions` (`PRIMARY KEY (role_code, function_code, command_code)`, bỏ `id`/`created_at` và không cần chỉ mục phụ); seed 3 vai trò `USER`, `MODERATOR`, `ADMIN`; backfill trực tiếp dữ liệu từ `users.role` sang `user_roles (user_id, role_code)` không cần `JOIN roles` (`ON CONFLICT (user_id, role_code) DO NOTHING`); seed 60 dòng ma trận `permissions (role_code, function_code, command_code)` theo Strict Role Separation; sau đó gỡ `ck_users_role` và chạy `ALTER TABLE users DROP COLUMN role;`.
   - Bổ sung hàng chờ kiểm duyệt báo cáo tài khoản cho `users` (**không** thêm `display_name`, `bio`, `avatar_url` vào `users`): `review_status VARCHAR(32) NOT NULL DEFAULT 'NOT_REQUIRED'` (`CHECK (review_status IN ('NOT_REQUIRED','QUEUED','UNDER_REVIEW','APPROVED','REJECTED','RESOLVED'))`), `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, cùng partial index `(review_status, priority_score DESC, created_at ASC) WHERE review_status IN ('QUEUED','UNDER_REVIEW')`.
   - Tạo **2 GIN index (`gin_trgm_ops`) riêng biệt** thay cho index gộp cũ: `idx_users_username_trgm` trên `users(username gin_trgm_ops)` và `idx_profiles_display_name_trgm` trên `profiles(display_name gin_trgm_ops)`.
   - Nâng cấp `posts` (`shared_post_id`, `decision_version`, `policy_version`, `view_count BIGINT NOT NULL DEFAULT 0`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `create_key`, `request_hash`, unique index idempotency; **`ALTER COLUMN body DROP NOT NULL`** để hỗ trợ bài chỉ có ảnh hoặc bài chia sẻ không caption; đổi `DEFAULT` sang `visibility_status = 'PUBLISHED'`, `review_status = 'NOT_REQUIRED'`) và `comments` (`depth`, `decision_version`, `policy_version`, `report_count INT NOT NULL DEFAULT 0`, `priority_score DOUBLE PRECISION NOT NULL DEFAULT 0`, `create_key`, `request_hash`, unique index idempotency; đổi `DEFAULT` sang `visibility_status = 'PUBLISHED'`, `review_status = 'NOT_REQUIRED'`).
@@ -488,4 +485,4 @@ erDiagram
 - **`V4__harassment_events.sql` (Chặng 4 — thêm 1 bảng, đủ 24 bảng):** Tạo bảng `harassment_events` và các chỉ mục cho phân tích lặp lại & chuỗi hội thoại dài.
 - **`V5__moderator_duty_status.sql` (Chặng 5 — KHÔNG sửa `V1`–`V4`, KHÔNG tạo bảng mới, giữ nguyên 24 bảng):**
   - `ALTER TABLE users` bổ sung 2 cột: `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE` và `duty_updated_at TIMESTAMPTZ`.
-  - Tạo partial index trên `users (is_on_duty, duty_updated_at) WHERE is_on_duty = TRUE AND status = 'ACTIVE'` (kết hợp lọc vai trò `MODERATOR` qua `EXISTS`/`JOIN user_roles` + `idx_user_roles_role_id`) để Backend lọc nhanh danh sách kiểm duyệt viên đang trực cho Auto-Dispatch.
+  - Tạo partial index trên `users (is_on_duty, duty_updated_at) WHERE is_on_duty = TRUE AND status = 'ACTIVE'` (kết hợp lọc `ur.role_code = 'MODERATOR'` qua `EXISTS`/`JOIN user_roles` + `idx_user_roles_role_code`, không cần `JOIN roles`) để Backend lọc nhanh danh sách kiểm duyệt viên đang trực cho Auto-Dispatch.

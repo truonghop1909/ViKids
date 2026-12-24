@@ -156,10 +156,11 @@ backend/
     │   │   ├── health/
     │   │   │   └── HealthController.java
     │   │   ├── auth/                           # UC-01 & RBAC 3 bảng (roles, user_roles, permissions): Register, Login, Logout (JWT revocation), Change Password, Me, JWT & Permission Guard
-    │   │   │   ├── RoleEntity.java             # Bảng roles (id UUID, code UNIQUE, description, created_at)
-    │   │   │   ├── UserRoleEntity.java         # Bảng user_roles (PK (user_id, role_id), assigned_by, assigned_at)
-    │   │   │   ├── UserRoleId.java             # @Embeddable composite key (userId, roleId) cho UserRoleEntity
-    │   │   │   ├── PermissionEntity.java       # Bảng permissions (role_id, function_code, command_code)
+    │   │   │   ├── RoleEntity.java             # Bảng roles (code VARCHAR(32) PK, description, created_at)
+    │   │   │   ├── UserRoleEntity.java         # Bảng user_roles (PK (user_id, role_code), assigned_by, assigned_at)
+    │   │   │   ├── UserRoleId.java             # @Embeddable composite key (userId, roleCode) cho UserRoleEntity
+    │   │   │   ├── PermissionEntity.java       # Bảng permissions (PK (role_code, function_code, command_code), @EmbeddedId PermissionId)
+    │   │   │   ├── PermissionId.java           # @Embeddable composite key (roleCode, functionCode, commandCode) cho PermissionEntity
     │   │   │   ├── RoleRepository.java
     │   │   │   ├── UserRoleRepository.java
     │   │   │   ├── PermissionRepository.java

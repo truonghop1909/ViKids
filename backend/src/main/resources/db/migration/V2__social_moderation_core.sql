@@ -170,10 +170,9 @@ ALTER TABLE audit_logs
 -- 3. Tao moi 9 bang cot loi (nang tong CSDL tu 6 -> 15 bang)
 -- =============================================================================
 
--- 3.1. Cum RBAC chuan hoa (roles, user_roles, permissions) - Strict Role Separation (RULE-S01)
+-- 3.1. Cum RBAC chuan hoa khoa tu nhien (roles, user_roles, permissions) - Strict Role Separation (RULE-S01)
 CREATE TABLE roles (
-    id          UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
-    code        VARCHAR(32)  NOT NULL UNIQUE,
+    code        VARCHAR(32)  PRIMARY KEY,
     description VARCHAR(255) NULL,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     CONSTRAINT ck_roles_code_not_blank CHECK (NULLIF(BTRIM(code), '') IS NOT NULL)
@@ -181,19 +180,17 @@ CREATE TABLE roles (
 
 CREATE TABLE user_roles (
     user_id     UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    role_id     UUID        NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
+    role_code   VARCHAR(32) NOT NULL REFERENCES roles(code) ON DELETE RESTRICT,
     assigned_by UUID        NULL REFERENCES users(id),
     assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (user_id, role_id)
+    PRIMARY KEY (user_id, role_code)
 );
 
 CREATE TABLE permissions (
-    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    role_id       UUID        NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    role_code     VARCHAR(32) NOT NULL REFERENCES roles(code) ON DELETE CASCADE,
     function_code VARCHAR(64) NOT NULL,
     command_code  VARCHAR(32) NOT NULL,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_permissions_role_func_cmd UNIQUE (role_id, function_code, command_code),
+    PRIMARY KEY (role_code, function_code, command_code),
     CONSTRAINT ck_permissions_func_not_blank CHECK (NULLIF(BTRIM(function_code), '') IS NOT NULL),
     CONSTRAINT ck_permissions_cmd_not_blank CHECK (NULLIF(BTRIM(command_code), '') IS NOT NULL)
 );
@@ -205,88 +202,81 @@ INSERT INTO roles (code, description) VALUES
     ('ADMIN',     'Quản trị viên hệ thống độc quyền quản trị tài khoản, phân quyền, nhóm và chính sách')
 ON CONFLICT (code) DO NOTHING;
 
--- Backfill an toan vai tro tu cot users.role (V1) sang user_roles truoc khi go cot cu
-INSERT INTO user_roles (user_id, role_id)
-SELECT u.id, r.id
+-- Backfill truc tiep vai tro tu cot users.role (V1) sang user_roles (khong can JOIN roles) truoc khi go cot cu
+INSERT INTO user_roles (user_id, role_code)
+SELECT u.id, u.role
 FROM users u
-JOIN roles r ON r.code = u.role
-ON CONFLICT (user_id, role_id) DO NOTHING;
+ON CONFLICT (user_id, role_code) DO NOTHING;
 
--- Seed ma tran permissions (role_id, function_code, command_code) theo Strict Role Separation:
+-- Seed 60 dong ma tran permissions (role_code, function_code, command_code) theo Strict Role Separation:
 -- Chi dung chung duy nhat cum phien AUTH; tach biet hoan toan USER / MODERATOR / ADMIN (RULE-S01)
-INSERT INTO permissions (role_id, function_code, command_code)
-SELECT r.id, p.function_code, p.command_code
-FROM roles r
-JOIN (
-    VALUES
-        -- === USER: Phien xac thuc & Doc quyen Mang xa hoi ===
-        ('USER',      'AUTH',                'READ'),
-        ('USER',      'AUTH',                'UPDATE'),
-        ('USER',      'AUTH',                'LOGOUT'),
-        ('USER',      'PROFILE',             'READ'),
-        ('USER',      'PROFILE',             'UPDATE'),
-        ('USER',      'FEED',                'READ'),
-        ('USER',      'POST',                'READ'),
-        ('USER',      'POST',                'CREATE'),
-        ('USER',      'POST',                'UPDATE'),
-        ('USER',      'POST',                'DELETE'),
-        ('USER',      'COMMENT',             'READ'),
-        ('USER',      'COMMENT',             'CREATE'),
-        ('USER',      'COMMENT',             'UPDATE'),
-        ('USER',      'COMMENT',             'DELETE'),
-        ('USER',      'MEDIA',               'READ'),
-        ('USER',      'MEDIA',               'CREATE'),
-        ('USER',      'FRIEND',              'READ'),
-        ('USER',      'FRIEND',              'CREATE'),
-        ('USER',      'FRIEND',              'UPDATE'),
-        ('USER',      'FRIEND',              'DELETE'),
-        ('USER',      'CHAT',                'READ'),
-        ('USER',      'CHAT',                'CREATE'),
-        ('USER',      'CHAT',                'UPDATE'),
-        ('USER',      'CHAT',                'DELETE'),
-        ('USER',      'GROUP',               'READ'),
-        ('USER',      'GROUP',               'CREATE'),
-        ('USER',      'GROUP',               'UPDATE'),
-        ('USER',      'GROUP',               'DELETE'),
-        ('USER',      'REPORT',              'CREATE'),
-        ('USER',      'APPEAL',              'READ'),
-        ('USER',      'APPEAL',              'CREATE'),
+INSERT INTO permissions (role_code, function_code, command_code) VALUES
+    -- === USER: Phien xac thuc & Doc quyen Mang xa hoi ===
+    ('USER',      'AUTH',                'READ'),
+    ('USER',      'AUTH',                'UPDATE'),
+    ('USER',      'AUTH',                'LOGOUT'),
+    ('USER',      'PROFILE',             'READ'),
+    ('USER',      'PROFILE',             'UPDATE'),
+    ('USER',      'FEED',                'READ'),
+    ('USER',      'POST',                'READ'),
+    ('USER',      'POST',                'CREATE'),
+    ('USER',      'POST',                'UPDATE'),
+    ('USER',      'POST',                'DELETE'),
+    ('USER',      'COMMENT',             'READ'),
+    ('USER',      'COMMENT',             'CREATE'),
+    ('USER',      'COMMENT',             'UPDATE'),
+    ('USER',      'COMMENT',             'DELETE'),
+    ('USER',      'MEDIA',               'READ'),
+    ('USER',      'MEDIA',               'CREATE'),
+    ('USER',      'FRIEND',              'READ'),
+    ('USER',      'FRIEND',              'CREATE'),
+    ('USER',      'FRIEND',              'UPDATE'),
+    ('USER',      'FRIEND',              'DELETE'),
+    ('USER',      'CHAT',                'READ'),
+    ('USER',      'CHAT',                'CREATE'),
+    ('USER',      'CHAT',                'UPDATE'),
+    ('USER',      'CHAT',                'DELETE'),
+    ('USER',      'GROUP',               'READ'),
+    ('USER',      'GROUP',               'CREATE'),
+    ('USER',      'GROUP',               'UPDATE'),
+    ('USER',      'GROUP',               'DELETE'),
+    ('USER',      'REPORT',              'CREATE'),
+    ('USER',      'APPEAL',              'READ'),
+    ('USER',      'APPEAL',              'CREATE'),
 
-        -- === MODERATOR: Phien xac thuc & Doc quyen Kiem duyet 24/7 ===
-        ('MODERATOR', 'AUTH',                'READ'),
-        ('MODERATOR', 'AUTH',                'UPDATE'),
-        ('MODERATOR', 'AUTH',                'LOGOUT'),
-        ('MODERATOR', 'MODERATION_DUTY',     'READ'),
-        ('MODERATOR', 'MODERATION_DUTY',     'UPDATE'),
-        ('MODERATOR', 'MODERATION_QUEUE',    'READ'),
-        ('MODERATOR', 'MODERATION_QUEUE',    'CLAIM'),
-        ('MODERATOR', 'MODERATION_DECISION', 'CREATE'),
-        ('MODERATOR', 'MODERATION_APPEAL',   'READ'),
-        ('MODERATOR', 'MODERATION_APPEAL',   'RESOLVE'),
-        ('MODERATOR', 'MODERATION_AUDIT',    'READ'),
-        ('MODERATOR', 'MEDIA_EVIDENCE',      'READ'),
+    -- === MODERATOR: Phien xac thuc & Doc quyen Kiem duyet 24/7 ===
+    ('MODERATOR', 'AUTH',                'READ'),
+    ('MODERATOR', 'AUTH',                'UPDATE'),
+    ('MODERATOR', 'AUTH',                'LOGOUT'),
+    ('MODERATOR', 'MODERATION_DUTY',     'READ'),
+    ('MODERATOR', 'MODERATION_DUTY',     'UPDATE'),
+    ('MODERATOR', 'MODERATION_QUEUE',    'READ'),
+    ('MODERATOR', 'MODERATION_QUEUE',    'CLAIM'),
+    ('MODERATOR', 'MODERATION_DECISION', 'CREATE'),
+    ('MODERATOR', 'MODERATION_APPEAL',   'READ'),
+    ('MODERATOR', 'MODERATION_APPEAL',   'RESOLVE'),
+    ('MODERATOR', 'MODERATION_AUDIT',    'READ'),
+    ('MODERATOR', 'MEDIA_EVIDENCE',      'READ'),
 
-        -- === ADMIN: Phien xac thuc & Doc quyen Quan tri he thong ===
-        ('ADMIN',     'AUTH',                'READ'),
-        ('ADMIN',     'AUTH',                'UPDATE'),
-        ('ADMIN',     'AUTH',                'LOGOUT'),
-        ('ADMIN',     'ADMIN_USER',          'READ'),
-        ('ADMIN',     'ADMIN_USER',          'CREATE'),
-        ('ADMIN',     'ADMIN_USER',          'UPDATE'),
-        ('ADMIN',     'ADMIN_ROLE',          'READ'),
-        ('ADMIN',     'ADMIN_ROLE',          'UPDATE'),
-        ('ADMIN',     'ADMIN_PERMISSION',    'READ'),
-        ('ADMIN',     'ADMIN_PERMISSION',    'CREATE'),
-        ('ADMIN',     'ADMIN_PERMISSION',    'DELETE'),
-        ('ADMIN',     'ADMIN_GROUP',         'READ'),
-        ('ADMIN',     'ADMIN_GROUP',         'UPDATE'),
-        ('ADMIN',     'ADMIN_SYSTEM',        'READ'),
-        ('ADMIN',     'ADMIN_POLICY',        'READ'),
-        ('ADMIN',     'ADMIN_POLICY',        'UPDATE'),
-        ('ADMIN',     'ADMIN_AUDIT',         'READ')
-) AS p(role_code, function_code, command_code)
-    ON r.code = p.role_code
-ON CONFLICT (role_id, function_code, command_code) DO NOTHING;
+    -- === ADMIN: Phien xac thuc & Doc quyen Quan tri he thong ===
+    ('ADMIN',     'AUTH',                'READ'),
+    ('ADMIN',     'AUTH',                'UPDATE'),
+    ('ADMIN',     'AUTH',                'LOGOUT'),
+    ('ADMIN',     'ADMIN_USER',          'READ'),
+    ('ADMIN',     'ADMIN_USER',          'CREATE'),
+    ('ADMIN',     'ADMIN_USER',          'UPDATE'),
+    ('ADMIN',     'ADMIN_ROLE',          'READ'),
+    ('ADMIN',     'ADMIN_ROLE',          'UPDATE'),
+    ('ADMIN',     'ADMIN_PERMISSION',    'READ'),
+    ('ADMIN',     'ADMIN_PERMISSION',    'CREATE'),
+    ('ADMIN',     'ADMIN_PERMISSION',    'DELETE'),
+    ('ADMIN',     'ADMIN_GROUP',         'READ'),
+    ('ADMIN',     'ADMIN_GROUP',         'UPDATE'),
+    ('ADMIN',     'ADMIN_SYSTEM',        'READ'),
+    ('ADMIN',     'ADMIN_POLICY',        'READ'),
+    ('ADMIN',     'ADMIN_POLICY',        'UPDATE'),
+    ('ADMIN',     'ADMIN_AUDIT',         'READ')
+ON CONFLICT (role_code, function_code, command_code) DO NOTHING;
 
 -- Go constraint cu va xoa cot users.role sau khi da backfill an toan sang user_roles (RULE-D02)
 ALTER TABLE users
@@ -449,16 +439,13 @@ CREATE TABLE appeals (
 -- 4. Chi muc (Indexes): RBAC, Hang cho uu tien, FK, Idempotency, Chong spam & pg_trgm
 -- =============================================================================
 
--- user_roles & permissions: index FK phuc vu truy van vai tro, loc Moderator & nap ma tran quyen
-CREATE INDEX idx_user_roles_role_id
-    ON user_roles (role_id);
+-- user_roles: index FK phuc vu truy van vai tro & loc Moderator (permissions da co PK 3 cot phu tien to trai role_code)
+CREATE INDEX idx_user_roles_role_code
+    ON user_roles (role_code);
 
 CREATE INDEX idx_user_roles_assigned_by
     ON user_roles (assigned_by)
     WHERE assigned_by IS NOT NULL;
-
-CREATE INDEX idx_permissions_role_id
-    ON permissions (role_id);
 
 -- users & profiles: hang cho bao cao tai khoan & 2 GIN index pg_trgm tach biet phuc vu tim kiem nguoi dung
 CREATE INDEX idx_users_moderation_queue

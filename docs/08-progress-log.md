@@ -26,6 +26,30 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-24 09:25] — `P2-02 / RBAC / DOC` — Tối ưu hóa khóa tự nhiên cho cụm RBAC (`roles.code PK`, `user_roles(user_id, role_code)`, `permissions(role_code, function_code, command_code)`) trên `V2` và đồng bộ toàn bộ tài liệu
+- **Phạm vi / Tầng:** `DB` / `DOC`
+- **Đã hoàn thành:**
+  - **Chuẩn hóa khóa tự nhiên RBAC trong `V2__social_moderation_core.sql` (Phiên 1/4, giữ nguyên 100% `V1__init_schema.sql`):**
+    - `roles`: bỏ `id UUID`, dùng khóa chính tự nhiên `code VARCHAR(32) PRIMARY KEY`, giữ `description` và `created_at`.
+    - `user_roles`: đổi `role_id` → `role_code VARCHAR(32) NOT NULL REFERENCES roles(code) ON DELETE RESTRICT`, `PRIMARY KEY (user_id, role_code)`, đổi `idx_user_roles_role_id` → `idx_user_roles_role_code` (giữ `idx_user_roles_assigned_by`), backfill trực tiếp từ `users.role` sang `user_roles (user_id, role_code)` không cần `JOIN roles`.
+    - `permissions`: bỏ `id` và `created_at`, đổi `role_id` → `role_code VARCHAR(32) NOT NULL REFERENCES roles(code) ON DELETE CASCADE`, dùng `PRIMARY KEY (role_code, function_code, command_code)` (bỏ `uq_permissions_role_func_cmd` và bỏ chỉ mục phụ vì PK 3 cột đã đảm bảo duy nhất và phủ tiền tố trái `role_code`), seed trực tiếp đủ **60 dòng** quyền tách biệt (Strict Role Separation).
+  - **Đồng bộ API & tài liệu kiến trúc, nghiệp vụ, cấu trúc, task, sơ đồ và checklist review (Phiên 1–4/4):**
+    - Cập nhật `GET /api/v1/admin/roles` (bỏ `id`, trả `code`, `description`, `permissionCount`, `createdAt`), đổi endpoint thu hồi quyền sang `DELETE /api/v1/admin/roles/{roleCode}/permissions/{functionCode}/{commandCode}?reason=...`, quy ước `audit_logs.entity_id = UUID.nameUUIDFromBytes(("ROLE:" + roleCode).getBytes(StandardCharsets.UTF_8))` (UUID tất định giữ `entity_id UUID NOT NULL`).
+    - Đồng bộ bộ tài liệu nguồn: `docs/03-database-design.md`, `docs/04-api-contracts.md`, `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/05-project-rules.md`, `AGENTS.md`, `README.md`, `docs/architecture.md`, `docs/06-project-structure.md` (bổ sung `PermissionId.java`), `docs/07-implementation-tasks.md` (`P2-02`, `P2-04`, `P5-04`, `P5-07`, `P5-08`, `P8-01`) và `.agents/skills/vikids-code-review/SKILL.md`.
+    - Đồng bộ bộ sơ đồ CSDL (`erd-00-overview.puml`, `erd-01-social-and-groups.puml`, `vikids-erd-24-tables.dbml`) theo khóa tự nhiên RBAC (`roles.code PK`, `user_roles (user_id, role_code)`, `permissions (role_code, function_code, command_code)`).
+- **Tệp thay đổi chính:**
+  - `backend/src/main/resources/db/migration/V2__social_moderation_core.sql`
+  - `docs/03-database-design.md`
+  - `docs/04-api-contracts.md`, `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/05-project-rules.md`
+  - `AGENTS.md`, `README.md`, `docs/architecture.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `.agents/skills/vikids-code-review/SKILL.md`, `docs/08-progress-log.md`
+  - `docs/diagrams/Database/erd-00-overview.puml`, `docs/diagrams/Database/erd-01-social-and-groups.puml`, `docs/diagrams/Database/vikids-erd-24-tables.dbml`
+- **Kết quả kiểm thử / xác minh:**
+  - Reset PostgreSQL 16 Docker sạch (`docker compose down -v; docker compose up -d --wait`) & chạy `cd backend; .\mvnw.cmd test`: **BUILD SUCCESS** (`Tests run: 1, Failures: 0, Errors: 0`), Flyway `V1 + V2` và Hibernate `ddl-auto=validate` PASS.
+  - Kiểm chứng `psql`: đủ **15 bảng** trong `public`, `roles` (3 cột, PK `code`, 3 dòng), `user_roles` (4 cột, PK `(user_id, role_code)`, `idx_user_roles_role_code`), `permissions` (3 cột, PK 3 cột, không có `id`/`created_at`/index phụ, đủ 60 dòng); kiểm chứng backfill `V1 → V2` trên schema tạm PASS và đã dọn sạch schema tạm.
+  - Grep toàn văn các tệp tài liệu & skill (trừ lịch sử cũ trong `08-progress-log.md`): **0** kết quả cho `role_id`, `role.id`, `permissionId`, `idx_user_roles_role_id`, `idx_permissions_role_id`, `uq_permissions_role_func_cmd`.
+- **Bước tiếp theo:**
+  - Commit đợt chuẩn hóa khóa tự nhiên RBAC (24 bảng), sau đó tiếp tục triển khai P2-03 (V3__social_interactions_and_chat.sql) và P2-04.
+
 ### [2026-12-23 09:46] — `P2-02 / RBAC / DOC` — Đồng bộ chuẩn hóa RBAC (`roles`, `user_roles`, `permissions`) & đổi tên 4 bảng (`profiles`, `media_files`, `moderation_claims`, `harassment_events`) trên `V2` và toàn bộ tài liệu (21 → 24 bảng)
 - **Phạm vi / Tầng:** `DB` / `DOC`
 - **Đã hoàn thành:**
