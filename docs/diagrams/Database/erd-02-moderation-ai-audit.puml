@@ -57,7 +57,7 @@ package "Thực thể tham chiếu từ Cụm Social (5 bảng)" as PkgRefs {
   entity "users" as users <<Reference>> #F1F5F9 {
     * id : uuid <<PK>>
     --
-    status, is_on_duty
+    status
     review_status, report_count
     priority_score
   }
@@ -156,9 +156,9 @@ package "Hàng đợi & Phân tích AI Advisory-Only (3 bảng)" as PkgAi {
 }
 
 ' =============================================================================
-' NHÓM 3B: KIỂM DUYỆT VIÊN 24/7, BÁO CÁO, KHÁNG NGHỊ & KIỂM TOÁN (5 BẢNG)
+' NHÓM 3B: KIỂM DUYỆT VIÊN 24/7, BÁO CÁO, KHÁNG NGHỊ & KIỂM TOÁN (6 BẢNG)
 ' =============================================================================
-package "Kiểm duyệt viên 24/7, Báo cáo, Kháng nghị & Audit (5 bảng)" as PkgHuman {
+package "Kiểm duyệt viên 24/7, Báo cáo, Kháng nghị & Audit (6 bảng)" as PkgHuman {
   entity "moderation_decisions" as mod_decisions {
     * id : uuid <<PK>>
     --
@@ -184,6 +184,13 @@ package "Kiểm duyệt viên 24/7, Báo cáo, Kháng nghị & Audit (5 bảng)"
     * reviewer_id : uuid <<FK>>
     * previous_review_status : varchar(32)
     * lease_until : timestamptz
+  }
+
+  entity "moderator_duty_sessions" as mod_duty {
+    * user_id : uuid <<PK,FK>>
+    --
+    * is_on_duty : boolean
+    * duty_updated_at : timestamptz
   }
 
   entity "reports" as reports {
@@ -242,6 +249,7 @@ ai_analyses ||--o{ harassment_events : ai_analysis_id
 
 users ||--o{ mod_decisions : reviewer_id
 users ||--o{ moderation_claims : reviewer_id
+users ||--o| mod_duty : user_id (1–0..1 CASCADE, V5)
 users ||--o{ reports : reporter_id
 users ||--o{ appeals : author_id / resolved_by
 users |o--o{ audit_logs : actor_id
@@ -270,6 +278,8 @@ note bottom of PkgHuman
     moderation_claims, reports; 4 loại (không gồm USER) cho appeals; 7 loại (+ POLICY, SYSTEM) cho audit_logs.
   • <b>reports:</b> dùng 2 Partial Unique Index (uq_reports_content_revision & uq_reports_entity_open)
     để chặn trùng trong cùng đợt nhưng cho phép báo cáo lại khi USER/GROUP tái phạm sau RESOLVED.
+  • <b>V5 — moderator_duty_sessions:</b> tách chuẩn hóa 3NF trạng thái trực 24/7 của MODERATOR khỏi users
+    (quan hệ 1–0..1 ON DELETE CASCADE, partial index idx_mod_duty_sessions_on_duty WHERE is_on_duty = TRUE).
 end note
 
 @enduml

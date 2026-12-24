@@ -26,6 +26,36 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-24 15:30] — `DB / DOC` — Chuẩn hóa 3NF bảng `moderator_duty_sessions` (tách trạng thái trực ca 24/7 khỏi `users`, nâng lộ trình CSDL từ 24 → 25 bảng, Phiên 1–4/4)
+- **Phạm vi / Tầng:** `DB` / `DOC`
+- **Đã hoàn thành:**
+  - **Phiên 1/4 — Nguồn chân lý CSDL (`docs/03-database-design.md`):**
+    - Tách 2 cột `is_on_duty` và `duty_updated_at` khỏi bảng `users` (ERD Mermaid, Nhóm 1, bảng chỉ mục); `users` chỉ giữ xác thực, trạng thái tài khoản và hàng chờ báo cáo tài khoản.
+    - Bổ sung bảng chuẩn hóa 3NF **`moderator_duty_sessions`** vào Nhóm 4 (nâng Nhóm 4 từ 5 → 6 bảng; quan hệ `1–0..1` với `users`, chỉ áp dụng cho tài khoản `MODERATOR`): `user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE`, `is_on_duty BOOLEAN NOT NULL DEFAULT FALSE`, `duty_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()` kèm partial index `idx_mod_duty_sessions_on_duty (duty_updated_at) WHERE is_on_duty = TRUE`.
+    - Cập nhật lộ trình Flyway `V1` (6) → `V2` (15) → `V3` (23) → `V4` (24) → **`V5__moderator_duty_status.sql` (`CREATE TABLE moderator_duty_sessions` → đủ 25 bảng)**; giữ nguyên `V1__init_schema.sql`, `V2__social_moderation_core.sql` và `maxConcurrentClaims = 3` trong Backend properties.
+  - **Phiên 2/4 — Đồng bộ 4 tài liệu nghiệp vụ, API và quy chuẩn (`docs/01`, `02`, `04`, `05`):**
+    - Cập nhật Luồng 4 Mục 6.1 & 6.2 (`docs/02-business-flows.md`) và các endpoint trực ca/quản trị (`PATCH /moderation/me/duty`, `POST /auth/logout`, `GET /moderation/queue/stats`, `GET /admin/users`, `PATCH /admin/users/{userId}/role|status|duty`, `GET /admin/system/stats` trong `docs/04-api-contracts.md`) từ `users.is_on_duty` sang đọc/ghi `moderator_duty_sessions` trong cùng `@Transactional` với việc nhả `moderation_claims` (bảo toàn 100% URL, HTTP method, mã lỗi và JSON camelCase `onDuty`, `dutyUpdatedAt`, `activeClaimsCount`, `maxConcurrentClaims`).
+    - Cập nhật `docs/01-srs-and-use-cases.md` (25 bảng hiện tại; hướng phát triển `V6__user_verification.sql` tăng từ **25 → 26 bảng**) và `RULE-D01` trong `docs/05-project-rules.md`.
+  - **Phiên 3/4 — Đồng bộ tổng quan, kiến trúc, cấu trúc dự án, danh sách task & checklist review:**
+    - Cập nhật `AGENTS.md`, `README.md`, `docs/architecture.md` (25 bảng `V1`–`V5`; `V6` tăng 25 → 26 bảng), `docs/06-project-structure.md` (bổ sung `ModeratorDutySessionEntity.java`, `ModeratorDutySessionRepository.java`, cập nhật `V5` và đổi tên sơ đồ `vikids-erd-25-tables.dbml`), `docs/07-implementation-tasks.md` (`P5-08` & `P5-04`) và `.agents/skills/vikids-code-review/SKILL.md`.
+  - **Phiên 4/4 — Đồng bộ bộ sơ đồ CSDL & Kiến trúc (`docs/diagrams/`):**
+    - Đổi tên `docs/diagrams/Database/vikids-erd-24-tables.dbml` → `vikids-erd-25-tables.dbml` (xóa tệp cũ), gỡ `is_on_duty`/`duty_updated_at` & index cũ khỏi `users`, bổ sung `moderator_duty_sessions` + `idx_mod_duty_sessions_on_duty` + `Ref: moderator_duty_sessions.user_id - users.id [delete: cascade]`.
+    - Cập nhật `erd-00-overview.puml`, `erd-01-social-and-groups.puml`, `erd-02-moderation-ai-audit.puml` và `docs/diagrams/Architecture/system-architecture-deployment.puml` (25 bảng); rà soát `docs/diagrams/Sequences/seq-04-moderator-247.puml` (không có tham chiếu `users.is_on_duty`, giữ nguyên toàn bộ luồng).
+- **Tệp thay đổi chính:**
+  - `docs/03-database-design.md`
+  - `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/04-api-contracts.md`, `docs/05-project-rules.md`
+  - `AGENTS.md`, `README.md`, `docs/architecture.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `.agents/skills/vikids-code-review/SKILL.md`, `docs/08-progress-log.md`
+  - `docs/diagrams/Database/vikids-erd-25-tables.dbml` *(đổi tên từ `vikids-erd-24-tables.dbml`)*
+  - `docs/diagrams/Database/erd-00-overview.puml`, `docs/diagrams/Database/erd-01-social-and-groups.puml`, `docs/diagrams/Database/erd-02-moderation-ai-audit.puml`
+  - `docs/diagrams/Architecture/system-architecture-deployment.puml`
+- **Kết quả kiểm thử / xác minh:**
+  - Grep toàn văn `docs/` (trừ lịch sử cũ trong `docs/08-progress-log.md`), `AGENTS.md`, `README.md`, `.agents/skills/vikids-code-review/SKILL.md`: **0 kết quả** cho `24 bảng`, `24 Tables`, `vikids-erd-24-tables.dbml`, `users.is_on_duty`, `users.duty_updated_at` và `V4–V5`.
+  - Kiểm tra cú pháp PlantUML (`@startuml`/`@enduml` & cặp ngoặc khối) cho toàn bộ tệp `.puml` đã sửa: **PASS**.
+  - Kiểm tra cú pháp `vikids-erd-25-tables.dbml`: đủ **25** định nghĩa `Table`, cân bằng ngoặc `{}` (`54/54`) và `[]` (`321/321`) — **PASS**.
+  - `git status --short`: xác nhận không sửa `V1__init_schema.sql`, `V2__social_moderation_core.sql` hay mã nguồn Backend/Frontend/AI.
+- **Bước tiếp theo:**
+  - Commit đợt tài liệu chuẩn hóa 3NF bảng `moderator_duty_sessions` (25 bảng), sau đó tiếp tục triển khai **`P2-03`** (`V3__social_interactions_and_chat.sql`).
+
 ### [2026-12-24 09:25] — `P2-02 / RBAC / DOC` — Tối ưu hóa khóa tự nhiên cho cụm RBAC (`roles.code PK`, `user_roles(user_id, role_code)`, `permissions(role_code, function_code, command_code)`) trên `V2` và đồng bộ toàn bộ tài liệu
 - **Phạm vi / Tầng:** `DB` / `DOC`
 - **Đã hoàn thành:**

@@ -64,7 +64,7 @@ Chỉ báo lỗi thực chất; **không sa đà nitpick format/tên biến** n�
 
 ### C. Đồng thời, CSDL, Hiệu năng & Hợp đồng API
 - [ ] `POST /posts`, `/comments`, `/messages` xử lý `Idempotency-Key` + `request_hash` (`200` + `Idempotency-Replayed: true` khi trùng hash; `409 Conflict` khi khác hash).
-- [ ] Chống ghi đè `content_revision` và `decision_version` (`STALE_IGNORED`); Worker & Auto-Dispatch dùng `FOR UPDATE SKIP LOCKED`; claim duyệt dùng `moderation_claims` lease (`409 CLAIM_CONFLICT`).
+- [ ] Chống ghi đè `content_revision` và `decision_version` (`STALE_IGNORED`); Worker & Auto-Dispatch dùng `FOR UPDATE SKIP LOCKED`; claim duyệt dùng `moderation_claims` lease (`409 CLAIM_CONFLICT`); trạng thái trực ca 24/7 của Moderator lưu chuẩn hóa 3NF tại bảng riêng `moderator_duty_sessions` (V5, lộ trình **25 bảng** — không thêm cột `is_on_duty` vào `users`) và cập nhật `is_on_duty = false` trong cùng `@Transactional` với việc nhả `moderation_claims` khi tắt trực/logout/rớt SSE/khóa/thu hồi `MODERATOR`.
 - [ ] Giữ `ddl-auto=validate`, `open-in-view=false`; **không sửa file Flyway đã merge (`V1__init_schema.sql`, ...)**; `friendships` chuẩn hóa `user_low_id < user_high_id`; comment kiểm tra `parent_id != id`, cùng `post_id`, `depth <= 32`.
 - [ ] Tránh `N+1` query; không cache DM/Group Chat/bài nhóm `PRIVATE`/hàng chờ kiểm duyệt; **evict ngay cache quyền RBAC** khi thay đổi `user_roles` hoặc `permissions`; bắn SSE chạy `@Async` ngoài `@Transactional`.
 - [ ] Lỗi API giữ đúng định dạng `{ "error", "message", "timestamp" }` (không đổi sang RFC 7807 `ProblemDetail`); phân trang dùng `PageResponse` (`page` bắt đầu từ `1`); Frontend/Mobile bật TypeScript `strict: true` và không dùng `any`.
