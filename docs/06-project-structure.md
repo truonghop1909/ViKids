@@ -24,6 +24,7 @@ lamDoAnBanMoi/
 │   └── pull_request_template.md                # Mẫu Pull Request kèm checklist DoD của ViKids
 ├── docker-compose.yml                          # PostgreSQL 16 + Adminer
 ├── README.md                                   # Tổng quan dự án & hướng dẫn chạy nhanh
+├── .editorconfig                               # Chuẩn format tự động (indent, UTF-8, LF/CRLF) cho Java, TS, Python, SQL & Markdown
 ├── .gitignore
 ├── docs/                                       # Bộ tài liệu thiết kế & nhật ký tiến độ
 │   ├── architecture.md                         # Kiến trúc 3 tầng, AI Text / Image (OCR & Visual Safety) / Context & Mod 24/7
@@ -97,6 +98,7 @@ lamDoAnBanMoi/
 │       └── ci.yml                              # (Chặng 8) GitHub Actions CI chạy mvnw test, pytest, npm run build & mobile tsc --noEmit
 ├── docker-compose.yml                          # Full-stack orchestration (DB, Backend, AI, Frontend; bổ sung Redis 7 ở Chặng 8)
 ├── README.md
+├── .editorconfig                               # Chuẩn format tự động đa ngôn ngữ cho IDE/Editor
 ├── .gitignore
 ├── docs/
 │   ├── architecture.md
