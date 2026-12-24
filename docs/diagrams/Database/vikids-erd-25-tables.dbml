@@ -1,5 +1,5 @@
 // =============================================================================
-// ViKids Platform — Entity Relationship Diagram (24 Tables, Flyway V1–V5)
+// ViKids Platform — Entity Relationship Diagram (25 Tables, Flyway V1–V5)
 // Engine: PostgreSQL 16 (Owned exclusively by Core Backend Spring Boot :8080)
 // Synced 100% with docs/03-database-design.md
 // =============================================================================
@@ -7,10 +7,10 @@
 Project ViKids_Database {
   database_type: 'PostgreSQL'
   Note: '''
-    CSDL PostgreSQL 16 gồm đúng 24 bảng (Flyway V1–V5) của nền tảng ViKids:
+    CSDL PostgreSQL 16 gồm đúng 25 bảng (Flyway V1–V5) của nền tảng ViKids:
     • Social Core, RBAC & Media (10 bảng): users, roles, user_roles, permissions, profiles, posts, media_files, comments, post_likes, comment_likes
     • Social Graph, Chat & Groups (6 bảng): friendships, conversations, conversation_participants, direct_messages, groups, group_members
-    • Moderation, AI & Audit (8 bảng): moderation_jobs, ai_analyses, harassment_events, moderation_decisions, moderation_claims, reports, appeals, audit_logs
+    • Moderation, AI & Audit (9 bảng): moderation_jobs, ai_analyses, harassment_events, moderation_decisions, moderation_claims, moderator_duty_sessions, reports, appeals, audit_logs
     Lưu ý: Bộ đếm Chống spam 5 lớp chạy trên Spring Cache (Caffeine → Redis 7), không thêm bảng mới.
   '''
 }
@@ -28,17 +28,14 @@ Table users [headercolor: #2563EB] {
   review_status varchar(32) [not null, default: 'NOT_REQUIRED', note: 'V2: NOT_REQUIRED | QUEUED | UNDER_REVIEW | APPROVED | REJECTED | RESOLVED']
   report_count int [not null, default: 0, note: 'V2: ≥ 0']
   priority_score "double precision" [not null, default: 0, note: 'V2: ≥ 0; sắp xếp hàng chờ báo cáo USER']
-  is_on_duty boolean [not null, default: false, note: 'V5: trạng thái trực 24/7 cho Auto-Dispatch']
-  duty_updated_at timestamptz [note: 'V5: mốc cập nhật trạng thái trực']
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
     (review_status, priority_score, created_at) [name: 'idx_users_moderation_queue', note: 'Partial WHERE review_status IN (QUEUED, UNDER_REVIEW)']
-    (is_on_duty, duty_updated_at) [name: 'idx_users_mod_on_duty', note: 'V5 Partial WHERE is_on_duty = TRUE AND status = ACTIVE (kết hợp EXISTS/JOIN user_roles với role_code = MODERATOR qua idx_user_roles_role_code)']
     (username) [type: gin, name: 'idx_users_username_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho username']
   }
 
-  Note: 'V1 + V2 + V5 — Tài khoản, xác thực, hàng chờ báo cáo USER & trạng thái trực 24/7 (vai trò tách sang roles/user_roles ở V2; hồ sơ tách sang profiles)'
+  Note: 'V1 + V2 — Tài khoản, xác thực & hàng chờ báo cáo USER (vai trò tách sang roles/user_roles và hồ sơ tách sang profiles ở V2; trạng thái trực 24/7 tách sang moderator_duty_sessions ở V5)'
 }
 
 Table roles [headercolor: #2563EB] {
@@ -323,7 +320,7 @@ Table group_members [headercolor: #0284C7] {
 }
 
 // =============================================================================
-// CLUSTER 3: MODERATION, AI & AUDIT (8 BẢNG)
+// CLUSTER 3: MODERATION, AI & AUDIT (9 BẢNG)
 // =============================================================================
 
 Table moderation_jobs [headercolor: #1E40AF] {
@@ -440,6 +437,18 @@ Table moderation_claims [headercolor: #1E40AF] {
   Note: 'V2 — Khóa mềm giữ mục duyệt (tự nhả khi OFF_DUTY / logout / mất SSE 2–3 phút)'
 }
 
+Table moderator_duty_sessions [headercolor: #1E40AF] {
+  user_id uuid [pk, note: 'Shared PK & FK 1–0..1 tới users.id (ON DELETE CASCADE), chỉ áp dụng cho tài khoản MODERATOR']
+  is_on_duty boolean [not null, default: false, note: 'V5: trạng thái trực ca 24/7 cho Auto-Dispatch']
+  duty_updated_at timestamptz [not null, default: `now()`, note: 'V5: mốc cập nhật trạng thái trực']
+
+  indexes {
+    (duty_updated_at) [name: 'idx_mod_duty_sessions_on_duty', note: 'V5 Partial WHERE is_on_duty = TRUE (kết hợp user_roles.role_code = MODERATOR qua idx_user_roles_role_code và users.status = ACTIVE)']
+  }
+
+  Note: 'V5 — Trạng thái trực ca 24/7 của Moderator (chuẩn hóa 3NF tách khỏi users; maxConcurrentClaims = 3 lưu ở Backend properties)'
+}
+
 Table reports [headercolor: #1E40AF] {
   id uuid [pk]
   entity_type varchar(32) [not null, note: 'POST | COMMENT | DIRECT_MESSAGE | USER | GROUP']
@@ -540,6 +549,7 @@ TableGroup "Moderation, AI & Audit" [color: #1E40AF] {
   ai_analyses
   moderation_decisions
   moderation_claims
+  moderator_duty_sessions
   reports
   appeals
   audit_logs
@@ -588,6 +598,7 @@ Ref: ai_analyses.job_id - moderation_jobs.id
 Ref: harassment_events.ai_analysis_id > ai_analyses.id
 Ref: moderation_decisions.reviewer_id > users.id
 Ref: moderation_claims.reviewer_id > users.id
+Ref: moderator_duty_sessions.user_id - users.id [delete: cascade]
 Ref: reports.reporter_id > users.id
 Ref: appeals.author_id > users.id
 Ref: appeals.resolved_by > users.id

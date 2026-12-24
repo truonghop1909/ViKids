@@ -58,8 +58,6 @@ package "Social Core, RBAC & Media (10 bảng)" as PkgCore {
     * review_status : varchar(32)
     * report_count : int
     * priority_score : double precision
-    * is_on_duty : boolean
-    duty_updated_at : timestamptz
     * created_at : timestamptz
   }
 

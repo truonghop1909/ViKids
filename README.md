@@ -6,7 +6,7 @@
 - **Bảo vệ ảnh trong Tin nhắn 1–1 / Nhóm chat (`RULE-S07`), Xóa EXIF/GPS 100% & Nén ảnh 2 lớp:** Chỉ bạn bè (`ACCEPTED`) mới được nhắn tin 1–1 (`DIRECT`) hoặc mời vào Nhóm chat (`GROUP` — không giới hạn thành viên, mời tối đa `50` người/lượt); giữ nguyên Preset whitelist tĩnh an toàn cho `avatarUrl`/`coverUrl`/`interests` (không lưu `media_files`), **100% ảnh tải lên (kể cả `<= 5MB`) được xóa sạch EXIF/GPS** và tự động nén 2 lớp từ trần DoS `20MB` xuống lưu trữ `IMAGE` ≤ `5MB`. Tin nhắn thuần văn bản không quét AI tự động (`PUBLISHED` + `NOT_REQUIRED`); ảnh chat `LOW`/`REVIEW`/`UNKNOWN` giữ `PUBLISHED` + `NOT_REQUIRED`, ảnh chat `CRITICAL` tự xóa mềm `HIDDEN` + `NOT_REQUIRED` (Zero-Human-Eyes); riêng ảnh chat **`HIGH`** (Visual Safety hoặc OCR) lập tức chuyển **`HELD_FOR_REVIEW` + khung mờ cứng + `QUEUED`** để Moderator duyệt ưu tiên nhưng **chỉ xem đúng ảnh bị gắn cờ đó — tuyệt đối không mở 10 tin nhắn văn bản xung quanh** (cửa sổ 10 tin ngữ cảnh chỉ mở khi có `Report` hoặc `Appeal`).
 - **Hàng chờ Kiểm duyệt 24/7 ưu tiên theo tác động (`priority_score`), Chuẩn hóa RBAC 3 bảng & Chống spam 5 lớp:** Hàng chờ kiểm duyệt (`queue`, `queue/next`, Auto-Dispatch theo trạng thái trực `ON_DUTY`/`OFF_DUTY`) sắp xếp theo **`ORDER BY priority_score DESC, created_at ASC`** dựa trên mức rủi ro, **lượt báo cáo hợp lệ (`effective_report_count`, trần `<= 100` điểm)**, **lượt xem (`view_count`)** và thời gian chờ, kết hợp **Chống spam 5 lớp trên Spring Cache (`Caffeine` → `Redis 7`)**. Phân quyền được chuẩn hóa qua cụm 3 bảng khóa tự nhiên **`roles (code PK)` — `user_roles (PK (user_id, role_code))` — `permissions (PK (role_code, function_code, command_code))`** (kiểm tra fail-closed tại Backend, mỗi tài khoản 1 vai trò hiệu lực tại một thời điểm); ba vai trò **`USER`**, **`MODERATOR`** và **`ADMIN`** **tách biệt chức năng hoàn toàn (không kế thừa quyền của nhau)**, chỉ dùng chung cụm Xác thực phiên.
 
-> **Trạng thái hiện tại (Đang triển khai Chặng 2 — hoàn thành `P2-01` & `P2-02`):** Đã khởi tạo khung đa nền tảng (**Next.js 15 Web + Tailwind CSS + `StatusBadge`**, **Java Spring Boot 3.4.5**, **Python FastAPI**, **PostgreSQL 16 Docker** với Flyway `V1` + `V2` gồm cụm RBAC `roles`/`user_roles`/`permissions` và `profiles` — 15 bảng sau `V2`, lộ trình **24 bảng** `V1`–`V5`) cùng đặc tả đầy đủ cho **Ứng dụng Android (`mobile/`, React Native / Expo — Chặng 7)**. Xem chi tiết tiến độ tại [docs/08-progress-log.md](docs/08-progress-log.md).
+> **Trạng thái hiện tại (Đang triển khai Chặng 2 — hoàn thành `P2-01` & `P2-02`):** Đã khởi tạo khung đa nền tảng (**Next.js 15 Web + Tailwind CSS + `StatusBadge`**, **Java Spring Boot 3.4.5**, **Python FastAPI**, **PostgreSQL 16 Docker** với Flyway `V1` + `V2` gồm cụm RBAC `roles`/`user_roles`/`permissions` và `profiles` — 15 bảng sau `V2`, lộ trình **25 bảng** `V1`–`V5`) cùng đặc tả đầy đủ cho **Ứng dụng Android (`mobile/`, React Native / Expo — Chặng 7)**. Xem chi tiết tiến độ tại [docs/08-progress-log.md](docs/08-progress-log.md).
 
 ## 1. Kiến trúc tổng thể
 
@@ -18,7 +18,7 @@
                        └───────────┬────────────────────────────────┘
                                    │ REST API (JSON + JWT) & Realtime SSE (One-time Ticket)
                                    ▼
-[ Java 21 + Spring Boot 3.4.5 Social API (:8080) ] ──────► [ PostgreSQL 16 (:5432) — 24 bảng ]
+[ Java 21 + Spring Boot 3.4.5 Social API (:8080) ] ──────► [ PostgreSQL 16 (:5432) — 25 bảng ]
   • Auth/RBAC (roles/user_roles/permissions), Publish-First    └──► [ Spring Cache (Caffeine → Redis 7) ]
   • Policy Engine v1.0 (5 mức), Chống spam 5 lớp, Audit Logs         • Rate Limit, Cooldown, JWT Blacklist, RBAC Cache, SSE Ticket
   • Moderation Worker, PriorityScoreService, Auto-Dispatch (ON_DUTY)
@@ -36,7 +36,7 @@
 - [docs/architecture.md](docs/architecture.md) — Kiến trúc tổng thể, AI Text / Image (OCR & Visual Safety) / Context & Kiểm duyệt viên 24/7
 - [docs/01-srs-and-use-cases.md](docs/01-srs-and-use-cases.md) — Đặc tả yêu cầu (SRS), Use Cases (Social + AI + Mod 24/7) & Ma trận RBAC
 - [docs/02-business-flows.md](docs/02-business-flows.md) — Luồng nghiệp vụ (100% Publish-First), State Machine, Policy `v1.0` (5 mức), `priority_score` & Auto-Dispatch 24/7
-- [docs/03-database-design.md](docs/03-database-design.md) — Thiết kế cơ sở dữ liệu PostgreSQL 16 (24 bảng, ERD, Index & Flyway `V1`–`V5`)
+- [docs/03-database-design.md](docs/03-database-design.md) — Thiết kế cơ sở dữ liệu PostgreSQL 16 (25 bảng, ERD, Index & Flyway `V1`–`V5`)
 - [docs/04-api-contracts.md](docs/04-api-contracts.md) — Đặc tả giao kèo REST API (đủ JSON), Admin, SSE & Internal AI Contract
 - [docs/05-project-rules.md](docs/05-project-rules.md) — Quy tắc kiến trúc, bảo mật, chuẩn code, thực nghiệm AI & DoD
 - [docs/06-project-structure.md](docs/06-project-structure.md) — Cây thư mục hiện tại và cấu trúc đích đầy đủ của dự án

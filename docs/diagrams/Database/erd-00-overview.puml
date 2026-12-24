@@ -59,7 +59,7 @@ package "Cụm 1: Social Core, RBAC & Media (10 bảng)" as PkgSocial {
     --
     * username : varchar(30) <<UK>>
     * email : varchar(254) <<UK>>
-    status, is_on_duty
+    status
     review_status, priority_score
   }
 
@@ -182,9 +182,9 @@ package "Cụm 2: Social Graph, Chat & Groups (6 bảng)" as PkgGraphChat {
 }
 
 ' =============================================================================
-' CỤM 3: KIỂM DUYỆT AI, HÀNG CHỜ 24/7 & KIỂM TOÁN (8 BẢNG)
+' CỤM 3: KIỂM DUYỆT AI, HÀNG CHỜ 24/7 & KIỂM TOÁN (9 BẢNG)
 ' =============================================================================
-package "Cụm 3: Moderation, AI & Audit (8 bảng)" as PkgMod {
+package "Cụm 3: Moderation, AI & Audit (9 bảng)" as PkgMod {
   entity "moderation_jobs" as mod_jobs {
     * id : uuid <<PK>>
     --
@@ -223,6 +223,13 @@ package "Cụm 3: Moderation, AI & Audit (8 bảng)" as PkgMod {
     --
     * reviewer_id : uuid <<FK>>
     lease_until (+10m)
+  }
+
+  entity "moderator_duty_sessions" as mod_duty {
+    * user_id : uuid <<PK,FK>>
+    --
+    * is_on_duty : boolean
+    * duty_updated_at : timestamptz
   }
 
   entity "reports" as reports {
@@ -286,6 +293,7 @@ media_files |o--o| direct_messages : attached_to
 ' Cụm 1 ↔ Cụm 3
 users ||--o{ mod_decisions : decides
 users ||--o{ moderation_claims : claims
+users ||--o| mod_duty : duty_status
 users ||--o{ reports : submits
 users ||--o{ appeals : submits / resolves
 users |o--o{ audit_logs : acts
@@ -293,11 +301,11 @@ mod_jobs ||--o| ai_analyses : produces
 ai_analyses ||--o{ harassment_events : extracts
 
 note bottom of PkgMod
-  <b>Lưu ý thiết kế (Tổng đúng 24 bảng — Flyway V1–V5):</b>
+  <b>Lưu ý thiết kế (Tổng đúng 25 bảng — Flyway V1–V5):</b>
   • V1 (6 bảng): users, posts, comments, moderation_jobs, ai_analyses, audit_logs
   • V2 (+9 bảng): roles, user_roles, permissions, profiles, media_files, moderation_decisions, moderation_claims, reports, appeals
   • V3 (+8 bảng): post_likes, comment_likes, friendships, conversations, conversation_participants, direct_messages, groups, group_members
-  • V4 (+1 bảng): harassment_events | V5 (0 bảng mới): bổ sung is_on_duty, duty_updated_at & partial index WHERE is_on_duty = TRUE AND status = 'ACTIVE' trên users
+  • V4 (+1 bảng): harassment_events | V5 (+1 bảng): moderator_duty_sessions (chuẩn hóa 3NF, partial index idx_mod_duty_sessions_on_duty WHERE is_on_duty = TRUE)
   • Tách 2 GIN index pg_trgm: idx_users_username_trgm (users.username) & idx_profiles_display_name_trgm (profiles.display_name).
   • Liên kết đa hình (entity_type + entity_id) được thể hiện chi tiết tại sơ đồ erd-02-moderation-ai-audit.puml.
 end note
