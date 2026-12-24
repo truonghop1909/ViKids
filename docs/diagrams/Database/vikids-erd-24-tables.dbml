@@ -34,7 +34,7 @@ Table users [headercolor: #2563EB] {
 
   indexes {
     (review_status, priority_score, created_at) [name: 'idx_users_moderation_queue', note: 'Partial WHERE review_status IN (QUEUED, UNDER_REVIEW)']
-    (is_on_duty, duty_updated_at) [name: 'idx_users_mod_on_duty', note: 'V5 Partial WHERE is_on_duty = TRUE AND status = ACTIVE (kết hợp EXISTS/JOIN user_roles + roles)']
+    (is_on_duty, duty_updated_at) [name: 'idx_users_mod_on_duty', note: 'V5 Partial WHERE is_on_duty = TRUE AND status = ACTIVE (kết hợp EXISTS/JOIN user_roles với role_code = MODERATOR qua idx_user_roles_role_code)']
     (username) [type: gin, name: 'idx_users_username_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho username']
   }
 
@@ -42,23 +42,22 @@ Table users [headercolor: #2563EB] {
 }
 
 Table roles [headercolor: #2563EB] {
-  id uuid [pk, default: `gen_random_uuid()`]
-  code varchar(32) [not null, unique, note: 'USER | MODERATOR | ADMIN (Strict Role Separation — không kế thừa RBAC)']
+  code varchar(32) [pk, note: 'USER | MODERATOR | ADMIN (Strict Role Separation — không kế thừa RBAC)']
   description varchar(255)
   created_at timestamptz [not null, default: `now()`]
 
-  Note: 'V2 — Danh mục vai trò chuẩn hệ thống (seed 3 vai trò độc lập: USER, MODERATOR, ADMIN)'
+  Note: 'V2 — Danh mục vai trò chuẩn hệ thống dùng khóa tự nhiên code (seed 3 vai trò độc lập: USER, MODERATOR, ADMIN)'
 }
 
 Table user_roles [headercolor: #2563EB] {
   user_id uuid [not null]
-  role_id uuid [not null]
+  role_code varchar(32) [not null]
   assigned_by uuid [note: 'Admin thực hiện gán/chuyển vai trò (NULL khi tự đăng ký / backfill V1 → V2)']
   assigned_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (user_id, role_id) [pk]
-    (role_id) [name: 'idx_user_roles_role_id']
+    (user_id, role_code) [pk]
+    (role_code) [name: 'idx_user_roles_role_code']
     (assigned_by) [name: 'idx_user_roles_assigned_by', note: 'Partial WHERE assigned_by IS NOT NULL']
   }
 
@@ -66,18 +65,15 @@ Table user_roles [headercolor: #2563EB] {
 }
 
 Table permissions [headercolor: #2563EB] {
-  id uuid [pk, default: `gen_random_uuid()`]
-  role_id uuid [not null]
+  role_code varchar(32) [not null]
   function_code varchar(64) [not null, note: 'Mã phân hệ chức năng (AUTH, POST, MODERATION_QUEUE, ADMIN_USER...)']
   command_code varchar(32) [not null, note: 'Mã hành động (READ, CREATE, UPDATE, DELETE, CLAIM, RESOLVE, LOGOUT)']
-  created_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (role_id, function_code, command_code) [unique, name: 'uq_permissions_role_func_cmd']
-    (role_id) [name: 'idx_permissions_role_id']
+    (role_code, function_code, command_code) [pk]
   }
 
-  Note: 'V2 — Ma trận phân quyền (role_id, function_code, command_code) tách biệt tuyệt đối 3 vai trò'
+  Note: 'V2 — Ma trận phân quyền (role_code, function_code, command_code) tách biệt tuyệt đối 3 vai trò (PK 3 cột phủ tiền tố trái role_code, không cần index phụ)'
 }
 
 Table profiles [headercolor: #2563EB] {
@@ -556,9 +552,9 @@ TableGroup "Moderation, AI & Audit" [color: #1E40AF] {
 
 // Social Core, RBAC & Media
 Ref: user_roles.user_id > users.id [delete: cascade]
-Ref: user_roles.role_id > roles.id [delete: restrict]
+Ref: user_roles.role_code > roles.code [delete: restrict]
 Ref: user_roles.assigned_by > users.id
-Ref: permissions.role_id > roles.id [delete: cascade]
+Ref: permissions.role_code > roles.code [delete: cascade]
 Ref: profiles.user_id - users.id [delete: cascade]
 Ref: posts.author_id > users.id
 Ref: posts.shared_post_id > posts.id

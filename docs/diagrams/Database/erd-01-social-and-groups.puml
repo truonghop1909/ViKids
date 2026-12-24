@@ -64,28 +64,24 @@ package "Social Core, RBAC & Media (10 bảng)" as PkgCore {
   }
 
   entity "roles" as roles {
-    * id : uuid <<PK>>
+    * code : varchar(32) <<PK>>
     --
-    * code : varchar(32) <<UK>>
     description : varchar(255)
     * created_at : timestamptz
   }
 
   entity "user_roles" as user_roles {
     * user_id : uuid <<PK,FK>>
-    * role_id : uuid <<PK,FK>>
+    * role_code : varchar(32) <<PK,FK>>
     --
     assigned_by : uuid <<FK>>
     * assigned_at : timestamptz
   }
 
   entity "permissions" as permissions {
-    * id : uuid <<PK>>
-    --
-    * role_id : uuid <<FK,UK1>>
-    * function_code : varchar(64) <<UK1>>
-    * command_code : varchar(32) <<UK1>>
-    * created_at : timestamptz
+    * role_code : varchar(32) <<PK,FK>>
+    * function_code : varchar(64) <<PK>>
+    * command_code : varchar(32) <<PK>>
   }
 
   entity "profiles" as profiles {
@@ -262,8 +258,8 @@ package "Social Graph, Chat & Nhóm cộng đồng (6 bảng)" as PkgSocialGraph
 ' =============================================================================
 users ||--o{ user_roles : user_id (CASCADE)
 users |o--o{ user_roles : assigns (assigned_by)
-roles ||--o{ user_roles : role_id (RESTRICT)
-roles ||--o{ permissions : role_id (CASCADE)
+roles ||--o{ user_roles : role_code (RESTRICT)
+roles ||--o{ permissions : role_code (CASCADE)
 users ||--|| profiles : user_id (1-1 CASCADE)
 users ||--o{ posts : author_id
 users ||--o{ comments : author_id

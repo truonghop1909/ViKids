@@ -64,26 +64,24 @@ package "Cụm 1: Social Core, RBAC & Media (10 bảng)" as PkgSocial {
   }
 
   entity "roles" as roles {
-    * id : uuid <<PK>>
+    * code : varchar(32) <<PK>>
     --
-    * code : varchar(32) <<UK>>
     description : varchar(255)
+    * created_at : timestamptz
   }
 
   entity "user_roles" as user_roles {
     * user_id : uuid <<PK,FK>>
-    * role_id : uuid <<PK,FK>>
+    * role_code : varchar(32) <<PK,FK>>
     --
     assigned_by : uuid <<FK>>
     * assigned_at : timestamptz
   }
 
   entity "permissions" as permissions {
-    * id : uuid <<PK>>
-    --
-    * role_id : uuid <<FK>>
-    * function_code : varchar(64)
-    * command_code : varchar(32)
+    * role_code : varchar(32) <<PK,FK>>
+    * function_code : varchar(64) <<PK>>
+    * command_code : varchar(32) <<PK>>
   }
 
   entity "profiles" as profiles {
