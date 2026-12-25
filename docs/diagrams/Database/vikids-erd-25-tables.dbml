@@ -208,7 +208,6 @@ Table comment_likes [headercolor: #2563EB] {
 // =============================================================================
 
 Table friendships [headercolor: #0284C7] {
-  id uuid [pk]
   user_low_id uuid [not null, note: 'Chuẩn hóa user_low_id nhỏ hơn user_high_id']
   user_high_id uuid [not null]
   requester_id uuid [not null, note: 'Người gửi lời mời kết bạn hoặc người chặn']
@@ -217,12 +216,12 @@ Table friendships [headercolor: #0284C7] {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (user_low_id, user_high_id) [unique, name: 'uq_friendships_pair']
+    (user_low_id, user_high_id) [pk]
     (user_low_id, status) [name: 'idx_friendships_low_status']
     (user_high_id, status) [name: 'idx_friendships_high_status']
   }
 
-  Note: 'V3 — Kết bạn & chặn 2 chiều (chỉ bạn ACCEPTED mới được mở chat DIRECT)'
+  Note: 'V3 — Kết bạn & chặn 2 chiều (PK tổ hợp (user_low_id, user_high_id), CHECK user_low_id < user_high_id; chỉ bạn ACCEPTED mới được mở chat DIRECT)'
 }
 
 Table conversations [headercolor: #0284C7] {

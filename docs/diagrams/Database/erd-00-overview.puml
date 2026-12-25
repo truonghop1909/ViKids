@@ -134,10 +134,9 @@ package "Cụm 1: Social Core, RBAC & Media (10 bảng)" as PkgSocial {
 ' =============================================================================
 package "Cụm 2: Social Graph, Chat & Groups (6 bảng)" as PkgGraphChat {
   entity "friendships" as friendships {
-    * id : uuid <<PK>>
+    * user_low_id : uuid <<PK,FK>>
+    * user_high_id : uuid <<PK,FK>>
     --
-    * user_low_id : uuid <<FK>>
-    * user_high_id : uuid <<FK>>
     * requester_id : uuid <<FK>>
     status (PENDING|ACCEPTED|BLOCKED)
   }

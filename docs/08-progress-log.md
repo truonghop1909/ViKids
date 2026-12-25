@@ -26,6 +26,34 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-25 15:31] — `P2-03` (`DB / DOC`) — Chuyển khóa chính bảng `friendships` sang PK tổ hợp `(user_low_id, user_high_id)` (bỏ `id` thừa), giữ nguyên 25 bảng (V1–V5)
+- **Phạm vi / Tầng:** `DB` / `DOC`
+- **Đã hoàn thành:**
+  - **Phiên 1/2 — Migration & Bộ tài liệu đặc tả:**
+    - Cập nhật `V3__social_interactions_and_chat.sql`: bỏ cột `id UUID PRIMARY KEY` và ràng buộc `UNIQUE uq_friendships_pair` dư thừa trên bảng `friendships`, đặt `PRIMARY KEY (user_low_id, user_high_id)`, giữ nguyên các cột còn lại, `CHECK (user_low_id < user_high_id)`, `CHECK (requester_id = user_low_id OR requester_id = user_high_id)`, `CHECK (status IN ('PENDING','ACCEPTED','BLOCKED'))`, 2 index `(user_low_id, status)` / `(user_high_id, status)` và tổng số **25 bảng (V1–V5)** (không sửa `V1`, `V2` hay bảng khác).
+    - Đồng bộ bộ tài liệu đặc tả: `docs/03-database-design.md` (ERD Mermaid, đặc tả bảng, bảng chỉ mục, mô tả `V3`), `docs/04-api-contracts.md` (bỏ `friendshipId`, đổi endpoint chấp nhận lời mời sang `POST /api/v1/friends/requests/{targetUserId}/accept`), `docs/05-project-rules.md` (`RULE-D03`, `RULE-S06`), `docs/06-project-structure.md` (bổ sung `FriendshipId.java` `@Embeddable`), và `docs/07-implementation-tasks.md` (`P2-03`, `P2-09`).
+  - **Phiên 2/2 — Sơ đồ Database & Kiểm tra chéo toàn văn:**
+    - Cập nhật tối thiểu bên trong khối `friendships` trên `vikids-erd-25-tables.dbml`, `erd-00-overview.puml` và `erd-01-social-and-groups.puml` sang PK tổ hợp `(user_low_id, user_high_id)` (giữ nguyên màu sắc, bố cục và 24 bảng còn lại).
+    - Xác minh cú pháp tất cả tệp `.puml`, đếm đủ **25** `Table` và cân bằng ngoặc `{}`/`[]` trong `vikids-erd-25-tables.dbml`, đồng thời quét toàn văn xác nhận không còn sót `friendships.id`, `uq_friendships_pair`, `friendshipId` hay `PK: id` trong `friendships`.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/resources/db/migration/V3__social_interactions_and_chat.sql`
+  - `docs/03-database-design.md`
+  - `docs/04-api-contracts.md`
+  - `docs/05-project-rules.md`
+  - `docs/06-project-structure.md`
+  - `docs/07-implementation-tasks.md`
+  - `docs/diagrams/Database/vikids-erd-25-tables.dbml`
+  - `docs/diagrams/Database/erd-00-overview.puml`
+  - `docs/diagrams/Database/erd-01-social-and-groups.puml`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Kiểm tra cú pháp PlantUML (toàn bộ `docs/diagrams/**/*.puml`: `@startuml`/`@enduml`, cân bằng ngoặc `{}`): **PASS**.
+  - Kiểm tra cú pháp DBML (`docs/diagrams/Database/vikids-erd-25-tables.dbml`: đủ **25** `Table`, cân bằng `{}` và `[]`): **PASS**.
+  - Quét toàn văn `AGENTS.md`, `README.md`, `docs/*.md` (trừ lịch sử cũ trong `docs/08-progress-log.md`), `docs/diagrams/**` và `V3`: **0** tham chiếu sót `friendships.id` / `uq_friendships_pair` / `friendshipId` / `PK: id` trong bảng `friendships`.
+  - Lưu ý môi trường: Docker Desktop / PostgreSQL 16 (`localhost:5432`) hiện đang tắt nên sẽ reset DB dev và chạy `cd backend; .\mvnw.cmd test` khi bật lại Docker để xác nhận Flyway migrate sạch `V1`–`V3`.
+- **Bước tiếp theo:**
+  - Bật Docker PostgreSQL 16, reset DB dev chạy `mvnw test` xác minh Flyway `V1`–`V3`, sau đó tiếp tục triển khai **`P2-04`**.
+
 ### [2026-12-25 09:23] — `P2-03` — Viết Flyway `V3__social_interactions_and_chat.sql` (8 bảng tương tác, chat & nhóm cộng đồng; tổng 23 bảng sau V3)
 - **Phạm vi / Tầng:** `DB` / `DOC`
 - **Đã hoàn thành:**

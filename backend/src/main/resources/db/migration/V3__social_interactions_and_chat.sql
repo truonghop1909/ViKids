@@ -26,14 +26,13 @@ CREATE TABLE comment_likes (
 -- =============================================================================
 
 CREATE TABLE friendships (
-    id           UUID                     PRIMARY KEY DEFAULT gen_random_uuid(),
     user_low_id  UUID                     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     user_high_id UUID                     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     requester_id UUID                     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     status       VARCHAR(16)              NOT NULL,
     created_at   TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at   TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_friendships_pair UNIQUE (user_low_id, user_high_id),
+    PRIMARY KEY (user_low_id, user_high_id),
     CONSTRAINT ck_friendships_order CHECK (user_low_id < user_high_id),
     CONSTRAINT ck_friendships_requester CHECK (requester_id = user_low_id OR requester_id = user_high_id),
     CONSTRAINT ck_friendships_status CHECK (status IN ('PENDING', 'ACCEPTED', 'BLOCKED'))

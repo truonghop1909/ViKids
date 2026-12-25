@@ -175,10 +175,9 @@ package "Social Core, RBAC & Media (10 bảng)" as PkgCore {
 ' =============================================================================
 package "Social Graph, Chat & Nhóm cộng đồng (6 bảng)" as PkgSocialGraph {
   entity "friendships" as friendships {
-    * id : uuid <<PK>>
+    * user_low_id : uuid <<PK,FK>>
+    * user_high_id : uuid <<PK,FK>>
     --
-    * user_low_id : uuid <<FK,UK1>>
-    * user_high_id : uuid <<FK,UK1>>
     * requester_id : uuid <<FK>>
     * status : varchar(16)
     * created_at : timestamptz

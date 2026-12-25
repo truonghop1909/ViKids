@@ -210,9 +210,9 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 ### 5.1. Kết bạn, Chặn, Nhắn tin 1–1 (`DIRECT`) & Nhóm chat (`GROUP` — không giới hạn thành viên)
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/friends?status=ACCEPTED\|PENDING_INCOMING\|PENDING_OUTGOING\|BLOCKED` | User | Danh sách bạn bè, lời mời đến/đi hoặc người đã chặn (mỗi phần tử gồm `{ friendshipId, user: { id, username, displayName, avatarUrl }, status, createdAt }`) |
+| `GET` | `/api/v1/friends?status=ACCEPTED\|PENDING_INCOMING\|PENDING_OUTGOING\|BLOCKED` | User | Danh sách bạn bè, lời mời đến/đi hoặc người đã chặn (mỗi phần tử gồm `{ user: { id, username, displayName, avatarUrl }, status, createdAt }`; các thao tác tiếp theo dùng `user.id` / `targetUserId` ánh xạ trực tiếp sang khóa chính cặp `(user_low_id, user_high_id)`) |
 | `POST` | `/api/v1/friends/requests` | User | Gửi lời mời kết bạn (`{ "targetUserId": "uuid" }`) |
-| `POST` | `/api/v1/friends/requests/{friendshipId}/accept` | User | Chấp nhận lời mời kết bạn (evict cache `friendIds` của cả 2 phía) |
+| `POST` | `/api/v1/friends/requests/{targetUserId}/accept` | User | Chấp nhận lời mời kết bạn từ `targetUserId` (tra cứu trực tiếp theo cặp khóa chính `(user_low_id, user_high_id)` chuẩn hóa `min/max`; evict cache `friendIds` của cả 2 phía) |
 | `DELETE` | `/api/v1/friends/{targetUserId}` | User | Từ chối / Hủy lời mời / Hủy kết bạn (evict cache `friendIds` của cả 2 phía) |
 | `POST` / `DELETE` | `/api/v1/users/{targetUserId}/block` | User | Chặn / Bỏ chặn người dùng (evict ngay cache `blockedUserIds`/`friendIds` của **cả 2 phía**; ngăn nhắn tin 1–1, kết bạn, mời vào nhóm, bình luận, ẩn bài 2 chiều; trong cùng nhóm chat ẩn nội dung tin của người bị chặn bằng placeholder & không đẩy SSE) |
 | `GET` | `/api/v1/conversations?page=1&size=20` | User | Danh sách hội thoại (`DIRECT` & `GROUP`) sắp theo `lastMessageAt DESC`; **không trả toàn bộ mảng thành viên**, mỗi phần tử chỉ trả `id`, `type`, `name`, `avatarUrl`, `memberCount`, tối đa `3–4` `previewParticipants` (chỉ `{ id, username, displayName, avatarUrl }`), **`unreadCount`** (tính từ `conversation_participants.last_read_at`) và **`lastMessagePreview`** |

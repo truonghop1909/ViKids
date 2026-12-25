@@ -208,7 +208,8 @@ backend/
     │   │   │   ├── OrphanMediaCleanupJob.java  # @Scheduled dọn ảnh chưa gắn Post/DM quá 24h
     │   │   │   └── MediaDtos.java
     │   │   ├── friendship/                     # UC-04: Kết bạn, lời mời & Chặn người dùng (Block)
-    │   │   │   ├── FriendshipEntity.java
+    │   │   │   ├── FriendshipEntity.java       # Bảng friendships (PK (user_low_id, user_high_id), @EmbeddedId FriendshipId)
+    │   │   │   ├── FriendshipId.java           # @Embeddable composite key (userLowId, userHighId) cho FriendshipEntity
     │   │   │   ├── FriendshipRepository.java
     │   │   │   ├── FriendshipController.java
     │   │   │   ├── FriendshipService.java
