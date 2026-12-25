@@ -71,7 +71,7 @@ package "Tầng Xử lý Nghiệp vụ & Suy luận AI" as TierApp {
 
 ' TẦNG 3: LƯU TRỮ & HẠ TẦNG
 package "Tầng Lưu trữ & Hạ tầng" as TierInfra {
-  database "<b>PostgreSQL 16 (:5432)</b>\n• 25 bảng (Flyway V1–V5), ACID & JSONB\n• Hàng đợi kiểm duyệt ưu tiên" as PostgresDB
+  database "<b>PostgreSQL 16 (:5432)</b>\n• 29 bảng (Flyway V1–V5), ACID & JSONB\n• Hàng đợi kiểm duyệt ưu tiên" as PostgresDB
   database "<b>Cache Layer (Caffeine → Redis 7 :6379)</b>\n• Spring Cache (Chặng 2 → Chặng 8)\n• Rate Limit, Cooldown & SSE Ticket" as CacheLayer
   folder "<b>Local Media Storage</b>\n• Lưu trữ ảnh upload nội bộ\n• Kiểm soát tải chặt theo RBAC" as MediaStorage
   PostgresDB -[hidden]right- CacheLayer

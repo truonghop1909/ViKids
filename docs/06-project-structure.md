@@ -30,7 +30,7 @@ lamDoAnBanMoi/
 │   ├── architecture.md                         # Kiến trúc 3 tầng, AI Text / Image (OCR & Visual Safety) / Context & Mod 24/7
 │   ├── 01-srs-and-use-cases.md                 # SRS, Use Cases (Social + AI + Mod 24/7) & RBAC
 │   ├── 02-business-flows.md                    # Luồng nghiệp vụ, State Machine, Policy v1.0 & Quyết định KT
-│   ├── 03-database-design.md                   # CSDL 25 bảng PostgreSQL 16, ERD & Flyway V1–V5
+│   ├── 03-database-design.md                   # CSDL 29 bảng PostgreSQL 16, ERD & Flyway V1–V5
 │   ├── 04-api-contracts.md                     # Giao kèo REST API (đủ JSON), Admin, SSE & Internal AI
 │   ├── 05-project-rules.md                     # Quy tắc kỹ thuật, bảo mật, ML & DoD
 │   ├── 06-project-structure.md                 # Cây thư mục dự án (tài liệu này)
@@ -39,7 +39,7 @@ lamDoAnBanMoi/
 │   ├── git-workflow.md                         # Quy trình Git (3 nhịp độ), PR, Release & Backup/Rollback
 │   └── diagrams/                               # Sơ đồ PlantUML (.puml) & DBML đồng bộ Spec Freeze
 │       ├── Architecture/                       # 1 sơ đồ kiến trúc & triển khai hệ thống (system-architecture-deployment.puml)
-│       ├── Database/                           # 3 sơ đồ ERD PlantUML (erd-00..02.puml) + lược đồ DBML 25 bảng (vikids-erd-25-tables.dbml)
+│       ├── Database/                           # 3 sơ đồ ERD PlantUML (erd-00..02.puml) + lược đồ DBML 29 bảng (vikids-erd-29-tables.dbml)
 │       ├── Sequences/                          # 5 sơ đồ tuần tự (Publish-First, AI Async, RULE-S07, Mod 24/7, Report/Appeal)
 │       └── Use Case/                           # 5 sơ đồ Use Case (Overview, Guest, USER, MODERATOR, ADMIN)
 ├── backend/                                    # Java 21 + Spring Boot 3.4.5 (:8080)
@@ -214,20 +214,32 @@ backend/
     │   │   │   ├── FriendshipController.java
     │   │   │   ├── FriendshipService.java
     │   │   │   └── FriendshipDtos.java
-    │   │   ├── chat/                           # UC-04: Nhắn tin 1–1 (DIRECT) & Nhóm chat (GROUP, không giới hạn thành viên, phân trang members, @Async SSE fan-out, placeholder khi chặn), bảo vệ ảnh chat (HIGH -> HELD_FOR_REVIEW + QUEUED chỉ mở đúng 1 ảnh, CRITICAL -> HIDDEN + NOT_REQUIRED Zero-Human-Eyes) & 10 tin ngữ cảnh khi bị Report/Appeal
+    │   │   ├── chat/                           # UC-04: Nhắn tin 1–1 (DIRECT) & Nhóm chat (GROUP, không giới hạn thành viên, phân trang members, @Async SSE fan-out, placeholder khi chặn, phân quyền Lớp 3 qua conversation_roles/conversation_role_permissions), bảo vệ ảnh chat (HIGH -> HELD_FOR_REVIEW + QUEUED chỉ mở đúng 1 ảnh, CRITICAL -> HIDDEN + NOT_REQUIRED Zero-Human-Eyes) & 10 tin ngữ cảnh khi bị Report/Appeal
     │   │   │   ├── ConversationEntity.java
-    │   │   │   ├── ConversationParticipantEntity.java
+    │   │   │   ├── ConversationRoleEntity.java         # Bảng conversation_roles (code VARCHAR(16) PK: OWNER, MEMBER)
+    │   │   │   ├── ConversationRolePermissionEntity.java # Bảng conversation_role_permissions (PK (role_code, function_code, command_code))
+    │   │   │   ├── ConversationRolePermissionId.java   # @Embeddable composite key (roleCode, functionCode, commandCode)
+    │   │   │   ├── ConversationParticipantEntity.java  # Cột role_code FK -> conversation_roles(code)
     │   │   │   ├── DirectMessageEntity.java
     │   │   │   ├── ConversationRepository.java
+    │   │   │   ├── ConversationRoleRepository.java
+    │   │   │   ├── ConversationRolePermissionRepository.java
+    │   │   │   ├── ConversationPermissionGuard.java    # Kiểm tra Lớp 3 fail-closed 403 đối chiếu conversation_role_permissions (nạp cache Spring Cache)
     │   │   │   ├── ConversationParticipantRepository.java
     │   │   │   ├── DirectMessageRepository.java
     │   │   │   ├── ChatController.java
     │   │   │   ├── ChatService.java
     │   │   │   └── ChatDtos.java
-    │   │   ├── group/                          # UC-04: Nhóm cộng đồng (PUBLIC / PRIVATE, không giới hạn thành viên, duyệt đơn, RBAC nhóm kín)
+    │   │   ├── group/                          # UC-04: Nhóm cộng đồng (PUBLIC / PRIVATE, không giới hạn thành viên, duyệt đơn, RBAC nhóm kín & phân quyền Lớp 3 qua group_roles/group_role_permissions)
     │   │   │   ├── GroupEntity.java
-    │   │   │   ├── GroupMemberEntity.java
+    │   │   │   ├── GroupRoleEntity.java                # Bảng group_roles (code VARCHAR(16) PK: OWNER, MEMBER)
+    │   │   │   ├── GroupRolePermissionEntity.java      # Bảng group_role_permissions (PK (role_code, function_code, command_code))
+    │   │   │   ├── GroupRolePermissionId.java          # @Embeddable composite key (roleCode, functionCode, commandCode)
+    │   │   │   ├── GroupMemberEntity.java              # Cột role_code FK -> group_roles(code)
     │   │   │   ├── GroupRepository.java
+    │   │   │   ├── GroupRoleRepository.java
+    │   │   │   ├── GroupRolePermissionRepository.java
+    │   │   │   ├── GroupPermissionGuard.java           # Kiểm tra Lớp 3 fail-closed 403 đối chiếu group_role_permissions (nạp cache Spring Cache)
     │   │   │   ├── GroupMemberRepository.java
     │   │   │   ├── GroupController.java
     │   │   │   ├── GroupService.java
@@ -291,9 +303,9 @@ backend/
     │       └── db/migration/
     │           ├── V1__init_schema.sql                   # 6 bảng nền (KHÔNG chỉnh sửa)
     │           ├── V2__social_moderation_core.sql        # +9 bảng (roles, user_roles, permissions, profiles, media_files, moderation_decisions, moderation_claims, reports, appeals) — tổng 15 bảng
-    │           ├── V3__social_interactions_and_chat.sql  # +8 bảng (gồm groups, group_members, conversations GROUP & ALTER TABLE posts ADD group_id) — tổng 23 bảng
-    │           ├── V4__harassment_events.sql             # +1 bảng (harassment_events) — nâng tổng lên 24 trước V5
-    │           └── V5__moderator_duty_status.sql         # (Chặng 5) +1 bảng (moderator_duty_sessions) — đủ 25 bảng
+    │           ├── V3__social_interactions_and_chat.sql  # +12 bảng (gồm 4 bảng phân quyền nhóm conversation_roles/conversation_role_permissions & group_roles/group_role_permissions, groups, group_members, conversations GROUP & ALTER TABLE posts ADD group_id) — tổng 27 bảng
+    │           ├── V4__harassment_events.sql             # +1 bảng (harassment_events) — nâng tổng lên 28 trước V5
+    │           └── V5__moderator_duty_status.sql         # (Chặng 5) +1 bảng (moderator_duty_sessions) — đủ 29 bảng
     └── test/
         ├── java/com/vikids/social/
         │   ├── ViKidsApplicationTests.java

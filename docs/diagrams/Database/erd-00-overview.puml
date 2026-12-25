@@ -130,9 +130,9 @@ package "Cụm 1: Social Core, RBAC & Media (10 bảng)" as PkgSocial {
 }
 
 ' =============================================================================
-' CỤM 2: SOCIAL GRAPH, CHAT & NHÓM CỘNG ĐỒNG (6 BẢNG)
+' CỤM 2: SOCIAL GRAPH, CHAT & NHÓM CỘNG ĐỒNG (10 BẢNG)
 ' =============================================================================
-package "Cụm 2: Social Graph, Chat & Groups (6 bảng)" as PkgGraphChat {
+package "Cụm 2: Social Graph, Chat & Groups (10 bảng)" as PkgGraphChat {
   entity "friendships" as friendships {
     * user_low_id : uuid <<PK,FK>>
     * user_high_id : uuid <<PK,FK>>
@@ -148,11 +148,24 @@ package "Cụm 2: Social Graph, Chat & Groups (6 bảng)" as PkgGraphChat {
     created_by : uuid <<FK>>
   }
 
+  entity "conversation_roles" as conv_roles {
+    * code : varchar(16) <<PK>>
+    --
+    description : varchar(255)
+    * created_at : timestamptz
+  }
+
+  entity "conversation_role_permissions" as conv_role_perms {
+    * role_code : varchar(16) <<PK,FK>>
+    * function_code : varchar(64) <<PK>>
+    * command_code : varchar(32) <<PK>>
+  }
+
   entity "conversation_participants" as conv_part {
     * conversation_id : uuid <<PK,FK>>
     * user_id : uuid <<PK,FK>>
     --
-    role (OWNER|MEMBER)
+    * role_code : varchar(16) <<FK>>
   }
 
   entity "direct_messages" as direct_messages {
@@ -172,11 +185,25 @@ package "Cụm 2: Social Graph, Chat & Groups (6 bảng)" as PkgGraphChat {
     status, review_status, priority_score
   }
 
+  entity "group_roles" as group_roles {
+    * code : varchar(16) <<PK>>
+    --
+    description : varchar(255)
+    * created_at : timestamptz
+  }
+
+  entity "group_role_permissions" as group_role_perms {
+    * role_code : varchar(16) <<PK,FK>>
+    * function_code : varchar(64) <<PK>>
+    * command_code : varchar(32) <<PK>>
+  }
+
   entity "group_members" as group_members {
     * group_id : uuid <<PK,FK>>
     * user_id : uuid <<PK,FK>>
     --
-    role, status (PENDING|APPROVED)
+    * role_code : varchar(16) <<FK>>
+    status (PENDING|APPROVED)
   }
 }
 
@@ -285,8 +312,12 @@ users ||--o{ groups : creates
 users ||--o{ group_members : joins
 groups |o--o{ posts : contains
 groups ||--o{ group_members : has
+group_roles ||--o{ group_members : assigned_in
+group_roles ||--o{ group_role_perms : has
 conversations ||--o{ conv_part : has
 conversations ||--o{ direct_messages : contains
+conv_roles ||--o{ conv_part : assigned_in
+conv_roles ||--o{ conv_role_perms : has
 media_files |o--o| direct_messages : attached_to
 
 ' Cụm 1 ↔ Cụm 3
@@ -300,10 +331,10 @@ mod_jobs ||--o| ai_analyses : produces
 ai_analyses ||--o{ harassment_events : extracts
 
 note bottom of PkgMod
-  <b>Lưu ý thiết kế (Tổng đúng 25 bảng — Flyway V1–V5):</b>
+  <b>Lưu ý thiết kế (Tổng đúng 29 bảng — Flyway V1–V5):</b>
   • V1 (6 bảng): users, posts, comments, moderation_jobs, ai_analyses, audit_logs
   • V2 (+9 bảng): roles, user_roles, permissions, profiles, media_files, moderation_decisions, moderation_claims, reports, appeals
-  • V3 (+8 bảng): post_likes, comment_likes, friendships, conversations, conversation_participants, direct_messages, groups, group_members
+  • V3 (+12 bảng): post_likes, comment_likes, friendships, conversations, conversation_roles, conversation_role_permissions, conversation_participants, direct_messages, groups, group_roles, group_role_permissions, group_members
   • V4 (+1 bảng): harassment_events | V5 (+1 bảng): moderator_duty_sessions (chuẩn hóa 3NF, partial index idx_mod_duty_sessions_on_duty WHERE is_on_duty = TRUE)
   • Tách 2 GIN index pg_trgm: idx_users_username_trgm (users.username) & idx_profiles_display_name_trgm (profiles.display_name).
   • Liên kết đa hình (entity_type + entity_id) được thể hiện chi tiết tại sơ đồ erd-02-moderation-ai-audit.puml.
