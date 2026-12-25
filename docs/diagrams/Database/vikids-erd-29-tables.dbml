@@ -1,5 +1,5 @@
 // =============================================================================
-// ViKids Platform — Entity Relationship Diagram (25 Tables, Flyway V1–V5)
+// ViKids Platform — Entity Relationship Diagram (29 Tables, Flyway V1–V5)
 // Engine: PostgreSQL 16 (Owned exclusively by Core Backend Spring Boot :8080)
 // Synced 100% with docs/03-database-design.md
 // =============================================================================
@@ -7,9 +7,9 @@
 Project ViKids_Database {
   database_type: 'PostgreSQL'
   Note: '''
-    CSDL PostgreSQL 16 gồm đúng 25 bảng (Flyway V1–V5) của nền tảng ViKids:
+    CSDL PostgreSQL 16 gồm đúng 29 bảng (Flyway V1–V5) của nền tảng ViKids:
     • Social Core, RBAC & Media (10 bảng): users, roles, user_roles, permissions, profiles, posts, media_files, comments, post_likes, comment_likes
-    • Social Graph, Chat & Groups (6 bảng): friendships, conversations, conversation_participants, direct_messages, groups, group_members
+    • Social Graph, Chat & Groups (10 bảng): friendships, conversations, conversation_roles, conversation_role_permissions, conversation_participants, direct_messages, groups, group_roles, group_role_permissions, group_members
     • Moderation, AI & Audit (9 bảng): moderation_jobs, ai_analyses, harassment_events, moderation_decisions, moderation_claims, moderator_duty_sessions, reports, appeals, audit_logs
     Lưu ý: Bộ đếm Chống spam 5 lớp chạy trên Spring Cache (Caffeine → Redis 7), không thêm bảng mới.
   '''
@@ -204,7 +204,7 @@ Table comment_likes [headercolor: #2563EB] {
 }
 
 // =============================================================================
-// CLUSTER 2: SOCIAL GRAPH, CHAT & GROUPS (6 BẢNG)
+// CLUSTER 2: SOCIAL GRAPH, CHAT & GROUPS (10 BẢNG)
 // =============================================================================
 
 Table friendships [headercolor: #0284C7] {
@@ -236,10 +236,30 @@ Table conversations [headercolor: #0284C7] {
   Note: 'V3 — Hội thoại 1–1 (DIRECT) & Nhóm chat (GROUP, mời ≤ 50 bạn/lượt)'
 }
 
+Table conversation_roles [headercolor: #0284C7] {
+  code varchar(16) [pk, note: 'OWNER | MEMBER (vai trò thành viên Nhóm chat GROUP)']
+  description varchar(255)
+  created_at timestamptz [not null, default: `now()`]
+
+  Note: 'V3 — Danh mục vai trò Nhóm chat dùng khóa tự nhiên code (seed 2 vai trò: OWNER, MEMBER)'
+}
+
+Table conversation_role_permissions [headercolor: #0284C7] {
+  role_code varchar(16) [not null]
+  function_code varchar(64) [not null, note: 'CHAT_GROUP_MESSAGE | CHAT_GROUP_MEMBER | CHAT_GROUP_INFO']
+  command_code varchar(32) [not null, note: 'READ | SEND | INVITE | REMOVE | UPDATE']
+
+  indexes {
+    (role_code, function_code, command_code) [pk]
+  }
+
+  Note: 'V3 — Ma trận quyền Nhóm chat (seed 10 dòng: OWNER 6, MEMBER 4; PK 3 cột phủ tiền tố trái role_code, không cần index phụ)'
+}
+
 Table conversation_participants [headercolor: #0284C7] {
   conversation_id uuid [not null]
   user_id uuid [not null]
-  role varchar(16) [not null, default: 'MEMBER', note: 'OWNER | MEMBER']
+  role_code varchar(16) [not null, default: 'MEMBER', note: 'FK → conversation_roles.code (OWNER | MEMBER)']
   last_read_at timestamptz [note: 'Mốc đọc tin nhắn cuối để tính unreadCount']
   joined_at timestamptz [not null, default: `now()`]
 
@@ -302,10 +322,30 @@ Table groups [headercolor: #0284C7] {
   Note: 'V3 — Nhóm cộng đồng (không giới hạn thành viên; hỗ trợ báo cáo & kháng nghị GROUP)'
 }
 
+Table group_roles [headercolor: #0284C7] {
+  code varchar(16) [pk, note: 'OWNER | MEMBER (vai trò thành viên Nhóm cộng đồng)']
+  description varchar(255)
+  created_at timestamptz [not null, default: `now()`]
+
+  Note: 'V3 — Danh mục vai trò Nhóm cộng đồng dùng khóa tự nhiên code (seed 2 vai trò: OWNER, MEMBER)'
+}
+
+Table group_role_permissions [headercolor: #0284C7] {
+  role_code varchar(16) [not null]
+  function_code varchar(64) [not null, note: 'GROUP_POST | GROUP_MEMBER | GROUP_INFO | GROUP_APPEAL']
+  command_code varchar(32) [not null, note: 'READ | CREATE | DELETE_ANY | READ_PENDING | INVITE | APPROVE | REMOVE | UPDATE']
+
+  indexes {
+    (role_code, function_code, command_code) [pk]
+  }
+
+  Note: 'V3 — Ma trận quyền Nhóm cộng đồng (seed 13 dòng: OWNER 10, MEMBER 3; PK 3 cột phủ tiền tố trái role_code, không cần index phụ)'
+}
+
 Table group_members [headercolor: #0284C7] {
   group_id uuid [not null]
   user_id uuid [not null]
-  role varchar(16) [not null, default: 'MEMBER', note: 'OWNER | MEMBER']
+  role_code varchar(16) [not null, default: 'MEMBER', note: 'FK → group_roles.code (OWNER | MEMBER)']
   status varchar(16) [not null, default: 'APPROVED', note: 'PENDING (chờ duyệt nhóm PRIVATE) | APPROVED']
   joined_at timestamptz [not null, default: `now()`]
 
@@ -537,9 +577,13 @@ TableGroup "Social Core, RBAC & Media" [color: #2563EB] {
 TableGroup "Social Graph, Chat & Groups" [color: #0284C7] {
   friendships
   conversations
+  conversation_roles
+  conversation_role_permissions
   conversation_participants
   direct_messages
   groups
+  group_roles
+  group_role_permissions
   group_members
 }
 
@@ -583,14 +627,18 @@ Ref: friendships.user_low_id > users.id
 Ref: friendships.user_high_id > users.id
 Ref: friendships.requester_id > users.id
 Ref: conversations.created_by > users.id
+Ref: conversation_role_permissions.role_code > conversation_roles.code [delete: cascade]
 Ref: conversation_participants.conversation_id > conversations.id
 Ref: conversation_participants.user_id > users.id
+Ref: conversation_participants.role_code > conversation_roles.code [delete: restrict]
 Ref: direct_messages.conversation_id > conversations.id
 Ref: direct_messages.sender_id > users.id
 Ref: direct_messages.media_id - media_files.id
 Ref: groups.created_by > users.id
+Ref: group_role_permissions.role_code > group_roles.code [delete: cascade]
 Ref: group_members.group_id > groups.id
 Ref: group_members.user_id > users.id
+Ref: group_members.role_code > group_roles.code [delete: restrict]
 
 // Moderation, AI & Audit
 Ref: ai_analyses.job_id - moderation_jobs.id

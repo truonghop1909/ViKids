@@ -171,9 +171,9 @@ package "Social Core, RBAC & Media (10 bảng)" as PkgCore {
 }
 
 ' =============================================================================
-' NHÓM 2: SOCIAL GRAPH, CHAT & NHÓM CỘNG ĐỒNG (6 BẢNG)
+' NHÓM 2: SOCIAL GRAPH, CHAT & NHÓM CỘNG ĐỒNG (10 BẢNG)
 ' =============================================================================
-package "Social Graph, Chat & Nhóm cộng đồng (6 bảng)" as PkgSocialGraph {
+package "Social Graph, Chat & Nhóm cộng đồng (10 bảng)" as PkgSocialGraph {
   entity "friendships" as friendships {
     * user_low_id : uuid <<PK,FK>>
     * user_high_id : uuid <<PK,FK>>
@@ -195,11 +195,24 @@ package "Social Graph, Chat & Nhóm cộng đồng (6 bảng)" as PkgSocialGraph
     * created_at : timestamptz
   }
 
+  entity "conversation_roles" as conv_roles {
+    * code : varchar(16) <<PK>>
+    --
+    description : varchar(255)
+    * created_at : timestamptz
+  }
+
+  entity "conversation_role_permissions" as conv_role_perms {
+    * role_code : varchar(16) <<PK,FK>>
+    * function_code : varchar(64) <<PK>>
+    * command_code : varchar(32) <<PK>>
+  }
+
   entity "conversation_participants" as conv_part {
     * conversation_id : uuid <<PK,FK>>
     * user_id : uuid <<PK,FK>>
     --
-    * role : varchar(16)
+    * role_code : varchar(16) <<FK>>
     last_read_at : timestamptz
     * joined_at : timestamptz
   }
@@ -240,18 +253,31 @@ package "Social Graph, Chat & Nhóm cộng đồng (6 bảng)" as PkgSocialGraph
     * updated_at : timestamptz
   }
 
+  entity "group_roles" as group_roles {
+    * code : varchar(16) <<PK>>
+    --
+    description : varchar(255)
+    * created_at : timestamptz
+  }
+
+  entity "group_role_permissions" as group_role_perms {
+    * role_code : varchar(16) <<PK,FK>>
+    * function_code : varchar(64) <<PK>>
+    * command_code : varchar(32) <<PK>>
+  }
+
   entity "group_members" as group_members {
     * group_id : uuid <<PK,FK>>
     * user_id : uuid <<PK,FK>>
     --
-    * role : varchar(16)
+    * role_code : varchar(16) <<FK>>
     * status : varchar(16)
     * joined_at : timestamptz
   }
 }
 
 ' =============================================================================
-' QUAN HỆ KHÓA NGOẠI (16 BẢNG)
+' QUAN HỆ KHÓA NGOẠI (20 BẢNG)
 ' =============================================================================
 users ||--o{ user_roles : user_id (CASCADE)
 users |o--o{ user_roles : assigns (assigned_by)
@@ -280,8 +306,12 @@ users ||--o{ group_members : user_id
 
 groups |o--o{ posts : group_id
 groups ||--o{ group_members : group_id
+group_roles ||--o{ group_members : role_code (RESTRICT)
+group_roles ||--o{ group_role_perms : role_code (CASCADE)
 conversations ||--o{ conv_part : conversation_id
 conversations ||--o{ direct_messages : conversation_id
+conv_roles ||--o{ conv_part : role_code (RESTRICT)
+conv_roles ||--o{ conv_role_perms : role_code (CASCADE)
 media_files |o--o| direct_messages : media_id (0..1)
 
 @enduml

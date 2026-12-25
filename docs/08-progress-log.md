@@ -26,6 +26,34 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-25 18:00] — `DOC` — Chuẩn hóa phân quyền Lớp 3 Nhóm chat & Nhóm cộng đồng theo Phương án 2 (25 → 29 bảng, Phiên 1–4/4)
+- **Phạm vi / Tầng:** `DOC`
+- **Đã hoàn thành:**
+  - **Phiên 1/4 — Nguồn chân lý CSDL (`docs/03-database-design.md`):**
+    - Cập nhật lộ trình số bảng từ `25` → **29 bảng** (`V1`: 6 → `V2`: +9 = 15 → **`V3`: +12 = 27** → `V4`: +1 = 28 → `V5`: +1 = 29; Nhóm 2 từ 8 → **12 bảng**).
+    - Bổ sung đặc tả 4 bảng khóa tự nhiên thuộc `V3__social_interactions_and_chat.sql`: `conversation_roles` (`OWNER`, `MEMBER`), `conversation_role_permissions` (PK 3 cột, không chỉ mục phụ, seed **10 quyền**: `OWNER` 6, `MEMBER` 4), `group_roles` (`OWNER`, `MEMBER`), `group_role_permissions` (PK 3 cột, không chỉ mục phụ, seed **13 quyền**: `OWNER` 10, `MEMBER` 3).
+    - Đổi cột `role` sang `role_code VARCHAR(16) NOT NULL DEFAULT 'MEMBER' REFERENCES ... ON DELETE RESTRICT` trên `conversation_participants` & `group_members`, cập nhật Mermaid `erDiagram` (29 thực thể), bảng chỉ mục và thứ tự tạo bảng trong `V3`.
+  - **Phiên 2/4 — Đồng bộ tài liệu Nghiệp vụ, API & Quy chuẩn (`docs/01`, `02`, `04`, `05`):**
+    - Cập nhật `docs/01-srs-and-use-cases.md` (29 bảng hiện tại; `V6` tương lai `29 → 30 bảng`; bổ sung ma trận quyền nhóm 10 & 13 dòng tách biệt với RBAC hệ thống ở `V2`), `docs/02-business-flows.md` (Mục 4.3 & 4.4 dùng `role_code` + cache ma trận quyền nhóm trên Spring Cache), `docs/04-api-contracts.md` (giữ nguyên 100% 78 endpoint URL và 17 khối JSON `camelCase` `role`/`myRole`, bổ sung đối chiếu `(function_code, command_code)` tại Mục 5.1 & 5.2), và `docs/05-project-rules.md` (`RULE-S01`, `RULE-D01`, `RULE-D03`, `RULE-P01`).
+  - **Phiên 3/4 — Đồng bộ Tổng quan, Kiến trúc, Cây thư mục, Danh sách Task & Skill Code Review:**
+    - Cập nhật `AGENTS.md`, `README.md`, `docs/architecture.md` (29 bảng `V1`–`V5`, `V6` `29 → 30` bảng, mô tả ngắn phân quyền Lớp 3 cho nhóm giữ nguyên `RULE-S01` & `RULE-S07`), `docs/06-project-structure.md` (đổi `vikids-erd-25-tables.dbml` → `vikids-erd-29-tables.dbml`, cập nhật `V3`–`V5` và bổ sung các Entity/Id/Repository/Guard vào gói `chat` & `group`), `docs/07-implementation-tasks.md` (`P2-03`, `P2-10`, `P2-14`, `P5-08`, giữ nguyên toàn bộ mã task & trạng thái `[x]`/`[ ]`) và `.agents/skills/vikids-code-review/SKILL.md`.
+  - **Phiên 4/4 — Đồng bộ bộ sơ đồ CSDL & Kiến trúc (`docs/diagrams/`, giữ nguyên 100% form, màu sắc & bố cục):**
+    - Đổi tên bằng `git mv`: `docs/diagrams/Database/vikids-erd-25-tables.dbml` → `docs/diagrams/Database/vikids-erd-29-tables.dbml`, bổ sung 4 `Table` (`conversation_roles`, `conversation_role_permissions`, `group_roles`, `group_role_permissions`), đổi `role` → `role_code` + `Ref:` tương ứng trên `conversation_participants` & `group_members`.
+    - Cập nhật `erd-00-overview.puml` (29 thực thể, Cụm 2: 10 bảng, V3 +12 bảng), `erd-01-social-and-groups.puml` (20 thực thể, Cụm 2: 10 bảng) và `system-architecture-deployment.puml` (`29 bảng`); giữ nguyên các sơ đồ Sequence, Use Case và `erd-02-moderation-ai-audit.puml`.
+- **Tệp thay đổi chính:**
+  - `docs/03-database-design.md`
+  - `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/04-api-contracts.md`, `docs/05-project-rules.md`
+  - `AGENTS.md`, `README.md`, `docs/architecture.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `.agents/skills/vikids-code-review/SKILL.md`, `docs/08-progress-log.md`
+  - `docs/diagrams/Database/vikids-erd-29-tables.dbml` *(đổi tên từ `vikids-erd-25-tables.dbml`)*
+  - `docs/diagrams/Database/erd-00-overview.puml`, `docs/diagrams/Database/erd-01-social-and-groups.puml`, `docs/diagrams/Architecture/system-architecture-deployment.puml`
+- **Kết quả kiểm thử / xác minh:**
+  - DBML `docs/diagrams/Database/vikids-erd-29-tables.dbml`: đủ **29** định nghĩa `Table`, cân bằng ngoặc `{}` (`60/60`) và `[]` (`340/340`) — **PASS**.
+  - PlantUML (`erd-00-overview.puml`: 29 entity, block `{}` `38/38`; `erd-01-social-and-groups.puml`: 20 entity, block `{}` `27/27`; `system-architecture-deployment.puml`: block `{}` `10/10`, đủ `@startuml`/`@enduml`) — **PASS**.
+  - Quét toàn văn `docs/` (trừ lịch sử cũ trong `docs/08-progress-log.md`), `AGENTS.md`, `README.md`, `.agents/skills/vikids-code-review/SKILL.md`: **0** chuỗi sót `25 bảng`, `25 Tables`, `vikids-erd-25-tables.dbml`, `23 bảng`, `25 → 26` hay cột `role` cũ trên `conversation_participants` / `group_members` — **PASS**.
+  - `docs/04-api-contracts.md` không thay đổi bất kỳ endpoint URL (78/78) hay khối JSON (17/17) nào; `git status --short` xác nhận không sửa `V1`–`V3` hay mã nguồn `backend/`/`frontend/`/`ai-service/`.
+- **Bước tiếp theo:**
+  - Đồng bộ `backend/src/main/resources/db/migration/V3__social_interactions_and_chat.sql` theo đặc tả 29 bảng mới (chạy `mvnw test` xác minh Flyway `V1`–`V3` khi bật Docker PostgreSQL 16), sau đó tiếp tục triển khai **`P2-04`**.
+
 ### [2026-12-25 15:31] — `P2-03` (`DB / DOC`) — Chuyển khóa chính bảng `friendships` sang PK tổ hợp `(user_low_id, user_high_id)` (bỏ `id` thừa), giữ nguyên 25 bảng (V1–V5)
 - **Phạm vi / Tầng:** `DB` / `DOC`
 - **Đã hoàn thành:**
