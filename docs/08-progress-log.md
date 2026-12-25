@@ -26,6 +26,24 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-25 09:23] — `P2-03` — Viết Flyway `V3__social_interactions_and_chat.sql` (8 bảng tương tác, chat & nhóm cộng đồng; tổng 23 bảng sau V3)
+- **Phạm vi / Tầng:** `DB` / `DOC`
+- **Đã hoàn thành:**
+  - Tạo Flyway migration `backend/src/main/resources/db/migration/V3__social_interactions_and_chat.sql` (không chỉnh sửa `V1` hay `V2`), nâng tổng số bảng trong schema `public` từ `15` lên **`23` bảng**:
+    - 6 bảng tương tác & chat: `post_likes`, `comment_likes`, `friendships` (`user_low_id < user_high_id`, `uq_friendships_pair`, `idx_friendships_low_status`, `idx_friendships_high_status`), `conversations` (`type IN ('DIRECT','GROUP')`, `CHECK (type = 'DIRECT' OR NULLIF(BTRIM(name), '') IS NOT NULL)`), `conversation_participants` (`role IN ('OWNER','MEMBER')`, `idx_conv_part_user`, `idx_conv_part_joined`), và `direct_messages` (dùng chung `DIRECT` & `GROUP`, bổ sung `media_id` + partial unique `uq_dm_media_id`, `policy_version`, partial unique `uq_dm_sender_create_key`, `CHECK (NULLIF(BTRIM(body), '') IS NOT NULL OR media_id IS NOT NULL)`, `report_count`, `priority_score`, 5 mức `risk_tier`, `idx_dm_conversation_created`, `idx_dm_moderation_queue`).
+    - 2 bảng Nhóm cộng đồng: `groups` (`privacy`, `status IN ('ACTIVE','ARCHIVED','SUSPENDED')`, `review_status`, `report_count`, `priority_score`, GIN `pg_trgm` `idx_groups_name_trgm`, partial index `idx_groups_moderation_queue`) và `group_members` (`PK (group_id, user_id)`, `role`, `status`, `idx_group_members_user_status`, `idx_group_members_group_status`).
+    - Liên kết bài viết với nhóm cộng đồng ngay sau khi tạo `groups`: `ALTER TABLE posts ADD COLUMN group_id UUID NULL REFERENCES groups(id);` và partial index `idx_posts_group_visibility_created` (`WHERE group_id IS NOT NULL`).
+  - Đánh dấu hoàn thành `P2-03` trong `docs/07-implementation-tasks.md`.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/resources/db/migration/V3__social_interactions_and_chat.sql`
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `cd backend; .\mvnw.cmd test`: **BUILD SUCCESS** (`Tests run: 1, Failures: 0, Errors: 0`), Flyway validate 3 migrations và migrate sạch lên `v3` trên PostgreSQL 16.16, Hibernate `ddl-auto=validate` PASS.
+  - Truy vấn `psql` xác nhận đúng **23 bảng** trong `public` (không tính `flyway_schema_history`) và cột `posts.group_id` kiểu `uuid` cho phép `NULL`.
+- **Bước tiếp theo:**
+  - Tiếp tục triển khai **`P2-04`** (Spring Security + JWT + RBAC 3 bảng + Profile + Spring Cache/Caffeine + `RateLimitFilter` + `WebConfig`).
+
 ### [2026-12-24 15:30] — `DB / DOC` — Chuẩn hóa 3NF bảng `moderator_duty_sessions` (tách trạng thái trực ca 24/7 khỏi `users`, nâng lộ trình CSDL từ 24 → 25 bảng, Phiên 1–4/4)
 - **Phạm vi / Tầng:** `DB` / `DOC`
 - **Đã hoàn thành:**
