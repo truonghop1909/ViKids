@@ -4,21 +4,22 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01`, `P2-02`)
+## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-04`)
 
 ```text
 lamDoAnBanMoi/
 ├── AGENTS.md                                   # Quy tắc rút gọn cho AI coding agent (đồng bộ docs/05..08)
 ├── .agents/                                    # Workspace AI Skills (ngoại trừ vikids-code-review tracked in Git, các skill RULE-W02 còn lại được [GITIGNORED])
 │   └── skills/
-│       ├── ui-ux-pro-max/                      # [GITIGNORED] Skill thiết kế UI/UX (SKILL.md, data/, scripts/search.py)
 │       ├── banner-design/                      # [GITIGNORED] Sub-skill thiết kế banner
 │       ├── brand/                              # [GITIGNORED] Sub-skill nhận diện thương hiệu
 │       ├── design/                             # [GITIGNORED] Sub-skill thiết kế tổng hợp
 │       ├── design-system/                      # [GITIGNORED] Sub-skill kiến trúc design tokens & component specs
+│       ├── java-springboot/                    # [GITIGNORED] Skill best practices Spring Boot 3 / Java 21 (cài ở P2-04)
 │       ├── postgres-best-practices/            # [GITIGNORED] Skill best practices PostgreSQL 16 & Flyway (cài ở P2-02)
 │       ├── slides/                             # [GITIGNORED] Sub-skill trình chiếu HTML
 │       ├── ui-styling/                         # [GITIGNORED] Sub-skill Tailwind CSS & shadcn/ui styling
+│       ├── ui-ux-pro-max/                      # [GITIGNORED] Skill thiết kế UI/UX (SKILL.md, data/, scripts/search.py)
 │       └── vikids-code-review/                 # [TRACKED IN GIT] Skill checklist review git diff độc lập (SKILL.md)
 ├── .github/
 │   └── pull_request_template.md                # Mẫu Pull Request kèm checklist DoD của ViKids
@@ -43,42 +44,126 @@ lamDoAnBanMoi/
 │       ├── Sequences/                          # 5 sơ đồ tuần tự (Publish-First, AI Async, RULE-S07, Mod 24/7, Report/Appeal)
 │       └── Use Case/                           # 5 sơ đồ Use Case (Overview, Guest, USER, MODERATOR, ADMIN)
 ├── backend/                                    # Java 21 + Spring Boot 3.4.5 (:8080)
-│   ├── .mvn/wrapper/maven-wrapper.properties
+│   ├── .mvn/
+│   │   └── wrapper/
+│   │       └── maven-wrapper.properties
 │   ├── pom.xml
-│   ├── mvnw / mvnw.cmd
+│   ├── mvnw
+│   ├── mvnw.cmd
 │   ├── .env.example
 │   └── src/
 │       ├── main/
 │       │   ├── java/com/vikids/social/
 │       │   │   ├── ViKidsApplication.java
-│       │   │   ├── common/GlobalExceptionHandler.java
-│       │   │   ├── config/{ViKidsProperties.java, WebConfig.java}
-│       │   │   ├── domain/{PostEntity.java, UserEntity.java}
-│       │   │   ├── health/HealthController.java
-│       │   │   └── moderation/{AiModerationClient.java, ModerationDtos.java, ModerationPreviewController.java}
+│       │   │   ├── auth/                       # Xác thực JWT, thu hồi phiên & cụm RBAC 3 bảng (Hybrid >= 8 file, P2-04)
+│       │   │   │   ├── controller/
+│       │   │   │   │   └── AuthController.java
+│       │   │   │   ├── dto/
+│       │   │   │   │   └── AuthDtos.java
+│       │   │   │   ├── entity/
+│       │   │   │   │   ├── PermissionEntity.java
+│       │   │   │   │   ├── PermissionId.java
+│       │   │   │   │   ├── RoleEntity.java
+│       │   │   │   │   ├── UserRoleEntity.java
+│       │   │   │   │   └── UserRoleId.java
+│       │   │   │   ├── repository/
+│       │   │   │   │   ├── PermissionRepository.java
+│       │   │   │   │   ├── RoleRepository.java
+│       │   │   │   │   └── UserRoleRepository.java
+│       │   │   │   ├── security/
+│       │   │   │   │   ├── JwtAuthenticationFilter.java
+│       │   │   │   │   ├── JwtTokenProvider.java
+│       │   │   │   │   └── PermissionGuard.java
+│       │   │   │   └── service/
+│       │   │   │       ├── AuthService.java
+│       │   │   │       ├── RbacPermissionService.java
+│       │   │   │       └── TokenBlacklistService.java
+│       │   │   ├── common/                     # Thành phần dùng chung (enum, exception, phân trang, preset, hash)
+│       │   │   │   ├── enums/
+│       │   │   │   │   ├── FriendshipStatus.java
+│       │   │   │   │   ├── Gender.java
+│       │   │   │   │   ├── GradeLevel.java
+│       │   │   │   │   ├── ReviewStatus.java
+│       │   │   │   │   ├── Role.java
+│       │   │   │   │   └── UserStatus.java
+│       │   │   │   ├── exception/
+│       │   │   │   │   ├── BadRequestException.java
+│       │   │   │   │   ├── ConflictException.java
+│       │   │   │   │   ├── ForbiddenException.java
+│       │   │   │   │   ├── ResourceNotFoundException.java
+│       │   │   │   │   ├── TooManyRequestsException.java
+│       │   │   │   │   └── UnauthorizedException.java
+│       │   │   │   ├── GlobalExceptionHandler.java
+│       │   │   │   ├── HashUtils.java
+│       │   │   │   ├── PageResponse.java
+│       │   │   │   └── ProfilePresets.java
+│       │   │   ├── config/                     # Security, Caffeine Cache, CORS, Correlation ID & Rate Limit Lớp 1–3
+│       │   │   │   ├── CacheConfig.java
+│       │   │   │   ├── RateLimitFilter.java
+│       │   │   │   ├── RequestIdFilter.java
+│       │   │   │   ├── SecurityConfig.java
+│       │   │   │   ├── ViKidsProperties.java
+│       │   │   │   └── WebConfig.java
+│       │   │   ├── domain/                     # Entity tạm từ Chặng 1 (sẽ chuyển sang post/ ở P2-06)
+│       │   │   │   └── PostEntity.java
+│       │   │   ├── health/
+│       │   │   │   └── HealthController.java
+│       │   │   ├── moderation/
+│       │   │   │   ├── AiModerationClient.java
+│       │   │   │   ├── ModerationDtos.java
+│       │   │   │   └── ModerationPreviewController.java
+│       │   │   └── user/                       # Tài khoản & hồ sơ cá nhân 1–1 (profiles) (P2-04)
+│       │   │       ├── ProfileEntity.java
+│       │   │       ├── ProfileRepository.java
+│       │   │       ├── UserController.java
+│       │   │       ├── UserDtos.java
+│       │   │       ├── UserEntity.java
+│       │   │       ├── UserRepository.java
+│       │   │       └── UserService.java
 │       │   └── resources/
 │       │       ├── application.yml
 │       │       ├── application-local.yml
 │       │       └── db/migration/
 │       │           ├── V1__init_schema.sql
-│       │           └── V2__social_moderation_core.sql
-│       └── test/java/com/vikids/social/ViKidsApplicationTests.java
+│       │           ├── V2__social_moderation_core.sql
+│       │           └── V3__social_interactions_and_chat.sql
+│       └── test/java/com/vikids/social/
+│           ├── ViKidsApplicationTests.java
+│           └── auth/
+│               └── AuthIntegrationTest.java
 ├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
 │   ├── requirements.txt
 │   ├── .env.example
-│   └── app/{__init__.py, config.py, main.py, schemas.py, service.py}
+│   └── app/
+│       ├── __init__.py
+│       ├── config.py
+│       ├── main.py
+│       ├── schemas.py
+│       └── service.py
 └── frontend/                                   # Next.js 15 App Router + TypeScript + Tailwind CSS v4 (:3000)
     ├── package.json
     ├── tsconfig.json
     ├── next.config.ts
     ├── postcss.config.mjs
     ├── .env.example
-    ├── public/{logo-vikids.png, logo-vikids-icon.png}
+    ├── public/
+    │   ├── logo-vikids.png
+    │   └── logo-vikids-icon.png
     └── src/
-        ├── app/{apple-icon.png, icon.png, globals.css, layout.tsx, page.tsx}
+        ├── app/
+        │   ├── apple-icon.png
+        │   ├── globals.css
+        │   ├── icon.png
+        │   ├── layout.tsx
+        │   └── page.tsx
         └── components/
-            ├── layout/Navbar.tsx
-            └── ui/{EmptyState.tsx, Modal.tsx, Pagination.tsx, StatusBadge.tsx}
+            ├── layout/
+            │   └── Navbar.tsx
+            └── ui/
+                ├── EmptyState.tsx
+                ├── Modal.tsx
+                ├── Pagination.tsx
+                └── StatusBadge.tsx
 ```
 
 ---
@@ -128,6 +213,10 @@ lamDoAnBanMoi/
 
 ### 2.2. Tầng Core Backend (`backend/`) — Package-by-Feature
 
+> **Quy chuẩn Hybrid (`package-by-feature` + sub-package theo tầng vai trò):**
+> - **Feature nhỏ (`< 8` file)** (như `health/`, `user/`, `report/`, `appeal/`): giữ phẳng trực tiếp trong thư mục feature để tránh tạo thư mục lồng quá sâu.
+> - **Feature lớn (`>= 8` file)** (như `auth/`, `moderation/`, `chat/`, `group/`...): bắt buộc gom vào các sub-package theo tầng vai trò: `controller/` (`*Controller.java`), `dto/` (`*Dtos.java`, `*Request.java`, `*Response.java`), `entity/` (`*Entity.java`, `*Id.java`), `repository/` (`*Repository.java`), `service/` (`*Service.java`), và tùy chọn `security/` (Filter, JWT Provider, Guard — chỉ tạo ở `auth/` hoặc module bảo mật). Chỉ tạo sub-package thực sự có file (không tạo thư mục rỗng) và giữ nguyên các sub-package đặc thù đã thiết kế sẵn như `worker/`, `policy/` trong `moderation/`.
+
 ```text
 backend/
 ├── Dockerfile                                  # (Chặng 8)
@@ -158,22 +247,28 @@ backend/
     │   │   ├── health/
     │   │   │   └── HealthController.java
     │   │   ├── auth/                           # UC-01 & RBAC 3 bảng (roles, user_roles, permissions): Register, Login, Logout (JWT revocation), Change Password, Me, JWT & Permission Guard
-    │   │   │   ├── RoleEntity.java             # Bảng roles (code VARCHAR(32) PK, description, created_at)
-    │   │   │   ├── UserRoleEntity.java         # Bảng user_roles (PK (user_id, role_code), assigned_by, assigned_at)
-    │   │   │   ├── UserRoleId.java             # @Embeddable composite key (userId, roleCode) cho UserRoleEntity
-    │   │   │   ├── PermissionEntity.java       # Bảng permissions (PK (role_code, function_code, command_code), @EmbeddedId PermissionId)
-    │   │   │   ├── PermissionId.java           # @Embeddable composite key (roleCode, functionCode, commandCode) cho PermissionEntity
-    │   │   │   ├── RoleRepository.java
-    │   │   │   ├── UserRoleRepository.java
-    │   │   │   ├── PermissionRepository.java
-    │   │   │   ├── RbacPermissionService.java  # Nạp & cache vai trò hiệu lực + tập (function_code, command_code) trên Spring Cache (Caffeine → Redis 7); evict ngay khi user_roles/permissions thay đổi
-    │   │   │   ├── PermissionGuard.java        # Bean kiểm tra fail-closed (401 → 403 thiếu (function_code, command_code)) dùng trong @PreAuthorize / Security layer
-    │   │   │   ├── AuthController.java
-    │   │   │   ├── AuthService.java
-    │   │   │   ├── AuthDtos.java
-    │   │   │   ├── TokenBlacklistService.java  # Thu hồi JWT vào Cache tới hết hạn khi logout / đổi mật khẩu / đổi vai trò
-    │   │   │   ├── JwtTokenProvider.java
-    │   │   │   └── JwtAuthenticationFilter.java
+    │   │   │   ├── controller/
+    │   │   │   │   └── AuthController.java
+    │   │   │   ├── dto/
+    │   │   │   │   └── AuthDtos.java
+    │   │   │   ├── entity/
+    │   │   │   │   ├── PermissionEntity.java   # Bảng permissions (PK (role_code, function_code, command_code), @EmbeddedId PermissionId)
+    │   │   │   │   ├── PermissionId.java       # @Embeddable composite key (roleCode, functionCode, commandCode) cho PermissionEntity
+    │   │   │   │   ├── RoleEntity.java         # Bảng roles (code VARCHAR(32) PK, description, created_at)
+    │   │   │   │   ├── UserRoleEntity.java     # Bảng user_roles (PK (user_id, role_code), assigned_by, assigned_at)
+    │   │   │   │   └── UserRoleId.java         # @Embeddable composite key (userId, roleCode) cho UserRoleEntity
+    │   │   │   ├── repository/
+    │   │   │   │   ├── PermissionRepository.java
+    │   │   │   │   ├── RoleRepository.java
+    │   │   │   │   └── UserRoleRepository.java
+    │   │   │   ├── security/
+    │   │   │   │   ├── JwtAuthenticationFilter.java
+    │   │   │   │   ├── JwtTokenProvider.java
+    │   │   │   │   └── PermissionGuard.java    # Bean kiểm tra fail-closed (401 → 403 thiếu (function_code, command_code)) dùng trong @PreAuthorize / Security layer
+    │   │   │   └── service/
+    │   │   │       ├── AuthService.java
+    │   │   │       ├── RbacPermissionService.java  # Nạp & cache vai trò hiệu lực + tập (function_code, command_code) trên Spring Cache (Caffeine → Redis 7); evict ngay khi user_roles/permissions thay đổi
+    │   │   │       └── TokenBlacklistService.java  # Thu hồi JWT vào Cache tới hết hạn khi logout / đổi mật khẩu / đổi vai trò
     │   │   ├── user/                           # Tài khoản & hồ sơ cá nhân 1–1 (profiles)
     │   │   │   ├── UserEntity.java             # Không còn cột role (đã tách sang user_roles ở V2)
     │   │   │   ├── ProfileEntity.java      # Quan hệ @OneToOne + @MapsId với UserEntity (9 cột)
