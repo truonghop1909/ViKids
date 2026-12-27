@@ -26,6 +26,95 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-26 19:48] — `P2-04` (`BE`) — Hoàn thiện sửa lỗi sau Code Review (Phiên 1/2 & 2/2): Bảo mật RateLimit, GIN `pg_trgm`, Partial Update, Lockout & MVC Exception Handlers
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Phiên 1/2 — Bảo mật & Đồng thời (`RateLimitFilter`, `SecurityConfig`):**
+    - Chặn bypass Rate Limit **Lớp 1** qua `Idempotency-Key` (luôn đếm Lớp 1 trước, không miễn trừ); ở **Lớp 2** validate `Idempotency-Key <= 64` ký tự và chỉ miễn đếm khi `create_key` tồn tại và khớp cả `body`, `post_id` (với `COMMENT`) và `request_hash` (SHA-256 JSON chuẩn hóa).
+    - Loại bỏ `readAllBytes()` không giới hạn ở `CachedBodyHttpServletRequest`; kiểm tra `Content-Length > 64KB` trước và đọc stream bằng vòng lặp có trần cứng `64KB + 1` bytes, trả `413 PAYLOAD_TOO_LARGE` đúng chuẩn JSON `{ "error", "message", "timestamp" }`.
+    - Đặt `RateLimitFilter` chạy sau `AuthorizationFilter` trong `SecurityConfig`; chỉ áp dụng nhánh `ip:` cho endpoint public (`login`/`register`), bỏ qua `RateLimitFilter` khi chưa đăng nhập hoặc khác vai trò `USER` để fail-closed `401`/`403`; đảo Lớp 1 chạy trước khi đọc body và ghi nhận Lớp 2.
+    - Thêm rule Rate Limit `CONVERSATION_CREATE` cho `POST /api/v1/conversations` (`10/10p`, `<24h`: `5/10p`) và thay `synchronized (key.intern())` bằng cập nhật nguyên tử `ConcurrentMap.compute(...)` trên native cache của Caffeine.
+  - **Phiên 2/2 — Tối ưu Truy vấn, Validation, RBAC & Ngoại lệ (`user/`, `auth/`, `common/`):**
+    - Tách 2 phương thức tìm kiếm trong `UserRepository` (`searchActiveUsersWithoutQuery` & `searchActiveUsersByPattern` dùng CTE `UNION` theo `user_id`, bỏ `COALESCE`) để PostgreSQL Planner dùng được đồng thời 2 GIN index `idx_users_username_trgm` và `idx_profiles_display_name_trgm`, giữ nguyên DTO Projection 4 cột không nạp `interests` JSONB.
+    - Sửa `parseNullableString` trong `UserService`: chỉ trả `null` khi gửi `null`, từ chối chuỗi rỗng/toàn khoảng trắng (`400 VALIDATION_ERROR`) và xóa dead code; thay kiểm tra hard-code role ở `getPublicProfile` bằng `permissionGuard.hasPermission("PROFILE", "READ")`.
+    - Gỡ 4 từ không dấu dễ chặn oan tiếng Việt (`lon`, `cac`, `buoi`, `deo`) khỏi `ProfilePresets.FORBIDDEN_TERMS`.
+    - Cập nhật nguyên tử `AuthService.recordLoginFailure` qua Caffeine `asMap().compute(...)` kèm reset `failedAttempts = 1` sau khi kỳ khóa cũ hết hạn; chặn đăng ký reserved username (`search`, `me`) trả `400 VALIDATION_ERROR`.
+    - Bổ sung handler chuẩn `{ "error", "message", "timestamp" }` trong `GlobalExceptionHandler` cho `NoResourceFoundException` (`404`), `HttpRequestMethodNotSupportedException` (`405`), `HttpMediaTypeNotSupportedException` (`415`), `MissingServletRequestParameterException` (`400`), `MaxUploadSizeExceededException` (`413`) và `DataIntegrityViolationException` (`409`).
+    - Mở rộng `AuthIntegrationTest` thêm 4 test mới phủ toàn bộ ca biên bảo mật, `413`, `Idempotency-Key`, tìm kiếm không có `q`, chuỗi trắng, bio lành mạnh, reserved username, route `404` và thu hồi quyền `PROFILE:READ`.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/java/com/vikids/social/config/{RateLimitFilter,SecurityConfig}.java`
+  - `backend/src/main/java/com/vikids/social/user/{UserRepository,UserService}.java`
+  - `backend/src/main/java/com/vikids/social/common/{ProfilePresets,GlobalExceptionHandler}.java`
+  - `backend/src/main/java/com/vikids/social/auth/dto/AuthDtos.java`
+  - `backend/src/main/java/com/vikids/social/auth/service/AuthService.java`
+  - `backend/src/test/java/com/vikids/social/auth/AuthIntegrationTest.java`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\backend\mvnw.cmd -f backend\pom.xml clean test`: **BUILD SUCCESS** (`Tests run: 12, Failures: 0, Errors: 0, Skipped: 0`).
+- **Bước tiếp theo:**
+  - Triển khai **`P2-05`** (Strict Role Separation toàn phân hệ & `DevDataSeeder` tạo sẵn 5 tài khoản mẫu `admin`, `mod1`, `mod2`, `user1`, `user2` ở profile `local/dev`).
+
+### [2026-12-26 19:11] — `P2-04` (`BE`) — Refactor gói `auth/` sang 6 sub-package theo quy chuẩn Hybrid (`>= 8` file)
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - Tổ chức lại 16 tệp của gói `com.vikids.social.auth` sang 6 sub-package chuẩn Hybrid trong `AGENTS.md` & `docs/06-project-structure.md`: `controller/` (`AuthController`), `dto/` (`AuthDtos`), `entity/` (`PermissionEntity`, `PermissionId`, `RoleEntity`, `UserRoleEntity`, `UserRoleId`), `repository/` (`PermissionRepository`, `RoleRepository`, `UserRoleRepository`), `security/` (`JwtAuthenticationFilter`, `JwtTokenProvider`, `PermissionGuard`) và `service/` (`AuthService`, `RbacPermissionService`, `TokenBlacklistService`); giữ phẳng gói `user/` (`7` tệp `< 8` file).
+  - Cập nhật đồng bộ toàn bộ `package`/`import` liên quan ở `config/` (`SecurityConfig`, `RateLimitFilter`), `user/` (`UserController`, `UserService`), `AuthIntegrationTest` và Mục 1 của `docs/06-project-structure.md`.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/java/com/vikids/social/auth/{controller,dto,entity,repository,security,service}/*`
+  - `backend/src/main/java/com/vikids/social/config/{SecurityConfig,RateLimitFilter}.java`
+  - `backend/src/main/java/com/vikids/social/user/{UserController,UserService}.java`
+  - `backend/src/test/java/com/vikids/social/auth/AuthIntegrationTest.java`
+  - `docs/06-project-structure.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\backend\mvnw.cmd -f backend\pom.xml clean test`: **BUILD SUCCESS** (`Tests run: 8, Failures: 0, Errors: 0`).
+- **Bước tiếp theo:**
+  - Triển khai **`P2-05`** (Strict Role Separation toàn phân hệ & `DevDataSeeder` tạo sẵn 5 tài khoản mẫu `admin`, `mod1`, `mod2`, `user1`, `user2` ở profile `local/dev`).
+
+### [2026-12-26 19:02] — `DOC` — Cập nhật quy chuẩn Hybrid cấu trúc thư mục Backend (`package-by-feature` + sub-package cho feature `>= 8` file)
+- **Phạm vi / Tầng:** `DOC`
+- **Đã hoàn thành:**
+  - Chuẩn hóa quy ước tổ chức thư mục Backend theo hướng **Hybrid**: giữ nguyên `package-by-feature` dưới `com.vikids.social.<feature>`, feature nhỏ (`< 8` file) giữ phẳng, feature lớn (`>= 8` file) bắt buộc gom vào các sub-package theo tầng vai trò (`controller/`, `dto/`, `entity/`, `repository/`, `service/`, tùy chọn `security/`, giữ nguyên `worker/`, `policy/` và không tạo thư mục rỗng), áp dụng bắt đầu từ `auth/`.
+  - Cập nhật cây thư mục `auth/` sang cấu trúc sub-package kèm ghi chú quy chuẩn tại Mục `2.2` của `docs/06-project-structure.md`, mở rộng Mục `4.1` của `docs/05-project-rules.md` và bổ sung 1 dòng nhắc ngắn tại Mục `4.1` của `AGENTS.md`.
+- **Tệp thay đổi chính:**
+  - `docs/06-project-structure.md`
+  - `docs/05-project-rules.md`
+  - `AGENTS.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `git diff --stat` xác nhận chỉ đúng 4 tệp tài liệu trên thay đổi; không chỉnh sửa mã nguồn, SQL migration hay tài liệu khác.
+- **Bước tiếp theo:**
+  - Áp dụng cấu trúc sub-package mới cho `auth/` và các feature Backend `>= 8` file khi triển khai `P2-05` trở đi.
+
+### [2026-12-26 18:38] — `P2-04` (kèm đồng bộ `V3` 29 bảng) — Spring Security, JWT, RBAC 3 bảng, Profile 1–1, Caffeine Cache & RateLimitFilter
+- **Phạm vi / Tầng:** `BE` / `DB`
+- **Đã hoàn thành:**
+  - **Đồng bộ `V3__social_interactions_and_chat.sql` lên chuẩn 27 bảng (lộ trình 29 bảng):** Bổ sung 4 bảng phân quyền nhóm khóa tự nhiên (`conversation_roles`, `conversation_role_permissions` seed 10 quyền, `group_roles`, `group_role_permissions` seed 13 quyền), chuyển cột `role` sang `role_code` FK `ON DELETE RESTRICT` trên `conversation_participants` và `group_members`; reset PostgreSQL 16 Docker và xác minh qua `psql` (`27` bảng nghiệp vụ, `10` quyền nhóm chat, `13` quyền nhóm cộng đồng).
+  - **Cài đặt skill `RULE-W02`:** Cài đúng thư mục `.agents/skills/java-springboot/` (gitignored) từ `github/awesome-copilot` và áp dụng tuân thủ Override Rule của dự án.
+  - **Xác thực, JWT & Cụm RBAC 3 bảng fail-closed (`auth/`):**
+    - Triển khai `RoleEntity`, `UserRoleEntity`/`UserRoleId`, `PermissionEntity`/`PermissionId`, 3 repositories, `RbacPermissionService` (nạp & cache `UserAuthSnapshot` và ma trận `(function_code, command_code)` trên Caffeine) và `PermissionGuard` (fail-closed `401` → `403` thiếu cặp quyền).
+    - Triển khai `JwtTokenProvider` (HS256 kèm `jti` & `iatMs`), `TokenBlacklistService` (thu hồi JWT theo `jti` và theo mốc đổi mật khẩu/vai trò trên Cache), `JwtAuthenticationFilter` (kiểm tra blacklist + trạng thái `ACTIVE` từ cache vô hiệu hóa tức thì khi bị `SUSPENDED`), `AuthService` & `AuthController`: `register` (tạo đồng thời `users` + `profiles` + `user_roles('USER')` trong 1 `@Transactional`), `login` (chống User Enumeration + khóa tạm `15 phút` sau `5` lần sai theo `(usernameOrEmail, clientIp)` trả `429` + `Retry-After`), `logout`, `PATCH /auth/password`, `GET /auth/me`.
+  - **Hồ sơ 1–1 (`user/`), Preset Whitelist & Tiện ích dùng chung (`common/`):**
+    - Di chuyển `domain/UserEntity.java` → `user/UserEntity.java` (triển khai `Persistable<UUID>` cùng `ProfileEntity` `@OneToOne`/`@MapsId` JSONB `interests` khớp `V2`), tạo `ProfileRepository`, `UserRepository` (tận dụng 2 GIN index `pg_trgm` tách biệt trên `users(username)` & `profiles(display_name)` + DTO Projection 4 cột không nạp `interests` JSONB, loại trừ `MODERATOR`/`ADMIN`/`SUSPENDED`/`BLOCKED` 2 chiều).
+    - Triển khai `GET /api/v1/presets` (`ProfilePresets`, `Cache-Control: public, max-age=3600`), `PATCH /api/v1/users/me` (chỉ `USER`, partial update chuẩn `null` xóa cột nullable, kiểm duyệt từ cấm `displayName`/`bio`, validate preset whitelist `avatarUrl`/`coverUrl`/`interests <= 5` & enum `gradeLevel`/`gender`, evict cache hồ sơ), `GET /api/v1/users/search` và `GET /api/v1/users/{username}` (trả `friendshipStatus`, trả `404` khi `BLOCKED` 2 chiều, chặn `MODERATOR`/`ADMIN` trả `403`).
+    - Bổ sung `common/enums/*`, `common/exception/*`, `PageResponse`, `HashUtils`, `ProfilePresets` và hoàn thiện `GlobalExceptionHandler` chuẩn `{ "error", "message", "timestamp" }` kèm header `Retry-After` cho `429`.
+  - **Cache, Chống spam Lớp 1–3, Bảo mật & Hạ tầng (`config/`):**
+    - Cấu hình `CacheConfig` (`@EnableCaching` tách riêng với Caffeine TTL + `maximumSize` + `recordStats`), `RequestIdFilter` (`X-Request-Id` + MDC), `RateLimitFilter` (Lớp 1 phân tầng theo `(userId, actionType)` & tuổi tài khoản `< 24h`, Lớp 2 chống lặp văn bản `SHA-256` bỏ qua `Idempotency-Key` replay, kiểm tra Lớp 3 `cooldown:{userId}`), `SecurityConfig` (stateless JWT, Security Headers `X-Frame-Options: DENY` & `Referrer-Policy`, tắt auto-registration thừa cho security filters, khóa `/actuator/metrics` chỉ cho `ADMIN` và mở công khai `/actuator/health`), `WebConfig` (CORS whitelist chặt từ env), khóa `ModerationPreviewController` bằng `@Profile({"local", "dev"})` và bật Gzip + `server.shutdown=graceful`.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/resources/db/migration/V3__social_interactions_and_chat.sql`
+  - `backend/pom.xml`, `backend/src/main/resources/application.yml`, `backend/.env.example`
+  - `backend/src/main/java/com/vikids/social/ViKidsApplication.java`
+  - `backend/src/main/java/com/vikids/social/common/{GlobalExceptionHandler,PageResponse,HashUtils,ProfilePresets}.java`, `common/enums/*`, `common/exception/*`
+  - `backend/src/main/java/com/vikids/social/config/{ViKidsProperties,WebConfig,CacheConfig,SecurityConfig,RequestIdFilter,RateLimitFilter}.java`
+  - `backend/src/main/java/com/vikids/social/auth/{RoleEntity,UserRoleId,UserRoleEntity,PermissionId,PermissionEntity,RoleRepository,UserRoleRepository,PermissionRepository,RbacPermissionService,PermissionGuard,TokenBlacklistService,JwtTokenProvider,JwtAuthenticationFilter,AuthDtos,AuthService,AuthController}.java`
+  - `backend/src/main/java/com/vikids/social/user/{UserEntity,ProfileEntity,UserRepository,ProfileRepository,UserDtos,UserService,UserController}.java` *(xóa `domain/UserEntity.java`)*
+  - `backend/src/main/java/com/vikids/social/moderation/ModerationPreviewController.java`
+  - `backend/src/test/java/com/vikids/social/auth/AuthIntegrationTest.java`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\backend\mvnw.cmd -f backend\pom.xml test`: **BUILD SUCCESS** (`Tests run: 8, Failures: 0, Errors: 0`, gồm `ViKidsApplicationTests` 1/1 + `AuthIntegrationTest` 7/7 trên PostgreSQL 16.16 với Flyway `V1`–`V3` & Hibernate `ddl-auto=validate`).
+- **Bước tiếp theo:**
+  - Triển khai **`P2-05`** (hoàn thiện kiểm chứng Strict Role Separation trên toàn bộ phân hệ & `DevDataSeeder` tạo sẵn 5 tài khoản mẫu `admin`, `mod1`, `mod2`, `user1`, `user2` kèm `profiles` & `user_roles` ở profile `local/dev`).
+
 ### [2026-12-25 18:00] — `DOC` — Chuẩn hóa phân quyền Lớp 3 Nhóm chat & Nhóm cộng đồng theo Phương án 2 (25 → 29 bảng, Phiên 1–4/4)
 - **Phạm vi / Tầng:** `DOC`
 - **Đã hoàn thành:**

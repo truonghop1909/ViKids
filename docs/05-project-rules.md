@@ -54,7 +54,7 @@ Tài liệu này là **quy chuẩn kỹ thuật chi tiết** đồng bộ trực
 ## 4. Quy chuẩn Lập trình theo Từng Tầng (Coding Standards)
 
 ### 4.1. Core Backend — Java 21 + Spring Boot 3.4.5 (`backend/`)
-- Tổ chức **package-by-feature** dưới `com.vikids.social.<feature>` theo đúng cây thư mục tại [docs/06-project-structure.md](06-project-structure.md).
+- Tổ chức **package-by-feature** theo hướng Hybrid dưới `com.vikids.social.<feature>` theo đúng cây thư mục tại [docs/06-project-structure.md](06-project-structure.md): feature nhỏ (`< 8` file như `health/`, `user/`, `report/`, `appeal/`) giữ phẳng trực tiếp trong thư mục feature, còn feature lớn (`>= 8` file như `auth/`, `moderation/`, `chat/`...) bắt buộc gom vào các sub-package theo tầng vai trò (`controller/`, `dto/`, `entity/`, `repository/`, `service/`, tùy chọn `security/` cho module bảo mật). Chỉ tạo sub-package thực sự có file (không tạo thư mục rỗng) và giữ nguyên các sub-package đặc thù đã thiết kế sẵn như `worker/`, `policy/` trong `moderation/`.
 - Phân tầng rõ `Controller -> Service -> Repository`; dùng Java `record` cho DTO + Jakarta Validation (`@Valid`, `@NotBlank`...); **không** trả JPA Entity trực tiếp từ Controller.
 - Dùng **Constructor Injection**, chuẩn hóa mọi lỗi qua `GlobalExceptionHandler` theo [docs/04-api-contracts.md](04-api-contracts.md).
 - Không giữ `@Transactional` DB trong lúc đang gọi HTTP sang Python `ai-service` (connect timeout `3s`, read timeout `15s–60s`), cấu hình HikariCP & HTTP Keep-Alive Pool hợp lý.
