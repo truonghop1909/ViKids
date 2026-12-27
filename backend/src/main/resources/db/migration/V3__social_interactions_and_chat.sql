@@ -1,7 +1,7 @@
 -- V3: Tuong tac mang xa hoi, ket ban, chat 1-1 / nhom chat & nhom cong dong (Chang 2 - P2-03)
 -- Khong chinh sua V1__init_schema.sql hay V2__social_moderation_core.sql (RULE-D02).
--- Them 8 bang moi: post_likes, comment_likes, friendships, conversations, conversation_participants, direct_messages, groups, group_members.
--- Tong so bang sau V3: 23 bang (15 bang sau V2 + 8 bang V3; V4 nang len 24; V5 du 25 bang).
+-- Them 12 bang moi: post_likes, comment_likes, friendships, conversations, conversation_roles, conversation_role_permissions, conversation_participants, direct_messages, groups, group_roles, group_role_permissions, group_members.
+-- Tong so bang sau V3: 27 bang (15 bang sau V2 + 12 bang V3; V4 nang len 28; V5 du 29 bang).
 
 -- =============================================================================
 -- 1. Tuong tac tha tim bai viet & binh luan (2 bang)
@@ -45,7 +45,7 @@ CREATE INDEX idx_friendships_high_status
     ON friendships (user_high_id, status);
 
 -- =============================================================================
--- 3. Hoi thoai 1-1 (DIRECT) & Nhom chat (GROUP) (3 bang)
+-- 3. Hoi thoai 1-1 (DIRECT), Nhom chat (GROUP) & phan quyen Lop 3 (5 bang)
 -- =============================================================================
 
 CREATE TABLE conversations (
@@ -62,14 +62,49 @@ CREATE TABLE conversations (
     )
 );
 
+-- Cum phan quyen nhom chat khoa tu nhien (tach biet RBAC he thong o V2 - RULE-S01)
+CREATE TABLE conversation_roles (
+    code        VARCHAR(16)              PRIMARY KEY,
+    description VARCHAR(255)             NULL,
+    created_at  TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_conv_roles_code_not_blank CHECK (NULLIF(BTRIM(code), '') IS NOT NULL)
+);
+
+CREATE TABLE conversation_role_permissions (
+    role_code     VARCHAR(16) NOT NULL REFERENCES conversation_roles(code) ON DELETE CASCADE,
+    function_code VARCHAR(64) NOT NULL,
+    command_code  VARCHAR(32) NOT NULL,
+    PRIMARY KEY (role_code, function_code, command_code),
+    CONSTRAINT ck_conv_role_perms_func_not_blank CHECK (NULLIF(BTRIM(function_code), '') IS NOT NULL),
+    CONSTRAINT ck_conv_role_perms_cmd_not_blank CHECK (NULLIF(BTRIM(command_code), '') IS NOT NULL)
+);
+
+INSERT INTO conversation_roles (code, description) VALUES
+    ('OWNER',  'Chủ nhóm chat có quyền quản trị thông tin và thành viên nhóm chat'),
+    ('MEMBER', 'Thành viên nhóm chat có quyền đọc, gửi tin nhắn và mời bạn bè')
+ON CONFLICT (code) DO NOTHING;
+
+-- Seed 10 dong quyen nhom chat (OWNER: 6, MEMBER: 4)
+INSERT INTO conversation_role_permissions (role_code, function_code, command_code) VALUES
+    ('OWNER',  'CHAT_GROUP_MESSAGE', 'READ'),
+    ('OWNER',  'CHAT_GROUP_MESSAGE', 'SEND'),
+    ('OWNER',  'CHAT_GROUP_MEMBER',  'READ'),
+    ('OWNER',  'CHAT_GROUP_MEMBER',  'INVITE'),
+    ('OWNER',  'CHAT_GROUP_MEMBER',  'REMOVE'),
+    ('OWNER',  'CHAT_GROUP_INFO',    'UPDATE'),
+    ('MEMBER', 'CHAT_GROUP_MESSAGE', 'READ'),
+    ('MEMBER', 'CHAT_GROUP_MESSAGE', 'SEND'),
+    ('MEMBER', 'CHAT_GROUP_MEMBER',  'READ'),
+    ('MEMBER', 'CHAT_GROUP_MEMBER',  'INVITE')
+ON CONFLICT (role_code, function_code, command_code) DO NOTHING;
+
 CREATE TABLE conversation_participants (
     conversation_id UUID                     NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
     user_id         UUID                     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    role            VARCHAR(16)              NOT NULL DEFAULT 'MEMBER',
+    role_code       VARCHAR(16)              NOT NULL DEFAULT 'MEMBER' REFERENCES conversation_roles(code) ON DELETE RESTRICT,
     last_read_at    TIMESTAMP WITH TIME ZONE NULL,
     joined_at       TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (conversation_id, user_id),
-    CONSTRAINT ck_conv_part_role CHECK (role IN ('OWNER', 'MEMBER'))
+    PRIMARY KEY (conversation_id, user_id)
 );
 
 CREATE INDEX idx_conv_part_user
@@ -128,7 +163,7 @@ CREATE UNIQUE INDEX uq_dm_sender_create_key
     WHERE create_key IS NOT NULL;
 
 -- =============================================================================
--- 4. Nhom cong dong & thanh vien nhom (2 bang)
+-- 4. Nhom cong dong, phan quyen Lop 3 & thanh vien nhom (4 bang)
 -- =============================================================================
 
 CREATE TABLE groups (
@@ -162,14 +197,52 @@ CREATE INDEX idx_groups_moderation_queue
     ON groups (review_status, priority_score DESC, created_at ASC)
     WHERE review_status IN ('QUEUED', 'UNDER_REVIEW', 'APPEALED');
 
+-- Cum phan quyen nhom cong dong khoa tu nhien (tach biet RBAC he thong o V2 - RULE-S01)
+CREATE TABLE group_roles (
+    code        VARCHAR(16)              PRIMARY KEY,
+    description VARCHAR(255)             NULL,
+    created_at  TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_group_roles_code_not_blank CHECK (NULLIF(BTRIM(code), '') IS NOT NULL)
+);
+
+CREATE TABLE group_role_permissions (
+    role_code     VARCHAR(16) NOT NULL REFERENCES group_roles(code) ON DELETE CASCADE,
+    function_code VARCHAR(64) NOT NULL,
+    command_code  VARCHAR(32) NOT NULL,
+    PRIMARY KEY (role_code, function_code, command_code),
+    CONSTRAINT ck_group_role_perms_func_not_blank CHECK (NULLIF(BTRIM(function_code), '') IS NOT NULL),
+    CONSTRAINT ck_group_role_perms_cmd_not_blank CHECK (NULLIF(BTRIM(command_code), '') IS NOT NULL)
+);
+
+INSERT INTO group_roles (code, description) VALUES
+    ('OWNER',  'Chủ nhóm cộng đồng có toàn quyền quản trị thông tin, thành viên, nội quy và kháng nghị nhóm'),
+    ('MEMBER', 'Thành viên nhóm cộng đồng có quyền đọc, đăng bài và xem danh sách thành viên')
+ON CONFLICT (code) DO NOTHING;
+
+-- Seed 13 dong quyen nhom cong dong (OWNER: 10, MEMBER: 3)
+INSERT INTO group_role_permissions (role_code, function_code, command_code) VALUES
+    ('OWNER',  'GROUP_POST',   'READ'),
+    ('OWNER',  'GROUP_POST',   'CREATE'),
+    ('OWNER',  'GROUP_POST',   'DELETE_ANY'),
+    ('OWNER',  'GROUP_MEMBER', 'READ'),
+    ('OWNER',  'GROUP_MEMBER', 'READ_PENDING'),
+    ('OWNER',  'GROUP_MEMBER', 'INVITE'),
+    ('OWNER',  'GROUP_MEMBER', 'APPROVE'),
+    ('OWNER',  'GROUP_MEMBER', 'REMOVE'),
+    ('OWNER',  'GROUP_INFO',   'UPDATE'),
+    ('OWNER',  'GROUP_APPEAL', 'CREATE'),
+    ('MEMBER', 'GROUP_POST',   'READ'),
+    ('MEMBER', 'GROUP_POST',   'CREATE'),
+    ('MEMBER', 'GROUP_MEMBER', 'READ')
+ON CONFLICT (role_code, function_code, command_code) DO NOTHING;
+
 CREATE TABLE group_members (
     group_id  UUID                     NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     user_id   UUID                     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    role      VARCHAR(16)              NOT NULL DEFAULT 'MEMBER',
+    role_code VARCHAR(16)              NOT NULL DEFAULT 'MEMBER' REFERENCES group_roles(code) ON DELETE RESTRICT,
     status    VARCHAR(16)              NOT NULL DEFAULT 'APPROVED',
     joined_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     PRIMARY KEY (group_id, user_id),
-    CONSTRAINT ck_group_members_role CHECK (role IN ('OWNER', 'MEMBER')),
     CONSTRAINT ck_group_members_status CHECK (status IN ('PENDING', 'APPROVED'))
 );
 
