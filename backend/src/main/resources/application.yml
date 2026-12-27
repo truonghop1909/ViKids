@@ -1,5 +1,10 @@
 server:
   port: 8080
+  shutdown: graceful
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/plain,text/css,application/javascript
+    min-response-size: 1024
 
 spring:
   application:
@@ -15,6 +20,21 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  cache:
+    type: caffeine
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},reqId=%X{requestId:-}]"
 
 vikids:
   cors:
@@ -24,3 +44,13 @@ vikids:
     token: ${AI_SERVICE_TOKEN:vikids-dev-internal-token-change-me-32chars}
     connect-timeout-ms: 3000
     read-timeout-ms: 15000
+  jwt:
+    secret: ${JWT_SECRET:vikids-dev-jwt-secret-key-change-in-prod-at-least-32-bytes}
+    expiration-seconds: ${JWT_EXPIRATION_SECONDS:86400}
+  security:
+    login-max-attempts: ${LOGIN_MAX_ATTEMPTS:5}
+    login-lockout-minutes: ${LOGIN_LOCKOUT_MINUTES:15}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    duplicate-ttl-minutes: ${RATE_LIMIT_DUPLICATE_TTL_MINUTES:5}
+    duplicate-max-repeats: ${RATE_LIMIT_DUPLICATE_MAX_REPEATS:3}

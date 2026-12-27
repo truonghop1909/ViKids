@@ -7,7 +7,10 @@ import java.util.List;
 @ConfigurationProperties(prefix = "vikids")
 public record ViKidsProperties(
         Cors cors,
-        Ai ai
+        Ai ai,
+        Jwt jwt,
+        Security security,
+        RateLimit rateLimit
 ) {
     public record Cors(List<String> allowedOrigins) {}
 
@@ -16,5 +19,21 @@ public record ViKidsProperties(
             String token,
             int connectTimeoutMs,
             int readTimeoutMs
+    ) {}
+
+    public record Jwt(
+            String secret,
+            long expirationSeconds
+    ) {}
+
+    public record Security(
+            int loginMaxAttempts,
+            int loginLockoutMinutes
+    ) {}
+
+    public record RateLimit(
+            boolean enabled,
+            int duplicateTtlMinutes,
+            int duplicateMaxRepeats
     ) {}
 }
