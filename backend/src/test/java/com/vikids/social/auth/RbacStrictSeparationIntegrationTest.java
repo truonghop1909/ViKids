@@ -94,8 +94,20 @@ class RbacStrictSeparationIntegrationTest {
 
     @BeforeEach
     void resetState() {
+        jdbcTemplate.execute("DELETE FROM audit_logs");
+        jdbcTemplate.execute("DELETE FROM moderation_claims");
+        jdbcTemplate.execute("DELETE FROM ai_analyses");
+        jdbcTemplate.execute("DELETE FROM moderation_jobs");
+        jdbcTemplate.execute("DELETE FROM post_likes");
+        jdbcTemplate.execute("DELETE FROM comment_likes");
         jdbcTemplate.execute("DELETE FROM comments");
+        jdbcTemplate.execute("DELETE FROM direct_messages");
+        jdbcTemplate.execute("DELETE FROM conversation_participants");
+        jdbcTemplate.execute("DELETE FROM conversations");
+        jdbcTemplate.execute("DELETE FROM media_files");
         jdbcTemplate.execute("DELETE FROM posts");
+        jdbcTemplate.execute("DELETE FROM group_members");
+        jdbcTemplate.execute("DELETE FROM groups");
         jdbcTemplate.execute("DELETE FROM friendships");
         jdbcTemplate.execute("DELETE FROM user_roles");
         jdbcTemplate.execute("DELETE FROM profiles");

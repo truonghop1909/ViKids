@@ -54,3 +54,11 @@ vikids:
     enabled: ${RATE_LIMIT_ENABLED:true}
     duplicate-ttl-minutes: ${RATE_LIMIT_DUPLICATE_TTL_MINUTES:5}
     duplicate-max-repeats: ${RATE_LIMIT_DUPLICATE_MAX_REPEATS:3}
+  profanity-mask:
+    enabled: ${PROFANITY_MASK_ENABLED:true}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

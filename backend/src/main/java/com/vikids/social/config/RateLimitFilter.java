@@ -2,8 +2,6 @@ package com.vikids.social.config;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.vikids.social.auth.dto.AuthDtos.AuthenticatedUser;
 import com.vikids.social.auth.security.PermissionGuard;
 import com.vikids.social.common.GlobalExceptionHandler;
@@ -35,8 +33,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -423,7 +419,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return false;
         }
         if (existing.requestHash() != null && !existing.requestHash().isBlank()) {
-            String canonicalHash = computeCanonicalJsonSha256(rootNode);
+            String canonicalHash = HashUtils.canonicalJsonSha256(rootNode, objectMapper);
             return canonicalHash != null && existing.requestHash().equalsIgnoreCase(canonicalHash);
         }
         return true;
@@ -439,40 +435,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
         } catch (IllegalArgumentException ex) {
             return null;
         }
-    }
-
-    private String computeCanonicalJsonSha256(JsonNode node) {
-        if (node == null) {
-            return null;
-        }
-        try {
-            JsonNode canonical = canonicalizeNode(node);
-            String canonicalJson = objectMapper.writeValueAsString(canonical);
-            return HashUtils.sha256Hex(canonicalJson);
-        } catch (IOException ex) {
-            return null;
-        }
-    }
-
-    private JsonNode canonicalizeNode(JsonNode node) {
-        if (node.isObject()) {
-            ObjectNode sorted = objectMapper.createObjectNode();
-            List<String> fieldNames = new ArrayList<>();
-            node.fieldNames().forEachRemaining(fieldNames::add);
-            Collections.sort(fieldNames);
-            for (String fieldName : fieldNames) {
-                sorted.set(fieldName, canonicalizeNode(node.get(fieldName)));
-            }
-            return sorted;
-        }
-        if (node.isArray()) {
-            ArrayNode array = objectMapper.createArrayNode();
-            for (JsonNode item : node) {
-                array.add(canonicalizeNode(item));
-            }
-            return array;
-        }
-        return node;
     }
 
     private boolean isJsonRequest(HttpServletRequest request) {

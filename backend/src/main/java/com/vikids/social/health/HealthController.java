@@ -1,6 +1,9 @@
 package com.vikids.social.health;
 
-import com.vikids.social.moderation.AiModerationClient;
+import com.vikids.social.moderation.worker.AiModerationClient;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -10,6 +13,7 @@ import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@Tag(name = "System Health", description = "Kiểm tra tình trạng kết nối Backend, PostgreSQL và AI Service")
 @RestController
 @RequestMapping("/api/v1/health")
 public class HealthController {
@@ -22,6 +26,8 @@ public class HealthController {
         this.aiClient = aiClient;
     }
 
+    @Operation(summary = "Kiểm tra sức khỏe dịch vụ ViKids Social API")
+    @SecurityRequirements
     @GetMapping
     public Map<String, Object> health() {
         String dbStatus = checkDatabase();

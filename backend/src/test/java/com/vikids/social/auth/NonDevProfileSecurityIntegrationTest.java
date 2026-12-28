@@ -4,6 +4,7 @@ import com.vikids.social.auth.entity.UserRoleEntity;
 import com.vikids.social.auth.repository.UserRoleRepository;
 import com.vikids.social.auth.security.JwtTokenProvider;
 import com.vikids.social.config.DevDataSeeder;
+import com.vikids.social.config.OpenApiConfig;
 import com.vikids.social.moderation.ModerationPreviewController;
 import com.vikids.social.user.ProfileEntity;
 import com.vikids.social.user.ProfileRepository;
@@ -30,11 +31,12 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// Xác minh ở profile production/không phải local|dev: DevDataSeeder & ModerationPreviewController KHÔNG nạp và /moderation/preview bị khóa (RULE-S04)
+// Xác minh ở profile production/không phải local|dev: DevDataSeeder, OpenApiConfig & ModerationPreviewController KHÔNG nạp và /moderation/preview + Swagger bị khóa (RULE-S04)
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("prod-verify")
@@ -45,6 +47,9 @@ class NonDevProfileSecurityIntegrationTest {
 
     @Autowired
     private ObjectProvider<DevDataSeeder> devDataSeederProvider;
+
+    @Autowired
+    private ObjectProvider<OpenApiConfig> openApiConfigProvider;
 
     @Autowired
     private ObjectProvider<ModerationPreviewController> previewControllerProvider;
@@ -92,8 +97,17 @@ class NonDevProfileSecurityIntegrationTest {
     @Test
     void devOnlyBeansAreNotLoadedAndModerationPreviewIsLockedOutsideLocalOrDev() throws Exception {
         assertThat(devDataSeederProvider.getIfAvailable()).isNull();
+        assertThat(openApiConfigProvider.getIfAvailable()).isNull();
         assertThat(previewControllerProvider.getIfAvailable()).isNull();
         assertThat(userRepository.count()).isZero();
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+
+        mockMvc.perform(get("/swagger-ui/index.html"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
 
         UserEntity user = createUser("prod_user", "prod_user@vikids.local", "USER");
         UserEntity mod = createUser("prod_mod", "prod_mod@vikids.local", "MODERATOR");

@@ -1,4 +1,4 @@
-package com.vikids.social.moderation;
+package com.vikids.social.moderation.worker;
 
 import com.vikids.social.config.ViKidsProperties;
 import com.vikids.social.moderation.ModerationDtos.AiModerationRequest;

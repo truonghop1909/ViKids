@@ -1,5 +1,6 @@
 import hmac
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from .config import settings
 from .schemas import HealthResponse, ModerationRequest, ModerationResponse
 from .service import evaluate_content
@@ -10,10 +11,15 @@ app = FastAPI(
     description="Dịch vụ AI độc lập (advisory-only) bảo vệ trẻ em cho mạng xã hội an toàn ViKids.",
 )
 
+bearer_scheme = HTTPBearer(auto_error=False)
 
-def verify_internal_token(authorization: str | None = Header(default=None)) -> None:
-    expected = f"Bearer {settings.ai_service_token}"
-    if not authorization or not hmac.compare_digest(authorization.encode(), expected.encode()):
+
+def verify_internal_token(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> None:
+    if not credentials or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=401, detail="Invalid internal AI service token")
+    if not hmac.compare_digest(credentials.credentials.encode(), settings.ai_service_token.encode()):
         raise HTTPException(status_code=401, detail="Invalid internal AI service token")
 
 
