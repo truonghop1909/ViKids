@@ -26,6 +26,40 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-28 15:48] — `P2-05` (`BE`) — RBAC tách biệt tuyệt đối (Strict Role Separation), chặn `SUSPENDED` fail-closed & `DevDataSeeder` 5 tài khoản mẫu
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Phân tuyến URL-level fail-closed & Method-level Guard (`SecurityConfig`, `PermissionGuard`, `UserController`):**
+    - Cấu hình đầy đủ ma trận RBAC tách biệt tuyệt đối (không kế thừa) theo đồng thời `ROLE_<CODE>` và `PERM_<FUNCTION>:<COMMAND>` từ bảng `permissions`: chỉ dùng chung cụm `AUTH` (`/api/v1/auth/logout`, `/password`, `/me`) & SSE (`/api/v1/events/ticket`, `/events/stream`); `USER` độc quyền toàn bộ phân hệ MXH (`/users/**`, `/feed/**`, `/posts/**`, `/comments/**`, `/media/upload`, `/me/**`, `/friends/**`, `/conversations/**`, `/groups/**`, `/reports/**`, `/appeals/**`, giữ đúng nhóm đọc công khai cho `Guest` nhưng chặn `MODERATOR`/`ADMIN` ngay `403 FORBIDDEN`; riêng `GET /api/v1/media/{mediaId}` cho `Guest` / `USER` (`MEDIA:READ`) / `MODERATOR` (`MEDIA_EVIDENCE:READ`) và chặn `ADMIN` `403 FORBIDDEN`); `MODERATOR` độc quyền `/api/v1/moderation/**` (giữ ngoại lệ `POST /api/v1/moderation/preview` chỉ khi active profile là `local`/`dev`, các profile khác tự rơi vào rule `/moderation/**`); `ADMIN` độc quyền `/api/v1/admin/**` & `/actuator/metrics/**`.
+    - Bổ sung `hasRoleAndPermission`, `isGuestOrHasRoleAndPermission`, `isGuestOrCanReadMedia` trên `PermissionGuard` và đồng bộ `@PreAuthorize` trên `UserController`.
+  - **Ràng buộc 1 vai trò hiệu lực & chặn tài khoản `SUSPENDED` (`RbacPermissionService`, `AuthService`, `JwtAuthenticationFilter`, `UserService`, `UserRepository`):**
+    - Siết `resolveSingleEffectiveRole` fail-closed khi tài khoản có `0` hoặc `> 1` bản ghi trong `user_roles`; bổ sung `replaceEffectiveRole(...)` nguyên tử (kiểm tra tồn tại `users` trả `ResourceNotFoundException` trước khi ghi → xóa cũ → ghi 1 dòng mới → chỉ evict cache & thu hồi JWT cũ trong `afterCommit()` khi có transaction để tránh thu hồi nhầm khi rollback).
+    - Tại `JwtAuthenticationFilter`: fail-closed trả ngay `401 UNAUTHORIZED` (`{ "error", "message", "timestamp" }`) và ngắt chuỗi cho mọi request có `Authorization: Bearer ...` (ngoài nhóm bootstrap công khai) khi JWT không hợp lệ, đã bị blacklist/thu hồi, tài khoản `SUSPENDED` hoặc lệch/lỗi vai trò (tuyệt đối không hạ cấp âm thầm xuống `Guest` trên endpoint đọc công khai).
+  - **Triển khai `DevDataSeeder` (`@Profile({"local", "dev"})`, idempotent):**
+    - Tự động seed nguyên tử đủ 3 bảng `users` (BCrypt), `profiles` (preset hợp lệ từ `ProfilePresets`) và `user_roles` (đúng 1 vai trò) cho **5 tài khoản mẫu dev** (chạy lặp lại không lỗi, không tạo trùng, không ghi đè dữ liệu đã sửa, tự bù bản ghi thiếu và evict cache `userProfiles` khi khôi phục `profiles` bị thiếu):
+      - `admin` (`admin@vikids.local` / `Admin123!`) — vai trò `ADMIN`
+      - `mod1` (`mod1@vikids.local` / `Mod12345!`) — vai trò `MODERATOR`
+      - `mod2` (`mod2@vikids.local` / `Mod12345!`) — vai trò `MODERATOR` *(phục vụ demo 2 kiểm duyệt viên trực đồng thời ở Chặng 5)*
+      - `user1` (`user1@vikids.local` / `User1234!`) — vai trò `USER`
+      - `user2` (`user2@vikids.local` / `User1234!`) — vai trò `USER`
+  - **Bản vá sau Code Review độc lập (`[B1]`, `[M1]`, `[G1]`, `[M2]`):**
+    - Vá `[B1]` tại `JwtAuthenticationFilter`: chặn `401 UNAUTHORIZED` trực tiếp cho JWT sai/hỏng/blacklisted/revoked thay vì cho đi tiếp `filterChain.doFilter(...)`.
+    - Vá `[M1]` tại `RbacPermissionService.replaceEffectiveRole`: kiểm tra tồn tại `userId` (`ResourceNotFoundException`) trước khi `deleteByIdUserId`/`save` và hoãn evict cache + thu hồi JWT vào `afterCommit()` khi có transaction đang hoạt động.
+    - Vá `[G1]` tại `DevDataSeeder.seedSingleAccount`: evict thêm cache `userProfiles` theo `username.toLowerCase(Locale.ROOT)` ở nhánh tự khôi phục `profiles` bị thiếu.
+    - Vá `[M2]` bổ sung test tích hợp phủ JWT thu hồi/hỏng/`SUSPENDED` + revoked trên endpoint đọc công khai (`/users/user1`, `/feed`, `/media/{id}`), `MODERATOR`/`ADMIN` bị `SUSPENDED` trên `/moderation/queue`, `/admin/users`, `/actuator/metrics`, `replaceEffectiveRole` với `userId` không tồn tại & rollback, và `MODERATOR` gọi `POST /api/v1/moderation/preview` trả `404 NOT_FOUND` ngoài `local`/`dev`.
+  - **Bộ kiểm thử tích hợp toàn diện:** Viết `RbacStrictSeparationIntegrationTest` (10 test phủ ma trận gọi chéo 4 vai trò, thu hồi quyền động trong `permissions` + evict cache, `SUSPENDED` cho cả 3 vai trò tại login & JWT filter, JWT thu hồi/hỏng fail-closed `401` trên endpoint đọc công khai, ràng buộc 1 vai trò hiệu lực & rollback/not-found, `DevDataSeeder` 5 tài khoản, idempotent & evict `userProfiles`) và `NonDevProfileSecurityIntegrationTest` (xác minh ở profile ngoài `local`/`dev` không nạp `DevDataSeeder`/`ModerationPreviewController`, chặn Guest `401`, USER/ADMIN `403`, và MODERATOR `404` trên `/api/v1/moderation/preview`).
+- **Tệp thay đổi chính:**
+  - `backend/src/main/java/com/vikids/social/config/{SecurityConfig,DevDataSeeder}.java`
+  - `backend/src/main/java/com/vikids/social/auth/security/{JwtAuthenticationFilter,PermissionGuard}.java`
+  - `backend/src/main/java/com/vikids/social/auth/service/{AuthService,RbacPermissionService}.java`
+  - `backend/src/main/java/com/vikids/social/user/{UserController,UserService,UserRepository}.java`
+  - `backend/src/test/java/com/vikids/social/auth/{RbacStrictSeparationIntegrationTest,NonDevProfileSecurityIntegrationTest}.java`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\mvnw.cmd clean test` (trên PostgreSQL 16.16 Docker): **BUILD SUCCESS** (`Tests run: 23, Failures: 0, Errors: 0, Skipped: 0` — gồm `AuthIntegrationTest` 11, `RbacStrictSeparationIntegrationTest` 10, `NonDevProfileSecurityIntegrationTest` 1, `ViKidsApplicationTests` 1).
+- **Bước tiếp theo:**
+  - Triển khai **`P2-06`** (CRUD Bài viết Publish-First, Feed, Share, Like, ghi nhận lượt xem, `ProfanityMasker` & di chuyển `domain/PostEntity.java` sang `post/PostEntity.java`).
+
 ### [2026-12-28 11:27] — `OPS` *(Khởi tạo sớm CI từ `P8-04`)* — Thiết lập GitHub Actions CI, ViKids Guardrails, Dependabot & khung Pytest AI Service
 - **Phạm vi / Tầng:** `OPS` / `AI` / `DOC`
 - **Đã hoàn thành:**

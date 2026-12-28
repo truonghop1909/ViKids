@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-04`)
+## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-05`)
 
 ```text
 lamDoAnBanMoi/
@@ -100,8 +100,9 @@ lamDoAnBanMoi/
 │       │   │   │   ├── HashUtils.java
 │       │   │   │   ├── PageResponse.java
 │       │   │   │   └── ProfilePresets.java
-│       │   │   ├── config/                     # Security, Caffeine Cache, CORS, Correlation ID & Rate Limit Lớp 1–3
+│       │   │   ├── config/                     # Security, Caffeine Cache, DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
 │       │   │   │   ├── CacheConfig.java
+│       │   │   │   ├── DevDataSeeder.java      # Seed idempotent 5 tài khoản mẫu (admin, mod1, mod2, user1, user2) ở profile local/dev (P2-05)
 │       │   │   │   ├── RateLimitFilter.java
 │       │   │   │   ├── RequestIdFilter.java
 │       │   │   │   ├── SecurityConfig.java
@@ -133,7 +134,9 @@ lamDoAnBanMoi/
 │       └── test/java/com/vikids/social/
 │           ├── ViKidsApplicationTests.java
 │           └── auth/
-│               └── AuthIntegrationTest.java
+│               ├── AuthIntegrationTest.java
+│               ├── NonDevProfileSecurityIntegrationTest.java
+│               └── RbacStrictSeparationIntegrationTest.java
 ├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
 │   ├── pyproject.toml                          # Cấu hình Pytest (pythonpath) & Ruff (line-length = 100)
 │   ├── requirements.txt
