@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-05`)
+## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-06`)
 
 ```text
 lamDoAnBanMoi/
@@ -58,6 +58,10 @@ lamDoAnBanMoi/
 │       ├── main/
 │       │   ├── java/com/vikids/social/
 │       │   │   ├── ViKidsApplication.java
+│       │   │   ├── audit/                      # Nhật ký kiểm toán bất biến (append-only, P2-06)
+│       │   │   │   ├── AuditLogEntity.java
+│       │   │   │   ├── AuditLogRepository.java
+│       │   │   │   └── AuditService.java
 │       │   │   ├── auth/                       # Xác thực JWT, thu hồi phiên & cụm RBAC 3 bảng (Hybrid >= 8 file, P2-04)
 │       │   │   │   ├── controller/
 │       │   │   │   │   └── AuthController.java
@@ -81,14 +85,24 @@ lamDoAnBanMoi/
 │       │   │   │       ├── AuthService.java
 │       │   │   │       ├── RbacPermissionService.java
 │       │   │   │       └── TokenBlacklistService.java
-│       │   │   ├── common/                     # Thành phần dùng chung (enum, exception, phân trang, preset, hash)
+│       │   │   ├── common/                     # Thành phần dùng chung (enum, exception, phân trang, preset, hash, profanity masker)
 │       │   │   │   ├── enums/
+│       │   │   │   │   ├── EntityType.java
 │       │   │   │   │   ├── FriendshipStatus.java
 │       │   │   │   │   ├── Gender.java
 │       │   │   │   │   ├── GradeLevel.java
+│       │   │   │   │   ├── GroupMemberStatus.java
+│       │   │   │   │   ├── GroupPrivacy.java
+│       │   │   │   │   ├── GroupRoleCode.java
+│       │   │   │   │   ├── GroupStatus.java
+│       │   │   │   │   ├── MediaType.java
+│       │   │   │   │   ├── ModerationJobOutcome.java
+│       │   │   │   │   ├── ModerationJobStatus.java
 │       │   │   │   │   ├── ReviewStatus.java
+│       │   │   │   │   ├── RiskTier.java
 │       │   │   │   │   ├── Role.java
-│       │   │   │   │   └── UserStatus.java
+│       │   │   │   │   ├── UserStatus.java
+│       │   │   │   │   └── VisibilityStatus.java
 │       │   │   │   ├── exception/
 │       │   │   │   │   ├── BadRequestException.java
 │       │   │   │   │   ├── ConflictException.java
@@ -99,23 +113,61 @@ lamDoAnBanMoi/
 │       │   │   │   ├── GlobalExceptionHandler.java
 │       │   │   │   ├── HashUtils.java
 │       │   │   │   ├── PageResponse.java
+│       │   │   │   ├── ProfanityMasker.java
 │       │   │   │   └── ProfilePresets.java
-│       │   │   ├── config/                     # Security, Caffeine Cache, DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
+│       │   │   ├── config/                     # Security, Caffeine Cache, OpenAPI (local/dev), DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
 │       │   │   │   ├── CacheConfig.java
 │       │   │   │   ├── DevDataSeeder.java      # Seed idempotent 5 tài khoản mẫu (admin, mod1, mod2, user1, user2) ở profile local/dev (P2-05)
+│       │   │   │   ├── OpenApiConfig.java      # Cấu hình OpenAPI 3 + JWT Bearer (bearerAuth), chỉ @Profile({"local", "dev"})
 │       │   │   │   ├── RateLimitFilter.java
 │       │   │   │   ├── RequestIdFilter.java
 │       │   │   │   ├── SecurityConfig.java
 │       │   │   │   ├── ViKidsProperties.java
 │       │   │   │   └── WebConfig.java
-│       │   │   ├── domain/                     # Entity tạm từ Chặng 1 (sẽ chuyển sang post/ ở P2-06)
-│       │   │   │   └── PostEntity.java
+│       │   │   ├── group/                      # Nền tảng Nhóm cộng đồng & phân quyền Lớp 3 group_role_permissions (Hybrid >= 8 file, dùng chung P2-06/P2-14)
+│       │   │   │   ├── entity/
+│       │   │   │   │   ├── GroupEntity.java
+│       │   │   │   │   ├── GroupMemberEntity.java
+│       │   │   │   │   ├── GroupMemberId.java
+│       │   │   │   │   ├── GroupRoleEntity.java
+│       │   │   │   │   ├── GroupRolePermissionEntity.java
+│       │   │   │   │   └── GroupRolePermissionId.java
+│       │   │   │   ├── repository/
+│       │   │   │   │   ├── GroupMemberRepository.java
+│       │   │   │   │   ├── GroupRepository.java
+│       │   │   │   │   ├── GroupRolePermissionRepository.java
+│       │   │   │   │   └── GroupRoleRepository.java
+│       │   │   │   ├── security/
+│       │   │   │   │   └── GroupPermissionGuard.java
+│       │   │   │   └── service/
+│       │   │   │       └── GroupPermissionService.java
 │       │   │   ├── health/
-│       │   │   │   └── HealthController.java
-│       │   │   ├── moderation/
-│       │   │   │   ├── AiModerationClient.java
+│   │   │   │   │   └── HealthController.java
+│       │   │   ├── media/                      # Tầng dữ liệu ảnh dùng chung bài viết & chat (P2-06, mở rộng upload/serve ở P2-07)
+│       │   │   │   ├── MediaFileEntity.java
+│       │   │   │   └── MediaFileRepository.java
+│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi & claim (Hybrid >= 8 file, P2-06)
+│       │   │   │   ├── entity/
+│       │   │   │   │   ├── ModerationClaimEntity.java
+│       │   │   │   │   ├── ModerationClaimId.java
+│       │   │   │   │   └── ModerationJobEntity.java
+│       │   │   │   ├── repository/
+│       │   │   │   │   ├── ModerationClaimRepository.java
+│       │   │   │   │   └── ModerationJobRepository.java
+│       │   │   │   ├── worker/
+│       │   │   │   │   └── AiModerationClient.java
 │       │   │   │   ├── ModerationDtos.java
 │       │   │   │   └── ModerationPreviewController.java
+│       │   │   ├── post/                       # Bài viết 100% Publish-First, Feed, Share, Like, View Count & Cache (P2-06)
+│       │   │   │   ├── PostCacheService.java
+│       │   │   │   ├── PostController.java
+│       │   │   │   ├── PostDtos.java
+│       │   │   │   ├── PostEntity.java
+│       │   │   │   ├── PostLikeEntity.java
+│       │   │   │   ├── PostLikeId.java
+│       │   │   │   ├── PostLikeRepository.java
+│       │   │   │   ├── PostRepository.java
+│       │   │   │   └── PostService.java
 │       │   │   └── user/                       # Tài khoản & hồ sơ cá nhân 1–1 (profiles) (P2-04)
 │       │   │       ├── ProfileEntity.java
 │       │   │       ├── ProfileRepository.java
@@ -133,10 +185,14 @@ lamDoAnBanMoi/
 │       │           └── V3__social_interactions_and_chat.sql
 │       └── test/java/com/vikids/social/
 │           ├── ViKidsApplicationTests.java
-│           └── auth/
-│               ├── AuthIntegrationTest.java
-│               ├── NonDevProfileSecurityIntegrationTest.java
-│               └── RbacStrictSeparationIntegrationTest.java
+│           ├── auth/
+│           │   ├── AuthIntegrationTest.java
+│           │   ├── NonDevProfileSecurityIntegrationTest.java
+│           │   └── RbacStrictSeparationIntegrationTest.java
+│           ├── common/
+│           │   └── ProfanityMaskerTest.java
+│           └── post/
+│               └── PostIntegrationTest.java
 ├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
 │   ├── pyproject.toml                          # Cấu hình Pytest (pythonpath) & Ruff (line-length = 100)
 │   ├── requirements.txt
@@ -249,6 +305,7 @@ backend/
     │   │   │   └── ProfanityMasker.java        # Che nhanh ~20–30 từ chửi tục nặng thành *** CHỈ ở tầng DTO (USER/GUEST & SSE dm.message_received), bật/tắt qua vikids.profanity-mask.enabled; không ghi đè DB/AI/Moderator
     │   │   ├── config/
     │   │   │   ├── SecurityConfig.java
+    │   │   │   ├── OpenApiConfig.java          # Cấu hình OpenAPI 3 + JWT Bearer (bearerAuth), chỉ @Profile({"local", "dev"})
     │   │   │   ├── CacheConfig.java            # Spring Cache + Caffeine từ Chặng 2 (nâng cấp Redis 7 ở Chặng 8): cache hiệu năng + cache vai trò/ma trận permissions RBAC + toàn bộ bộ đếm Chống spam 5 lớp (Rate Limit phân tầng, dup:{userId}:{entityType}:{hash}, strike/cooldown:{userId}, false_report:{reporterId} — 0 bảng DB mới)
     │   │   │   ├── RateLimitFilter.java        # Chống spam Lớp 1–3: Rate Limit phân tầng theo (userId, actionType) & tuổi tài khoản < 24h (posts 5/2, comments 15/5, messages 30/10, upload 10/3, reports 10/h, appeals 3/d, login/register/mời nhóm), kiểm tra Strike Cooldown (15m/2h) & chặn lặp văn bản SHA-256 -> 429 TOO_MANY_REQUESTS + Retry-After
     │   │   │   ├── RequestIdFilter.java        # Correlation ID (X-Request-Id) gắn MDC log xuyên suốt 3 tầng
@@ -645,6 +702,7 @@ mobile/
 | :--- | :--- |
 | Thay đổi bảng/cột/index DB | `backend/src/main/resources/db/migration/V{n}__{mo_ta}.sql` |
 | API nghiệp vụ mới (post, chat, friendship...) | `backend/src/main/java/com/vikids/social/<feature>/` |
+| Cấu hình OpenAPI 3 / Swagger UI (chỉ `local`/`dev`) | `backend/src/main/java/com/vikids/social/config/OpenApiConfig.java` *(và gắn trực tiếp `@Tag`, `@Operation`, `@SecurityRequirements`, `@ExampleObject`/`@Schema` ngay trên từng `*Controller.java`)* |
 | Luật ánh xạ điểm AI sang trạng thái | `backend/src/main/java/com/vikids/social/moderation/policy/` |
 | Pipeline AI runtime (text, context, image OCR & Visual Safety) | `ai-service/app/pipelines/{text,context,multimodal}/` |
 | Script huấn luyện / đánh giá thực nghiệm | `ai-service/training/` hoặc `ai-service/evaluation/` |

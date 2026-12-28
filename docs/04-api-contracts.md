@@ -54,6 +54,17 @@ Mã lỗi chuẩn (`error`): `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FO
 
 > **Quy ước bắt buộc cho `429 TOO_MANY_REQUESTS` (Chống spam Lớp 1–3 trên Spring Cache):** Mọi phản hồi `429` bắt buộc trả kèm header **`Retry-After: <seconds>`** (không ghi DB, không tạo `ModerationJob`), áp dụng cho: (1) **Rate Limit phân tầng theo `(userId, actionType)` & tuổi tài khoản (`users.created_at < 24h`)**: `POST`/`PATCH /api/v1/posts` (`5/10p`, `<24h`: `2/10p`), `POST`/`PATCH /api/v1/.../comments` (`15/p`, `<24h`: `5/p`), `POST /api/v1/conversations/{id}/messages` (`30/p`, `<24h`: `10/p`), `POST /api/v1/media/upload` (`10/10p`, `<24h`: `3/10p`), `POST /api/v1/reports` (`10/giờ`), `POST /api/v1/appeals` (`3/ngày`), cùng `login`/`register`/mời thành viên nhóm; (2) **Chặn lặp văn bản** (`dup:{userId}:{entityType}:{hash}` mặc định `>= 3 lần` trong `5 phút`, cấu hình `5–10p`); và (3) **Strike Cooldown** (`cooldown:{userId}` khóa tạm **đăng bài / bình luận / upload ảnh** `15 phút` khi `>= 3` lần `HIGH`/`CRITICAL`/`HIDE` trong `30 phút`, hoặc `2 giờ` + đẩy `users.review_status = 'QUEUED'` khi `>= 5` lần trong `24 giờ`; vẫn cho đọc Feed và nhắn tin văn bản bình thường).
 
+### 1.3. Tài liệu API tương tác (Swagger UI / OpenAPI 3 — Chỉ `local`/`dev`)
+- **URL truy cập cục bộ (`local`/`dev`):**
+  - **Backend Swagger UI (`springdoc-openapi`):** `http://localhost:8080/swagger-ui/index.html` (chuyển hướng từ `/swagger-ui.html`, bật tại `application-local.yml` với `persist-authorization: true`, `tags-sorter: alpha`, `operations-sorter: method`).
+  - **Backend OpenAPI 3 JSON:** `http://localhost:8080/v3/api-docs`.
+  - **AI Service Swagger UI (FastAPI):** `http://localhost:8000/docs`.
+- **Cách test nhanh API cần xác thực (nút Authorize):**
+  - **Backend (`:8080`):** Gọi `POST /api/v1/auth/login` để lấy `accessToken`, bấm nút **Authorize** trên Swagger UI, chọn scheme `bearerAuth` (`HTTP` / `bearer` / `JWT`) và dán trực tiếp chuỗi JWT (không cần tự thêm tiền tố `Bearer `).
+  - **AI Service (`:8000`):** Bấm nút **Authorize** trên `/docs` (`HTTPBearer`) và nhập giá trị `AI_SERVICE_TOKEN` để gọi thử các endpoint suy luận `/api/v1/moderate*`.
+- **Nguyên tắc bảo mật (Fail-Closed):** Trên Backend, `application.yml` tắt mặc định (`springdoc.api-docs.enabled: false`, `springdoc.swagger-ui.enabled: false`), cấu hình `OpenApiConfig.java` gắn `@Profile({"local", "dev"})` và `SecurityConfig.java` chỉ `permitAll()` cho `/v3/api-docs`, `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html` ở nhánh `local`/`dev`. Trên mọi profile ngoài `local`/`dev` (production/staging), các đường dẫn này tắt mặc định và trả `401 UNAUTHORIZED`.
+- **Quy ước đồng bộ với Controller:** Mọi endpoint mới bổ sung vào tài liệu này đều **bắt buộc** gắn đầy đủ annotation OpenAPI tương ứng trên Controller (`@Tag` trên `@RestController`, `@Operation` trên từng endpoint, `@SecurityRequirements` rỗng cho endpoint public không cần JWT, và `@io.swagger.v3.oas.annotations.parameters.RequestBody` kèm `@ExampleObject`/`@Schema` cho endpoint nhận `JsonNode` hoặc payload động).
+
 ---
 
 ## 2. Nhóm Health & Dev Preview (Đã có ở Base Project)

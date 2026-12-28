@@ -26,6 +26,76 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-28 17:30] — `P2-06` (`BE`) — CRUD Bài viết 100% Publish-First, Feed, Share, Like, View Count, Cache & `ProfanityMasker`
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Dọn sạch package `domain/` cũ & dựng tầng dữ liệu dùng chung (`post/`, `group/`, `media/`, `audit/`, `moderation/`):**
+    - Xóa hoàn toàn `domain/PostEntity.java` và chuyển sang `post/PostEntity.java` ánh xạ đầy đủ 18 cột sau `V1`–`V3` (mặc định Publish-First `PUBLISHED` / `NOT_REQUIRED`), kèm `PostLikeEntity`/`PostLikeId`, `PostRepository` (DTO Projection `LEFT JOIN users + profiles` chỉ nạp `id, username, display_name, avatar_url` + `authorStatus`, không nạp `profiles.interests` JSONB/bio/coverUrl), `PostLikeRepository`, `PostDtos`.
+    - Bổ sung 10 enum trong `common/enums/` (`VisibilityStatus`, `RiskTier`, `EntityType`, `GroupPrivacy`, `GroupStatus`, `GroupMemberStatus`, `GroupRoleCode`, `ModerationJobStatus`, `ModerationJobOutcome`, `MediaType`).
+    - Xây dựng phần nền `group/` dùng chung với `P2-14` (`GroupEntity`, `GroupRoleEntity`, `GroupRolePermissionEntity`/`GroupRolePermissionId`, `GroupMemberEntity`/`GroupMemberId`, 4 repositories, `GroupPermissionService` cache `groupRolePermissions` trên Spring Cache, và `GroupPermissionGuard` kiểm tra Lớp 3 fail-closed `403` cho `GROUP_POST:READ`, `GROUP_POST:CREATE`, `GROUP_POST:DELETE_ANY` — không hard-code `if (role == OWNER)`).
+    - Tạo tầng truy vấn tối thiểu cho `media/` (`MediaFileEntity`, `MediaFileRepository`), `audit/` (`AuditLogEntity`, `AuditLogRepository`, `AuditService`), và `moderation/` (`ModerationJobEntity`, `ModerationClaimEntity`/`ModerationClaimId`, `ModerationJobRepository`, `ModerationClaimRepository`, di chuyển `AiModerationClient` vào `moderation/worker/`).
+  - **Luồng ghi (Write Flows) & `Idempotency-Key` đồng bộ `RateLimitFilter`:**
+    - Tách `HashUtils.canonicalJsonSha256(...)` dùng chung giữa `RateLimitFilter` và `PostService` để hash `request_hash` khớp 100% trên raw `JsonNode`.
+    - `POST /api/v1/posts`: 100% Publish-First (lưu `body` nguyên bản gốc, tạo `moderation_jobs (QUEUED)` + `audit_logs` cùng `@Transactional`), validate `@Size` (`body <= 5000`, `mediaIds <= 4`, tối thiểu 1 trong 3 trường), kiểm tra sở hữu & single-use `mediaIds` (chưa gắn post/DM), `Idempotency-Key` (`200 OK + Idempotency-Replayed: true` / `409 IDEMPOTENCY_CONFLICT` / `400 VALIDATION_ERROR`), kiểm tra `groupId` (`ACTIVE` + `GROUP_POST:CREATE`) và `sharedPostId` (**cấm chia sẻ bài nhóm `PRIVATE` ra ngoài `403 FORBIDDEN`**).
+    - `PATCH /api/v1/posts/{postId}`: chỉ tác giả, cấm sửa khi `HELD_FOR_REVIEW`/`HIDDEN`/`DELETED_BY_AUTHOR` (`409`), giữ `PUBLISHED`/`PUBLISHED_FLAGGED`, tăng `content_revision`, đẩy job mới + `audit_logs`, evict cache.
+    - `DELETE /api/v1/posts/{postId}`: tác giả xóa mềm sang `DELETED_BY_AUTHOR` (cấm xóa khi `HELD_FOR_REVIEW`/`HIDDEN` → `403`); Chủ nhóm có `GROUP_POST:DELETE_ANY` ẩn bài vi phạm trong nhóm → `HIDDEN` + xóa `moderation_claims` + `audit_logs` + evict cache.
+    - `POST`/`DELETE /api/v1/posts/{postId}/like`: idempotent, kiểm tra đầy đủ RBAC và evict cache `postDetails` sau commit.
+  - **Luồng đọc (Read Flows), Lượt xem, Cache & `ProfanityMasker`:**
+    - `GET /api/v1/feed` (`tab=all|friends`, `?q=` dùng GIN `pg_trgm`), `GET /api/v1/posts/{postId}`, `GET /api/v1/users/{username}/posts`, `POST /api/v1/posts/{postId}/view` (khử trùng nguyên tử 15 phút trên `postViewDedup` theo `userId`/IP, ghi chú hook `TODO(P3-05)` nối `PriorityScoreService`), kèm đầy đủ OpenAPI `@Tag`/`@Operation`/`@Schema`/`@ExampleObject`.
+    - Bổ sung 4 vùng cache (`postDetails`, `friendIds`, `blockedUserIds`, `groupRolePermissions`) tại `CacheConfig` và `PostCacheService` (`@Cacheable` với `unless = "!#result.cacheablePublic()"` — tuyệt đối không cache bài nhóm `PRIVATE`, nhóm `SUSPENDED` hay bài chưa công khai).
+    - Xây dựng `common/ProfanityMasker.java` kèm cờ `vikids.profanity-mask.enabled: true` (danh sách thu hẹp 29 từ/cụm tục tĩu nặng tuyệt đối, chuẩn hóa Unicode NFC trước khi match regex với word boundary tiếng Việt có dấu, không đưa từ đa nghĩa như *chó, điên, chết, ngu...*): che `***` chỉ ở tầng DTO `USER`/`GUEST`, giữ nguyên bản gốc trong DB và trả `rawBody` chỉ khi `canEdit == true`.
+  - **Bản vá sau Code Review độc lập (`[B1]`, `[B2]`, Major Cache/TOCTOU/N+1/Oracle & Unicode NFC):**
+    - Vá `[B1]` tại `PostService.deletePost`: tăng `decision_version` ở cả 2 nhánh (tác giả xóa mềm `DELETED_BY_AUTHOR` & chủ nhóm ẩn bài `GROUP_POST:DELETE_ANY` → `HIDDEN`) để chống `ModerationWorker` ghi đè hồi sinh bài (`RULE-A03`); đồng bộ chặn nhóm không `ACTIVE` (`SUSPENDED`/`ARCHIVED`) ở nhánh tác giả; chuyển `review_status` (`QUEUED`/`UNDER_REVIEW` → `RESOLVED`) trước khi xóa `moderation_claims`; từ chối `409 CONFLICT` khi chủ nhóm ẩn bài đã `HIDDEN` (bảo vệ claim của ca `APPEALED` và tránh ghi `audit_logs` giả).
+    - Vá `[B2]` chống rò rỉ RBAC nhóm `PRIVATE` cho cựu thành viên (`RULE-S01`, `RULE-S02`): bổ sung `groupPermissionGuard.requireCanCreateGroupPost(...)` trong `PostService.updatePost`, và bổ sung điều kiện lọc thành viên `APPROVED` của nhóm `PRIVATE` trong `PostRepository.findSelfProfilePosts` (cả `value` và `countQuery`).
+    - Vá nhóm Major: evict cache `postDetails` cho `sharedPostId` khi tạo và xóa bài chia sẻ (cả 2 nhánh `deletePost`); khóa hàng `ORDER BY id FOR UPDATE` (`MediaFileRepository.findAllByIdInOrderByIdForUpdate`) kết hợp `UPDATE` có điều kiện single-use (`attachToPostIfAvailable`) chống TOCTOU cho `mediaIds` (`RULE-S05`); loại bỏ nguy cơ `N+1` trong `assemblePostResponses` bằng batch query `GroupMemberRepository.findByIdGroupIdInAndIdUserIdAndStatus` + `GroupPermissionGuard.findGroupIdsWithApprovedPermission` tính sẵn `viewableSharedPostIds` 1 lần (`RULE-P01`); vá Existence Oracle (`404` cho bài gốc `HELD_FOR_REVIEW`/`HIDDEN`/`SUSPENDED`/`BLOCKED`/nhóm không `ACTIVE` với người khác, giữ `403` cho nhóm `PRIVATE` `ACTIVE` và tác giả tự chia sẻ bài không công khai) tại `validateSharedPost`; chuẩn hóa Unicode NFC trong `ProfanityMasker` (không lọt tiếng Việt tổ hợp NFD từ macOS/iOS) và chỉnh comment đúng `29` từ.
+  - **Kiểm thử toàn diện:** Viết `ProfanityMaskerTest` (5 unit test, gồm Unicode NFD + word boundary) và `PostIntegrationTest` (14 integration test trên PostgreSQL 16 phủ Publish-First, validation, media ownership/single-use & concurrent TOCTOU, Idempotency + RateLimitFilter, PATCH/DELETE/Group Owner + claims + `[B1]`/`[B2]`, Share/Like RBAC/Existence Oracle/evict cache `sharedPostId`/redacted `sharedPost` khi `BLOCKED` hoặc nhóm đổi `PUBLIC → PRIVATE`, Feed/Post Detail/User Posts + Strict Role Separation, View dedup, và `ProfanityMasker` trên Detail/Feed/`sharedPost`).
+- **Tệp thay đổi chính:**
+  - `backend/src/main/java/com/vikids/social/post/{PostEntity,PostLikeId,PostLikeEntity,PostRepository,PostLikeRepository,PostDtos,PostCacheService,PostService,PostController}.java`
+  - `backend/src/main/java/com/vikids/social/group/{entity/*,repository/*,service/GroupPermissionService,security/GroupPermissionGuard}.java`
+  - `backend/src/main/java/com/vikids/social/media/{MediaFileEntity,MediaFileRepository}.java`
+  - `backend/src/main/java/com/vikids/social/audit/{AuditLogEntity,AuditLogRepository,AuditService}.java`
+  - `backend/src/main/java/com/vikids/social/moderation/{entity/*,repository/*,worker/AiModerationClient}.java`
+  - `backend/src/main/java/com/vikids/social/common/{ProfanityMasker,HashUtils,enums/*}.java`
+  - `backend/src/main/java/com/vikids/social/config/{CacheConfig,ViKidsProperties,RateLimitFilter}.java`, `backend/src/main/resources/application.yml`
+  - `backend/src/test/java/com/vikids/social/{common/ProfanityMaskerTest,post/PostIntegrationTest,auth/AuthIntegrationTest,auth/RbacStrictSeparationIntegrationTest}.java`
+  - Xóa `backend/src/main/java/com/vikids/social/domain/PostEntity.java` (xóa sạch package `domain/`)
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\mvnw.cmd clean test` (PostgreSQL 16.16 Docker): **BUILD SUCCESS — `43/43` tests passed (`0` failures, `0` errors, `0` skipped)**: `AuthIntegrationTest` (11), `NonDevProfileSecurityIntegrationTest` (1), `RbacStrictSeparationIntegrationTest` (10), `ProfanityMaskerTest` (5), `PostIntegrationTest` (14), `ViKidsApplicationTests` (2).
+  - Xác minh Flyway 3 migration (`V1`–`V3` giữ nguyên bất biến) và Hibernate `ddl-auto=validate` thành công với toàn bộ 15 JPA Repository.
+- **Bước tiếp theo:**
+  - Triển khai **`P2-07`** (Upload & phục vụ Ảnh: `POST /api/v1/media/upload`, `GET /api/v1/media/{mediaId}`, `ImageCompressionService` xóa sạch 100% EXIF/GPS & nén 20MB → ≤ 5MB, `MediaStorageService`, RBAC khóa chặt `HELD_FOR_REVIEW`/`HIDDEN`, `OrphanMediaCleanupJob`).
+
+### [2026-12-28 16:40] — `OPS` / `BE` / `AI` / `DOC` — Tích hợp Swagger / OpenAPI 3 (fail-closed ngoài `local`/`dev`) & Đồng bộ toàn bộ tài liệu
+- **Phạm vi / Tầng:** `BE` / `AI` / `DOC`
+- **Đã hoàn thành:**
+  - **Tích hợp Springdoc OpenAPI 3 / Swagger UI cho Backend (`backend/`):**
+    - Bổ sung dependency `org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.6` (`backend/pom.xml`, tương thích Spring Boot 3.4.5).
+    - Tạo `OpenApiConfig.java` gắn `@Profile({"local", "dev"})`, khai báo `SecurityScheme` tên `bearerAuth` (`HTTP` / `bearer` / `JWT`).
+    - Áp dụng bảo mật fail-closed theo profile: tắt mặc định trong `application.yml` (`springdoc.api-docs.enabled: false`, `springdoc.swagger-ui.enabled: false`), bật Swagger UI trong `application-local.yml` (`/swagger-ui.html`, `persist-authorization: true`, `tags-sorter: alpha`, `operations-sorter: method`), và chỉ `permitAll()` cho `GET /v3/api-docs`, `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html` ở nhánh `local`/`dev` trong `SecurityConfig.java` (ngoài `local`/`dev` trả `401 UNAUTHORIZED`).
+    - Gắn đầy đủ OpenAPI annotations (`@Tag`, `@Operation`, `@SecurityRequirements`, `@ExampleObject`/`@Schema`) trên các Controller hiện có (`AuthController`, `UserController`, `HealthController`, `ModerationPreviewController`) và bổ sung kiểm thử trong `ViKidsApplicationTests` & `NonDevProfileSecurityIntegrationTest`.
+  - **Nâng cấp Swagger UI (`/docs`) cho AI Service (`ai-service/`):**
+    - Cập nhật `ai-service/app/main.py` sử dụng `HTTPBearer(auto_error=False)` trong `verify_internal_token` (giữ nguyên so sánh constant-time `hmac.compare_digest` và trả `401`) để hiển thị nút **Authorize** trên `http://localhost:8000/docs`.
+  - **Đồng bộ hóa toàn bộ bộ tài liệu dự án:**
+    - Cập nhật quy tắc bảo mật fail-closed, quy chuẩn annotation Controller/AI Service và tiêu chí DoD tại `AGENTS.md` và `docs/05-project-rules.md` (`RULE-S04`, Mục 4, Mục 6.4).
+    - Bổ sung Mục `1.3` hướng dẫn Swagger UI / Authorize / fail-closed tại `docs/04-api-contracts.md`, thêm `OpenApiConfig.java` vào cây thư mục & hướng dẫn đặt file tại `docs/06-project-structure.md`, cập nhật lệnh chạy profile `local` & danh sách URL Swagger UI tại `README.md`, và thêm lưu ý OpenAPI annotations tại `docs/07-implementation-tasks.md`.
+- **Tệp thay đổi chính:**
+  - `backend/pom.xml`, `backend/src/main/resources/{application.yml,application-local.yml}`
+  - `backend/src/main/java/com/vikids/social/config/{OpenApiConfig,SecurityConfig}.java`
+  - `backend/src/main/java/com/vikids/social/auth/controller/AuthController.java`
+  - `backend/src/main/java/com/vikids/social/user/UserController.java`
+  - `backend/src/main/java/com/vikids/social/health/HealthController.java`
+  - `backend/src/main/java/com/vikids/social/moderation/ModerationPreviewController.java`
+  - `backend/src/test/java/com/vikids/social/{ViKidsApplicationTests,auth/NonDevProfileSecurityIntegrationTest}.java`
+  - `ai-service/app/main.py`
+  - `AGENTS.md`, `README.md`, `docs/{04-api-contracts,05-project-rules,06-project-structure,07-implementation-tasks,08-progress-log}.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `backend`: `.\mvnw.cmd test` — **BUILD SUCCESS (`24/24` tests passed)**, gồm xác minh Swagger/OpenAPI hoạt động ở `local` và fail-closed `401 UNAUTHORIZED` ngoài `local`/`dev`.
+  - `ai-service`: Đã xác minh `app.openapi()` sinh schema `HTTPBearer` hợp lệ và `verify_internal_token` giữ nguyên `hmac.compare_digest` + trả `401` khi thiếu/sai token.
+  - Tài liệu: Kiểm tra chéo 100% khớp giữa `AGENTS.md`, `docs/04..08`, `README.md` và mã nguồn thực tế (`OpenApiConfig.java`, `SecurityConfig.java`, `pom.xml`, `application*.yml`, `ai-service/app/main.py`).
+- **Bước tiếp theo:**
+  - Triển khai **`P2-06`** (CRUD Bài viết Publish-First, Feed, Share, Like, ghi nhận lượt xem, `ProfanityMasker` & di chuyển `domain/PostEntity.java` sang `post/PostEntity.java`, kèm đầy đủ OpenAPI annotations trên `PostController`).
+
 ### [2026-12-28 15:48] — `P2-05` (`BE`) — RBAC tách biệt tuyệt đối (Strict Role Separation), chặn `SUSPENDED` fail-closed & `DevDataSeeder` 5 tài khoản mẫu
 - **Phạm vi / Tầng:** `BE` / `DOC`
 - **Đã hoàn thành:**

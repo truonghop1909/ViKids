@@ -70,14 +70,14 @@ python -m venv .venv
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
-*(Khi chạy kiểm thử/lint cục bộ, cài thêm công cụ dev bằng `pip install -r requirements-dev.txt`, sau đó chạy `ruff check app tests` và `python -m pytest -v`.)*
+*(Swagger UI của AI Service sẵn có tại `http://localhost:8000/docs` — hỗ trợ nút **Authorize** bằng `AI_SERVICE_TOKEN`. Khi chạy kiểm thử/lint cục bộ, cài thêm công cụ dev bằng `pip install -r requirements-dev.txt`, sau đó chạy `ruff check app tests` và `python -m pytest -v`.)*
 
 ### Bước 3: Chạy Java Spring Boot Backend (cổng `8080`)
 ```powershell
 cd backend
-.\mvnw.cmd spring-boot:run
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
-*(Hoặc chạy với profile `local` dùng chung PostgreSQL 16 Docker: `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"`.)*
+*(Chạy với profile `local` để dùng chung PostgreSQL 16 Docker, tự seed 5 tài khoản mẫu và **bật Swagger UI** tại `http://localhost:8080/swagger-ui/index.html` cùng OpenAPI JSON tại `http://localhost:8080/v3/api-docs`. Nếu chạy mặc định `.\mvnw.cmd spring-boot:run` không gắn `local`/`dev`, Swagger/OpenAPI tắt theo cơ chế fail-closed và trả `401 UNAUTHORIZED`.)*
 
 ### Bước 4: Chạy Next.js Frontend (cổng `3000`)
 ```powershell
@@ -86,7 +86,11 @@ npm install
 npm run dev
 ```
 
-Mở trình duyệt tại `http://localhost:3000`.
+**Các URL truy cập nhanh khi chạy local:**
+- **Web App (Next.js):** `http://localhost:3000`
+- **Backend Swagger UI (chỉ khi chạy profile `local`/`dev`):** `http://localhost:8080/swagger-ui/index.html` *(OpenAPI JSON: `http://localhost:8080/v3/api-docs`)*
+- **AI Service Swagger UI (FastAPI):** `http://localhost:8000/docs`
+- **Adminer (PostgreSQL 16 Web UI):** `http://localhost:8081`
 
 ### Bước 5: Chạy Ứng dụng Android — Mobile (`mobile/`, từ Chặng 7)
 ```powershell
