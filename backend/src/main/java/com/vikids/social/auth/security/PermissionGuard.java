@@ -2,6 +2,7 @@ package com.vikids.social.auth.security;
 
 import com.vikids.social.auth.dto.AuthDtos.AuthenticatedUser;
 import com.vikids.social.auth.service.RbacPermissionService;
+import com.vikids.social.common.enums.Role;
 import com.vikids.social.common.enums.UserStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -36,6 +37,30 @@ public class PermissionGuard {
         return principal != null
                 && UserStatus.ACTIVE.name().equals(principal.status())
                 && roleCode.equals(principal.roleCode());
+    }
+
+    // Kiểm tra chặt cả vai trò hiệu lực lẫn quyền (function_code, command_code) để chống kế thừa RBAC (RULE-S01)
+    public boolean hasRoleAndPermission(String roleCode, String functionCode, String commandCode) {
+        return hasRole(roleCode) && hasPermission(functionCode, commandCode);
+    }
+
+    // Dành cho endpoint đọc công khai Guest/USER: Guest được phép, đã đăng nhập phải đúng vai trò & quyền (MOD/ADMIN -> 403)
+    public boolean isGuestOrHasRoleAndPermission(String roleCode, String functionCode, String commandCode) {
+        AuthenticatedUser principal = currentUserOrNull();
+        if (principal == null) {
+            return true;
+        }
+        return hasRoleAndPermission(roleCode, functionCode, commandCode);
+    }
+
+    // Dành cho GET /api/v1/media/{mediaId}: cho Guest, USER (MEDIA:READ) hoặc MODERATOR (MEDIA_EVIDENCE:READ); ADMIN -> 403
+    public boolean isGuestOrCanReadMedia() {
+        AuthenticatedUser principal = currentUserOrNull();
+        if (principal == null) {
+            return true;
+        }
+        return hasRoleAndPermission(Role.USER.name(), "MEDIA", "READ")
+                || hasRoleAndPermission(Role.MODERATOR.name(), "MEDIA_EVIDENCE", "READ");
     }
 
     public static AuthenticatedUser currentUserOrNull() {

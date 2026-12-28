@@ -38,7 +38,7 @@ public class UserController {
     }
 
     @PatchMapping("/users/me")
-    @PreAuthorize("@permissionGuard.hasPermission('PROFILE', 'UPDATE')")
+    @PreAuthorize("@permissionGuard.hasRoleAndPermission('USER', 'PROFILE', 'UPDATE')")
     public ResponseEntity<UserProfileResponse> updateMyProfile(
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             @RequestBody JsonNode payload
@@ -47,7 +47,7 @@ public class UserController {
     }
 
     @GetMapping("/users/search")
-    @PreAuthorize("@permissionGuard.hasPermission('PROFILE', 'READ')")
+    @PreAuthorize("@permissionGuard.hasRoleAndPermission('USER', 'PROFILE', 'READ')")
     public ResponseEntity<PageResponse<UserSummaryDto>> searchUsers(
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             @RequestParam(name = "q", required = false) String q,
@@ -58,6 +58,7 @@ public class UserController {
     }
 
     @GetMapping("/users/{username}")
+    @PreAuthorize("@permissionGuard.isGuestOrHasRoleAndPermission('USER', 'PROFILE', 'READ')")
     public ResponseEntity<UserProfileResponse> getPublicProfile(
             @PathVariable String username,
             @AuthenticationPrincipal AuthenticatedUser viewer

@@ -56,6 +56,12 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
                       AND u.id <> :currentUserId
                       AND NOT EXISTS (
                             SELECT 1
+                            FROM user_roles ur_other
+                            WHERE ur_other.user_id = u.id
+                              AND ur_other.role_code <> 'USER'
+                          )
+                      AND NOT EXISTS (
+                            SELECT 1
                             FROM friendships f
                             WHERE f.status = 'BLOCKED'
                               AND f.user_low_id = LEAST(u.id, :currentUserId)
@@ -69,6 +75,12 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
                     JOIN user_roles ur ON ur.user_id = u.id AND ur.role_code = 'USER'
                     WHERE u.status = 'ACTIVE'
                       AND u.id <> :currentUserId
+                      AND NOT EXISTS (
+                            SELECT 1
+                            FROM user_roles ur_other
+                            WHERE ur_other.user_id = u.id
+                              AND ur_other.role_code <> 'USER'
+                          )
                       AND NOT EXISTS (
                             SELECT 1
                             FROM friendships f
@@ -109,6 +121,12 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
                       AND u.id <> :currentUserId
                       AND NOT EXISTS (
                             SELECT 1
+                            FROM user_roles ur_other
+                            WHERE ur_other.user_id = u.id
+                              AND ur_other.role_code <> 'USER'
+                          )
+                      AND NOT EXISTS (
+                            SELECT 1
                             FROM friendships f
                             WHERE f.status = 'BLOCKED'
                               AND f.user_low_id = LEAST(u.id, :currentUserId)
@@ -132,6 +150,12 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
                     JOIN user_roles ur ON ur.user_id = u.id AND ur.role_code = 'USER'
                     WHERE u.status = 'ACTIVE'
                       AND u.id <> :currentUserId
+                      AND NOT EXISTS (
+                            SELECT 1
+                            FROM user_roles ur_other
+                            WHERE ur_other.user_id = u.id
+                              AND ur_other.role_code <> 'USER'
+                          )
                       AND NOT EXISTS (
                             SELECT 1
                             FROM friendships f

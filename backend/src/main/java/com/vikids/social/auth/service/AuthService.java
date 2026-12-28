@@ -151,13 +151,12 @@ public class AuthService {
             throw new UnauthorizedException("Tài khoản của bạn hiện đang bị tạm khóa");
         }
 
-        clearLoginFailures(lockoutKey);
-
-        List<String> roles = userRoleRepository.findRoleCodesByUserId(user.getId());
-        if (roles.isEmpty()) {
-            throw new UnauthorizedException("Tài khoản chưa được cấp vai trò hợp lệ");
+        String effectiveRole = rbacPermissionService.resolveSingleEffectiveRole(user.getId());
+        if (effectiveRole == null) {
+            throw new UnauthorizedException("Tài khoản chưa được cấp đúng một vai trò hợp lệ");
         }
-        String effectiveRole = roles.getFirst();
+
+        clearLoginFailures(lockoutKey);
 
         ProfileEntity profile = profileRepository.findById(user.getId()).orElse(null);
         GeneratedToken generated = jwtTokenProvider.generateToken(user.getId(), user.getUsername(), effectiveRole);

@@ -32,15 +32,15 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<AuthResponse> register(
+            @Valid @RequestBody RegisterRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
     }
 
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(
             @Valid @RequestBody LoginRequest request,
-            HttpServletRequest httpRequest
-    ) {
+            HttpServletRequest httpRequest) {
         String clientIp = httpRequest.getRemoteAddr();
         return ResponseEntity.ok(authService.login(request, clientIp));
     }
@@ -56,8 +56,7 @@ public class AuthController {
     @PreAuthorize("@permissionGuard.hasPermission('AUTH', 'UPDATE')")
     public ResponseEntity<MessageResponse> changePassword(
             @AuthenticationPrincipal AuthenticatedUser currentUser,
-            @Valid @RequestBody ChangePasswordRequest request
-    ) {
+            @Valid @RequestBody ChangePasswordRequest request) {
         authService.changePassword(currentUser, request);
         return ResponseEntity.ok(new MessageResponse("Đổi mật khẩu thành công. Vui lòng đăng nhập lại."));
     }
