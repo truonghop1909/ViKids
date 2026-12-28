@@ -201,8 +201,8 @@ public class UserService {
     @Transactional(readOnly = true)
     public UserProfileResponse getPublicProfile(String username, AuthenticatedUser viewer) {
         // Strict Role Separation (RULE-S01): Guest được xem hồ sơ công khai; người dùng đã đăng nhập
-        // phải có quyền PROFILE:READ trong bảng permissions (fail-closed, MODERATOR/ADMIN nhận 403)
-        if (viewer != null && !permissionGuard.hasPermission("PROFILE", "READ")) {
+        // phải có vai trò USER và quyền PROFILE:READ trong bảng permissions (fail-closed, MODERATOR/ADMIN nhận 403)
+        if (viewer != null && !permissionGuard.hasRoleAndPermission(Role.USER.name(), "PROFILE", "READ")) {
             throw new ForbiddenException("Vai trò hiện tại không có quyền xem hồ sơ mạng xã hội");
         }
 
@@ -287,7 +287,7 @@ public class UserService {
             return null;
         }
         List<String> roles = userRoleRepository.findRoleCodesByUserId(user.getId());
-        if (roles.isEmpty() || !Role.USER.name().equals(roles.getFirst())) {
+        if (roles.size() != 1 || !Role.USER.name().equals(roles.getFirst())) {
             return null;
         }
 
