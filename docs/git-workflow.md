@@ -19,7 +19,9 @@ Dự án áp dụng mô hình **Git Flow tinh gọn**: gồm **2 nhánh dài h�
 | `hotfix/<tên>` | Vá lỗi khẩn cấp trên `main` | Tách từ `main`, sửa xong mở PR merge ngược lại **cả `main` và `dev`**. |
 
 > **Cấu hình khuyến nghị trên GitHub:**
-> - Bật **Branch protection** cho `main` (chặn force-push, yêu cầu Pull Request trước khi merge).
+> - Bật **Branch protection** cho cả **`dev`** và **`main`** (chặn force-push, yêu cầu Pull Request và yêu cầu status check **`CI Gate`** trong `.github/workflows/ci.yml` đạt xanh trước khi merge).
+> - Workflow **ViKids CI** (`.github/workflows/ci.yml`) tự động chạy theo `paths-filter` cho từng tầng (`backend` + PostgreSQL 16, `frontend`, `ai-service`, `mobile`), đồng thời luôn chạy `guardrails` (chặn commit `.env`/key/model nặng, bảo vệ ranh giới 3 tầng và chặn sửa/xóa file Flyway `V*.sql` đã merge theo `RULE-D02`) và `pr-title` (kiểm tra tiêu đề PR theo Conventional Commits).
+> - `.github/dependabot.yml` tự động quét và mở PR cập nhật phiên bản/bảo mật dependencies hàng tuần vào nhánh `dev` cho Maven, npm, pip và GitHub Actions.
 > - Vào **Settings → General → Pull Requests** → bật **Automatically delete head branches** để GitHub tự xóa nhánh `feat/*` sau khi merge PR.
 
 ---
@@ -39,9 +41,11 @@ Mọi commit tuân theo cấu trúc chuẩn tại [05-project-rules.md](05-proje
   - `test`: bổ sung / cập nhật kiểm thử
   - `docs`: tài liệu, nhật ký tiến độ
   - `chore`: cấu hình, dependencies, tooling
+  - `ci`: cấu hình CI/CD (GitHub Actions, Dependabot)
   - `perf`: tối ưu hiệu năng
   - `ml`: thử nghiệm dữ liệu / mô hình AI
-- **`scope`:** `backend`, `frontend`, `mobile`, `ai`, `db`, `docs`, `ops`.
+  - `revert`: hoàn tác commit / PR đã merge
+- **`scope`:** `backend`, `frontend`, `mobile`, `ai`, `db`, `docs`, `ops`, `deps`, `deps-dev` *(dùng cho PR Dependabot)*.
 
 **Ví dụ chuẩn:**
 - `feat(frontend): configure Tailwind CSS and StatusBadge (P2-01)`
@@ -88,7 +92,7 @@ git push
 2. **Code và commit nhỏ theo từng bước logic** trên nhánh vừa tách (theo Nhịp 1).
 3. **Chạy kiểm thử tự động tầng vừa sửa:**
    - Backend: `cd backend; .\mvnw.cmd test`
-   - AI Service: `cd ai-service; pytest`
+   - AI Service: `cd ai-service; ruff check app tests; python -m pytest -v` *(cài trước `pip install -r requirements-dev.txt` khi chạy lint/test)*
    - Web Frontend: `cd frontend; npm run build`
    - Mobile Android: `cd mobile; npx tsc --noEmit` *(và `npx expo export --platform android` khi kiểm tra đóng gói)*
 4. **AI Code Review độc lập qua `git diff` *(tách conversation mới — khuyến nghị mạnh)*:**
@@ -113,10 +117,11 @@ git push
      git push -u origin feat/<tang>-<ten-task>
      ```
      *(Nếu có nhiều người cùng làm chung 1 nhánh `feat/*`, dùng `git merge origin/dev` thay cho `rebase` để tránh phải force-push.)*
-6. **Mở Pull Request vào `dev` & Self-Review:**
+6. **Mở Pull Request vào `dev`, kiểm tra `CI Gate` & Self-Review:**
    - Kiểm tra đúng chiều merge trên GitHub: **`base: dev` ← `compare: feat/<tang>-<ten-task>`** *(không để nhầm `base: main`)*.
+   - Đặt **tiêu đề PR** theo chuẩn Conventional Commits (VD: `feat(backend): implement ... (P2-05)`) để vượt qua kiểm tra `Conventional PR Title`.
    - Điền đầy đủ khung mô tả từ `.github/pull_request_template.md`.
-   - Đọc kỹ toàn bộ tab **Files changed** (self-review) trước khi bấm **Squash and merge** (hoặc **Merge pull request**).
+   - Chờ GitHub Actions **`CI Gate`** chạy xanh (`guardrails`, `pr-title` và các tầng có thay đổi) và đọc kỹ tab **Files changed** (self-review) trước khi bấm **Squash and merge** (hoặc **Merge pull request**).
 7. **Xóa nhánh sau khi Merge:**
    - Trên GitHub: bấm **Delete branch** (hoặc để tự xóa nếu đã bật *Automatically delete head branches*).
    - Ở máy local:
@@ -136,7 +141,7 @@ git push
 ### 3.3. Nhịp 3 — Hoàn thành cả 1 Chặng lớn *(theo lộ trình 8 Chặng, VD: xong hết Chặng 2 / Chặng 7 / Chặng 8)*
 
 1. Kiểm thử tích hợp toàn stack (`PostgreSQL` + `backend` + `ai-service` + `frontend`, cộng thêm `mobile` từ Chặng 7) theo đúng tiêu chí nghiệm thu của Chặng trong [07-implementation-tasks.md](07-implementation-tasks.md).
-2. Mở PR trên GitHub: **`base: main` ← `compare: dev`** và chọn **Create a merge commit** *(không chọn Squash khi merge `dev` → `main` để giữ chung lịch sử)*.
+2. Mở PR trên GitHub: **`base: main` ← `compare: dev`**, đặt **tiêu đề PR** theo chuẩn Conventional Commits *(VD: `chore(release): merge phase 2 into main`)* để đạt check `Conventional PR Title` / `CI Gate`, và chọn **Create a merge commit** *(không chọn Squash khi merge `dev` → `main` để giữ chung lịch sử)*.
 3. Kéo `main` về local, gắn tag mốc phát hành (`v0.2.0-phase2` ... `v0.7.0-phase7`, `v1.0.0-phase8`) và đồng bộ ngược `main` → `dev` (fast-forward để `dev` không bị báo *Behind 1* do merge commit):
    ```powershell
    git checkout main
@@ -204,7 +209,7 @@ git push
 - **Cách 1 (Khuyên dùng — ngay trên GitHub):**
   1. Mở lại Pull Request bị lỗi (*Pull requests → Closed*).
   2. Bấm nút **Revert** ở cuối trang PR.
-  3. GitHub tự tạo PR mới `Revert "..."` → kiểm tra diff → bấm **Merge**.
+  3. GitHub tự tạo PR mới có tiêu đề `Revert "..."` *(đã được job `Conventional PR Title` trong `.github/workflows/ci.yml` chấp nhận tự động; hoặc có thể đổi sang `revert(<scope>): ...` nếu muốn đồng nhất lịch sử)* → kiểm tra diff, chờ `CI Gate` xanh rồi bấm **Merge**.
   4. Về máy local kéo bản đã khôi phục: `git checkout dev; git pull origin dev`.
 - **Cách 2 (Bằng Terminal):**
   ```powershell
