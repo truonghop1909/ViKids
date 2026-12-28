@@ -119,10 +119,10 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          PATTERN='^(feat|fix|refactor|test|docs|chore|perf|ml|ci|build|revert)(\([a-z0-9_-]+\))?!?: .+'
+          PATTERN='^((feat|fix|refactor|test|docs|chore|perf|ml|ci|build|revert)(\([a-z0-9_-]+\))?!?: .+|Revert ".+")$'
           if [[ ! "$PR_TITLE" =~ $PATTERN ]]; then
             echo "::error::Tieu de PR khong dung chuan Conventional Commits (docs/git-workflow.md): '$PR_TITLE'"
-            echo "Vi du hop le: feat(backend): implement JWT authentication (P2-04)"
+            echo "Vi du hop le: feat(backend): implement JWT authentication (P2-04) hoac Revert \"...\""
             exit 1
           fi
           echo "OK: Tieu de PR hop le -> $PR_TITLE"

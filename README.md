@@ -6,7 +6,7 @@
 - **Bảo vệ ảnh trong Tin nhắn 1–1 / Nhóm chat (`RULE-S07`), Xóa EXIF/GPS 100% & Nén ảnh 2 lớp:** Chỉ bạn bè (`ACCEPTED`) mới được nhắn tin 1–1 (`DIRECT`) hoặc mời vào Nhóm chat (`GROUP` — không giới hạn thành viên, mời tối đa `50` người/lượt); giữ nguyên Preset whitelist tĩnh an toàn cho `avatarUrl`/`coverUrl`/`interests` (không lưu `media_files`), **100% ảnh tải lên (kể cả `<= 5MB`) được xóa sạch EXIF/GPS** và tự động nén 2 lớp từ trần DoS `20MB` xuống lưu trữ `IMAGE` ≤ `5MB`. Tin nhắn thuần văn bản không quét AI tự động (`PUBLISHED` + `NOT_REQUIRED`); ảnh chat `LOW`/`REVIEW`/`UNKNOWN` giữ `PUBLISHED` + `NOT_REQUIRED`, ảnh chat `CRITICAL` tự xóa mềm `HIDDEN` + `NOT_REQUIRED` (Zero-Human-Eyes); riêng ảnh chat **`HIGH`** (Visual Safety hoặc OCR) lập tức chuyển **`HELD_FOR_REVIEW` + khung mờ cứng + `QUEUED`** để Moderator duyệt ưu tiên nhưng **chỉ xem đúng ảnh bị gắn cờ đó — tuyệt đối không mở 10 tin nhắn văn bản xung quanh** (cửa sổ 10 tin ngữ cảnh chỉ mở khi có `Report` hoặc `Appeal`).
 - **Hàng chờ Kiểm duyệt 24/7 ưu tiên theo tác động (`priority_score`), Chuẩn hóa RBAC hệ thống & Phân quyền nhóm Lớp 3, Chống spam 5 lớp:** Hàng chờ kiểm duyệt (`queue`, `queue/next`, Auto-Dispatch theo trạng thái trực `ON_DUTY`/`OFF_DUTY`) sắp xếp theo **`ORDER BY priority_score DESC, created_at ASC`** dựa trên mức rủi ro, **lượt báo cáo hợp lệ (`effective_report_count`, trần `<= 100` điểm)**, **lượt xem (`view_count`)** và thời gian chờ, kết hợp **Chống spam 5 lớp trên Spring Cache (`Caffeine` → `Redis 7`)**. Phân quyền hệ thống được chuẩn hóa qua cụm 3 bảng khóa tự nhiên **`roles (code PK)` — `user_roles (PK (user_id, role_code))` — `permissions (PK (role_code, function_code, command_code))`** (kiểm tra fail-closed tại Backend, mỗi tài khoản 1 vai trò hiệu lực tại một thời điểm, ba vai trò **`USER`**, **`MODERATOR`**, **`ADMIN`** tách biệt hoàn toàn theo `RULE-S01`, chỉ dùng chung cụm Xác thực phiên); đồng thời phân quyền nội bộ Lớp 3 cho **Nhóm chat & Nhóm cộng đồng** chuẩn hóa bằng cụm 4 bảng khóa tự nhiên ở `V3` (**`conversation_roles` / `conversation_role_permissions`** 10 quyền & **`group_roles` / `group_role_permissions`** 13 quyền, giữ nguyên `RULE-S07`).
 
-> **Trạng thái hiện tại (Đang triển khai Chặng 2 — hoàn thành `P2-01` & `P2-02`):** Đã khởi tạo khung đa nền tảng (**Next.js 15 Web + Tailwind CSS + `StatusBadge`**, **Java Spring Boot 3.4.5**, **Python FastAPI**, **PostgreSQL 16 Docker** với Flyway `V1` + `V2` gồm cụm RBAC `roles`/`user_roles`/`permissions` và `profiles` — 15 bảng sau `V2`, lộ trình **29 bảng** `V1`–`V5`: `V1` 6 → `V2` 15 → `V3` 27 → `V4` 28 → `V5` 29) cùng đặc tả đầy đủ cho **Ứng dụng Android (`mobile/`, React Native / Expo — Chặng 7)**. Xem chi tiết tiến độ tại [docs/08-progress-log.md](docs/08-progress-log.md).
+> **Trạng thái hiện tại (Đang triển khai Chặng 2 — hoàn thành `P2-01` → `P2-04`):** Đã hoàn thiện khung đa nền tảng (**Next.js 15 Web + Tailwind CSS + `StatusBadge`**, **Java Spring Boot 3.4.5**, **Python FastAPI**, **PostgreSQL 16 Docker** với Flyway `V1`–`V3` đạt **27/29 bảng** gồm cụm RBAC 3 bảng `roles`/`user_roles`/`permissions`, `profiles` và 4 bảng phân quyền nhóm `conversation_roles`/`conversation_role_permissions`/`group_roles`/`group_role_permissions`, lộ trình **29 bảng** `V1`–`V5`: `V1` 6 → `V2` 15 → `V3` 27 → `V4` 28 → `V5` 29; Auth/JWT + RBAC + Profile + Rate Limit/Caffeine Cache), thiết lập khung **GitHub Actions CI (`CI Gate`)**, **Dependabot** và **Pytest nền** cho `ai-service`, cùng đặc tả đầy đủ cho **Ứng dụng Android (`mobile/`, React Native / Expo — Chặng 7)**. Xem chi tiết tiến độ tại [docs/08-progress-log.md](docs/08-progress-log.md).
 
 ## 1. Kiến trúc tổng thể
 
@@ -51,6 +51,7 @@
 - `frontend/` — Giao diện Social Web & Bàn làm việc Kiểm duyệt viên 24/7 / Admin (Next.js 15 App Router, TypeScript, Tailwind CSS).
 - `mobile/` — Ứng dụng di động Android cho người dùng cuối (React Native, Expo, Expo Router, TypeScript, NativeWind — triển khai ở Chặng 7).
 - `docs/` — Toàn bộ tài liệu thiết kế, quy chuẩn, kế hoạch triển khai và nhật ký tiến độ.
+- `.github/` — Mẫu PR, GitHub Actions CI (`workflows/ci.yml` kèm Guardrails & `CI Gate`) và cấu hình Dependabot (`dependabot.yml`).
 - `docker-compose.yml` — Khởi chạy PostgreSQL 16 và Adminer (quản trị DB qua web tại cổng `8081`).
 
 ## 4. Hướng dẫn chạy nhanh (Local)
@@ -69,6 +70,7 @@ python -m venv .venv
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
+*(Khi chạy kiểm thử/lint cục bộ, cài thêm công cụ dev bằng `pip install -r requirements-dev.txt`, sau đó chạy `ruff check app tests` và `python -m pytest -v`.)*
 
 ### Bước 3: Chạy Java Spring Boot Backend (cổng `8080`)
 ```powershell

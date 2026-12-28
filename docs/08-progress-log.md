@@ -26,6 +26,29 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-28 11:27] — `OPS` *(Khởi tạo sớm CI từ `P8-04`)* — Thiết lập GitHub Actions CI, ViKids Guardrails, Dependabot & khung Pytest AI Service
+- **Phạm vi / Tầng:** `OPS` / `AI` / `DOC`
+- **Đã hoàn thành:**
+  - Thiết lập workflow **ViKids CI** (`.github/workflows/ci.yml`) kích hoạt trên `pull_request`/`push` vào `dev`, `main` và `workflow_dispatch`:
+    - Dùng `dorny/paths-filter` nhận diện tầng thay đổi (`backend/`, `frontend/`, `ai-service/`, `mobile/`) kèm job gác cổng **`ci-gate`** (`CI Gate`) phục vụ Branch Protection mà không treo trạng thái khi job bị skip.
+    - Bổ sung job **`guardrails`** kiểm tra tự động: chặn track file `.env`/private key/checkpoint model/uploads, kiểm tra ranh giới 3 tầng (chặn `AI_SERVICE_TOKEN` hoặc `:8000`/`:5432` trong `NEXT_PUBLIC_*`/`EXPO_PUBLIC_*`) và bảo vệ tính bất biến của Flyway migration (`RULE-D02`) trên PR.
+    - Bổ sung job **`pr-title`** kiểm tra tiêu đề PR theo chuẩn Conventional Commits (`docs/git-workflow.md`).
+    - Cấu hình job **`backend`** (Java 21 Temurin + cache Maven + service `postgres:16-alpine` chạy `chmod +x mvnw && ./mvnw -B test` và upload Surefire report khi lỗi), **`frontend`** (Node 22 + `npm ci` + `npx tsc --noEmit` + `npm run build`), **`ai-service`** (Python 3.12 + `ruff check` + `python -m pytest -v` với cờ `ENABLE_OCR=false`, `ENABLE_VISUAL_SAFETY=false`) và nối sẵn job **`mobile`** (tự kích hoạt từ Chặng 7 khi có `mobile/package.json`).
+  - Thiết lập `.github/dependabot.yml` tự động mở PR cập nhật phiên bản/bảo mật dependencies hàng tuần vào nhánh `dev` cho Maven (`/backend`), npm (`/frontend`), pip (`/ai-service`) và GitHub Actions với tiền tố `chore(deps):` / `chore(deps-dev):`.
+  - Khởi tạo khung kiểm thử cho `ai-service`: `requirements-dev.txt` (`pytest`, `httpx`, `ruff`), `pyproject.toml` (`pythonpath = ["."]`, Ruff `line-length = 100`) và `tests/test_main.py` (`/health`, từ chối token sai/thiếu `401`, kiểm chứng `CLEAN`/`TOXIC` và `decision_authority == "advisory"`).
+  - Bổ sung `*.tsbuildinfo` vào `.gitignore` và đồng bộ tài liệu (`docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/git-workflow.md`, `docs/08-progress-log.md`, `README.md`).
+- **Tệp thay đổi chính:**
+  - `.github/workflows/ci.yml`, `.github/dependabot.yml`, `.gitignore`
+  - `ai-service/pyproject.toml`, `ai-service/requirements-dev.txt`, `ai-service/tests/test_main.py`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/git-workflow.md`, `docs/08-progress-log.md`, `README.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Xác thực cú pháp YAML `.github/workflows/ci.yml` & `.github/dependabot.yml`: **PASS (`YAML_OK`)**.
+  - Kiểm tra cục bộ các luật Guardrails (file cấm & ranh giới 3 tầng): **PASS (`0` vi phạm)**.
+  - `frontend`: `npx tsc --noEmit` & `npm run build`: **PASS**.
+  - `ai-service`: `py_compile`, độ dài dòng `<= 100` & smoke test logic `health()`/`moderate()`: **PASS (`AI_SMOKE_OK`)**.
+- **Bước tiếp theo:**
+  - Bật Branch Protection yêu cầu check **`CI Gate`** trên GitHub (nếu chưa bật), sau đó tiếp tục triển khai **`P2-05`** (`Strict Role Separation` toàn phân hệ & `DevDataSeeder`).
+
 ### [2026-12-26 19:48] — `P2-04` (`BE`) — Hoàn thiện sửa lỗi sau Code Review (Phiên 1/2 & 2/2): Bảo mật RateLimit, GIN `pg_trgm`, Partial Update, Lockout & MVC Exception Handlers
 - **Phạm vi / Tầng:** `BE` / `DOC`
 - **Đã hoàn thành:**

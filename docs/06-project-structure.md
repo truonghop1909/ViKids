@@ -22,7 +22,10 @@ lamDoAnBanMoi/
 │       ├── ui-ux-pro-max/                      # [GITIGNORED] Skill thiết kế UI/UX (SKILL.md, data/, scripts/search.py)
 │       └── vikids-code-review/                 # [TRACKED IN GIT] Skill checklist review git diff độc lập (SKILL.md)
 ├── .github/
-│   └── pull_request_template.md                # Mẫu Pull Request kèm checklist DoD của ViKids
+│   ├── dependabot.yml                          # Tự động kiểm tra & mở PR cập nhật phiên bản/bảo mật dependencies hàng tuần vào nhánh dev
+│   ├── pull_request_template.md                # Mẫu Pull Request kèm checklist DoD của ViKids
+│   └── workflows/
+│       └── ci.yml                              # GitHub Actions CI theo monorepo path-filter + ViKids Guardrails + CI Gate
 ├── docker-compose.yml                          # PostgreSQL 16 + Adminer
 ├── README.md                                   # Tổng quan dự án & hướng dẫn chạy nhanh
 ├── .editorconfig                               # Chuẩn format tự động (indent, UTF-8, LF/CRLF) cho Java, TS, Python, SQL & Markdown
@@ -132,14 +135,18 @@ lamDoAnBanMoi/
 │           └── auth/
 │               └── AuthIntegrationTest.java
 ├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
+│   ├── pyproject.toml                          # Cấu hình Pytest (pythonpath) & Ruff (line-length = 100)
 │   ├── requirements.txt
+│   ├── requirements-dev.txt                    # Công cụ dev/CI (pytest, httpx, ruff)
 │   ├── .env.example
-│   └── app/
-│       ├── __init__.py
-│       ├── config.py
-│       ├── main.py
-│       ├── schemas.py
-│       └── service.py
+│   ├── app/
+│   │   ├── __init__.py
+│   │   ├── config.py
+│   │   ├── main.py
+│   │   ├── schemas.py
+│   │   └── service.py
+│   └── tests/
+│       └── test_main.py                        # Bộ Pytest nền (/health, auth 401, advisory CLEAN/TOXIC)
 └── frontend/                                   # Next.js 15 App Router + TypeScript + Tailwind CSS v4 (:3000)
     ├── package.json
     ├── tsconfig.json
@@ -178,9 +185,11 @@ lamDoAnBanMoi/
 ├── .agents/
 │   └── skills/                                 # Skill nội bộ vikids-code-review (tracked in Git) + các skill RULE-W02 [GITIGNORED] (ui-ux-pro-max, postgres-best-practices, java-springboot, fastapi, expo, react-native-skills)
 ├── .github/
+│   ├── dependabot.yml                          # Tự động mở PR cập nhật phiên bản/bảo mật dependencies hàng tuần vào nhánh dev (Maven, npm, pip, Actions)
 │   ├── pull_request_template.md
 │   └── workflows/
-│       └── ci.yml                              # (Chặng 8) GitHub Actions CI chạy mvnw test, pytest, npm run build & mobile tsc --noEmit
+│       ├── ci.yml                              # GitHub Actions CI (dựng sớm từ Chặng 2): paths-filter, Guardrails, PR title, Backend+PG16, Frontend, AI, Mobile & CI Gate
+│       └── cd-release.yml                      # (Chặng 8) CD build/push Docker image lên GHCR & tạo GitHub Release theo tag v*
 ├── docker-compose.yml                          # Full-stack orchestration (DB, Backend, AI, Frontend; bổ sung Redis 7 ở Chặng 8)
 ├── README.md
 ├── .editorconfig                               # Chuẩn format tự động đa ngôn ngữ cho IDE/Editor
@@ -422,7 +431,9 @@ backend/
 ```text
 ai-service/
 ├── Dockerfile                                  # (Chặng 8)
+├── pyproject.toml                              # Cấu hình Pytest & Ruff (line-length = 100)
 ├── requirements.txt                            # Runtime FastAPI + Text Inference
+├── requirements-dev.txt                        # Dev & CI lightweight (pytest, httpx, ruff)
 ├── requirements-train.txt                      # Training & Evaluation (PyTorch, Transformers, scikit-learn)
 ├── requirements-multimodal.txt                 # (Chặng 6) OCR tiếng Việt (PaddleOCR/VietOCR) & Visual Safety pretrained (CLIP/SigLIP/ViT NSFW)
 ├── .env.example
@@ -468,6 +479,7 @@ ai-service/
 │   ├── benchmark_latency.py
 │   └── error_analysis.py
 ├── tests/
+│   ├── test_main.py                            # Bộ kiểm thử nền (Chặng 2: /health, token 401, advisory CLEAN/TOXIC)
 │   ├── test_health_and_auth.py
 │   ├── test_text_moderation.py
 │   ├── test_target_and_harassment.py
