@@ -29,6 +29,10 @@ public class CacheConfig {
     public static final String CACHE_SPAM_COOLDOWNS = "spamCooldowns";
     public static final String CACHE_FALSE_REPORTS = "falseReports";
     public static final String CACHE_POST_VIEW_DEDUP = "postViewDedup";
+    public static final String CACHE_POST_DETAILS = "postDetails";
+    public static final String CACHE_FRIEND_IDS = "friendIds";
+    public static final String CACHE_BLOCKED_USER_IDS = "blockedUserIds";
+    public static final String CACHE_GROUP_ROLE_PERMISSIONS = "groupRolePermissions";
 
     @Bean
     public CacheManager cacheManager(ViKidsProperties properties) {
@@ -49,7 +53,11 @@ public class CacheConfig {
                 buildCache(CACHE_SPAM_STRIKES, 20_000, Duration.ofHours(24)),
                 buildCache(CACHE_SPAM_COOLDOWNS, 20_000, Duration.ofHours(2)),
                 buildCache(CACHE_FALSE_REPORTS, 20_000, Duration.ofHours(24)),
-                buildCache(CACHE_POST_VIEW_DEDUP, 50_000, Duration.ofMinutes(15))
+                buildCache(CACHE_POST_VIEW_DEDUP, 50_000, Duration.ofMinutes(15)),
+                buildCache(CACHE_POST_DETAILS, 5_000, Duration.ofMinutes(3)),
+                buildCache(CACHE_FRIEND_IDS, 10_000, Duration.ofMinutes(5)),
+                buildCache(CACHE_BLOCKED_USER_IDS, 10_000, Duration.ofMinutes(5)),
+                buildCache(CACHE_GROUP_ROLE_PERMISSIONS, 100, Duration.ofMinutes(30))
         ));
         return manager;
     }

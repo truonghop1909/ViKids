@@ -10,7 +10,8 @@ public record ViKidsProperties(
         Ai ai,
         Jwt jwt,
         Security security,
-        RateLimit rateLimit
+        RateLimit rateLimit,
+        ProfanityMask profanityMask
 ) {
     public record Cors(List<String> allowedOrigins) {}
 
@@ -35,5 +36,9 @@ public record ViKidsProperties(
             boolean enabled,
             int duplicateTtlMinutes,
             int duplicateMaxRepeats
+    ) {}
+
+    public record ProfanityMask(
+            boolean enabled
     ) {}
 }
