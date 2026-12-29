@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-06`)
+## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-07`)
 
 ```text
 lamDoAnBanMoi/
@@ -115,7 +115,8 @@ lamDoAnBanMoi/
 │       │   │   │   ├── PageResponse.java
 │       │   │   │   ├── ProfanityMasker.java
 │       │   │   │   └── ProfilePresets.java
-│       │   │   ├── config/                     # Security, Caffeine Cache, OpenAPI (local/dev), DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
+│       │   │   ├── config/                     # Security, Caffeine Cache, OpenAPI (local/dev), Scheduling, DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
+│       │   │   │   ├── AsyncSchedulingConfig.java  # Bật @EnableScheduling tách riêng khỏi @SpringBootApplication (P2-07)
 │       │   │   │   ├── CacheConfig.java
 │       │   │   │   ├── DevDataSeeder.java      # Seed idempotent 5 tài khoản mẫu (admin, mod1, mod2, user1, user2) ở profile local/dev (P2-05)
 │       │   │   │   ├── OpenApiConfig.java      # Cấu hình OpenAPI 3 + JWT Bearer (bearerAuth), chỉ @Profile({"local", "dev"})
@@ -143,9 +144,21 @@ lamDoAnBanMoi/
 │       │   │   │       └── GroupPermissionService.java
 │       │   │   ├── health/
 │   │   │   │   │   └── HealthController.java
-│       │   │   ├── media/                      # Tầng dữ liệu ảnh dùng chung bài viết & chat (P2-06, mở rộng upload/serve ở P2-07)
-│       │   │   │   ├── MediaFileEntity.java
-│       │   │   │   └── MediaFileRepository.java
+│       │   │   ├── media/                      # Upload & phục vụ ảnh an toàn (xóa EXIF/GPS 100%, nén <= 5MB, RBAC 4 nhánh, ETag, dọn rác 24h; Hybrid >= 8 file, P2-07)
+│       │   │   │   ├── controller/
+│       │   │   │   │   └── MediaController.java
+│       │   │   │   ├── dto/
+│       │   │   │   │   └── MediaDtos.java
+│       │   │   │   ├── entity/
+│       │   │   │   │   └── MediaFileEntity.java
+│       │   │   │   ├── repository/
+│       │   │   │   │   └── MediaFileRepository.java
+│       │   │   │   └── service/
+│       │   │   │       ├── ImageCompressionService.java
+│       │   │   │       ├── LocalMediaStorageService.java
+│       │   │   │       ├── MediaService.java
+│       │   │   │       ├── MediaStorageService.java
+│       │   │   │       └── OrphanMediaCleanupJob.java
 │       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi & claim (Hybrid >= 8 file, P2-06)
 │       │   │   │   ├── entity/
 │       │   │   │   │   ├── ModerationClaimEntity.java
@@ -191,6 +204,11 @@ lamDoAnBanMoi/
 │           │   └── RbacStrictSeparationIntegrationTest.java
 │           ├── common/
 │           │   └── ProfanityMaskerTest.java
+│           ├── media/
+│           │   ├── ImageCompressionServiceTest.java
+│           │   ├── MediaIntegrationTest.java
+│           │   ├── MediaServiceTest.java
+│           │   └── OrphanMediaCleanupJobTest.java
 │           └── post/
 │               └── PostIntegrationTest.java
 ├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
