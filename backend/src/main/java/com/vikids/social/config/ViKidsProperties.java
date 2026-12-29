@@ -11,7 +11,8 @@ public record ViKidsProperties(
         Jwt jwt,
         Security security,
         RateLimit rateLimit,
-        ProfanityMask profanityMask
+        ProfanityMask profanityMask,
+        Media media
 ) {
     public record Cors(List<String> allowedOrigins) {}
 
@@ -40,5 +41,15 @@ public record ViKidsProperties(
 
     public record ProfanityMask(
             boolean enabled
+    ) {}
+
+    public record Media(
+            String storageDir,
+            long maxUploadBytes,
+            long maxStoredBytes,
+            int maxImageDimension,
+            long maxImagePixels,
+            int orphanRetentionHours,
+            String orphanCleanupCron
     ) {}
 }

@@ -17,7 +17,8 @@ class ProfanityMaskerTest {
                 new ViKidsProperties.Jwt("test-secret-at-least-32-bytes-long", 86400),
                 new ViKidsProperties.Security(5, 15),
                 new ViKidsProperties.RateLimit(true, 5, 3),
-                new ViKidsProperties.ProfanityMask(enabled)
+                new ViKidsProperties.ProfanityMask(enabled),
+                new ViKidsProperties.Media("../storage/uploads", 20_971_520L, 5_242_880L, 12_000, 50_000_000L, 24, "0 0 3 * * *")
         );
         return new ProfanityMasker(props);
     }

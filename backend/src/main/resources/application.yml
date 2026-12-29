@@ -22,6 +22,10 @@ spring:
     locations: classpath:db/migration
   cache:
     type: caffeine
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 22MB
 
 management:
   endpoints:
@@ -56,6 +60,14 @@ vikids:
     duplicate-max-repeats: ${RATE_LIMIT_DUPLICATE_MAX_REPEATS:3}
   profanity-mask:
     enabled: ${PROFANITY_MASK_ENABLED:true}
+  media:
+    storage-dir: ${VIKIDS_STORAGE_DIR:../storage/uploads}
+    max-upload-bytes: ${MEDIA_MAX_UPLOAD_BYTES:20971520}
+    max-stored-bytes: ${MEDIA_MAX_STORED_BYTES:5242880}
+    max-image-dimension: ${MEDIA_MAX_IMAGE_DIMENSION:12000}
+    max-image-pixels: ${MEDIA_MAX_IMAGE_PIXELS:50000000}
+    orphan-retention-hours: ${MEDIA_ORPHAN_RETENTION_HOURS:24}
+    orphan-cleanup-cron: ${MEDIA_ORPHAN_CLEANUP_CRON:0 0 3 * * *}
 
 springdoc:
   api-docs:
