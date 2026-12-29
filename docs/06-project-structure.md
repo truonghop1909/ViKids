@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-07`)
+## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-09`)
 
 ```text
 lamDoAnBanMoi/
@@ -85,6 +85,20 @@ lamDoAnBanMoi/
 │       │   │   │       ├── AuthService.java
 │       │   │   │       ├── RbacPermissionService.java
 │       │   │   │       └── TokenBlacklistService.java
+│       │   │   ├── comment/                    # Bình luận đa cấp (depth <= 32), Like bình luận & Idempotency (Hybrid >= 8 file, P2-08)
+│       │   │   │   ├── controller/
+│       │   │   │   │   └── CommentController.java
+│       │   │   │   ├── dto/
+│       │   │   │   │   └── CommentDtos.java
+│       │   │   │   ├── entity/
+│       │   │   │   │   ├── CommentEntity.java
+│       │   │   │   │   ├── CommentLikeEntity.java
+│       │   │   │   │   └── CommentLikeId.java
+│       │   │   │   ├── repository/
+│       │   │   │   │   ├── CommentLikeRepository.java
+│       │   │   │   │   └── CommentRepository.java
+│       │   │   │   └── service/
+│       │   │   │       └── CommentService.java
 │       │   │   ├── common/                     # Thành phần dùng chung (enum, exception, phân trang, preset, hash, profanity masker)
 │       │   │   │   ├── enums/
 │       │   │   │   │   ├── EntityType.java
@@ -125,6 +139,13 @@ lamDoAnBanMoi/
 │       │   │   │   ├── SecurityConfig.java
 │       │   │   │   ├── ViKidsProperties.java
 │       │   │   │   └── WebConfig.java
+│       │   │   ├── friendship/                 # Kết bạn, lời mời & chặn 2 chiều BLOCKED (khóa tổ hợp FriendshipId chuẩn hóa unsigned, P2-09)
+│       │   │   │   ├── FriendshipController.java
+│       │   │   │   ├── FriendshipDtos.java
+│       │   │   │   ├── FriendshipEntity.java
+│       │   │   │   ├── FriendshipId.java
+│       │   │   │   ├── FriendshipRepository.java
+│       │   │   │   └── FriendshipService.java
 │       │   │   ├── group/                      # Nền tảng Nhóm cộng đồng & phân quyền Lớp 3 group_role_permissions (Hybrid >= 8 file, dùng chung P2-06/P2-14)
 │       │   │   │   ├── entity/
 │       │   │   │   │   ├── GroupEntity.java
@@ -159,14 +180,21 @@ lamDoAnBanMoi/
 │       │   │   │       ├── MediaService.java
 │       │   │   │       ├── MediaStorageService.java
 │       │   │   │       └── OrphanMediaCleanupJob.java
-│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi & claim (Hybrid >= 8 file, P2-06)
+│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi, claim & theo dõi kiểm duyệt cá nhân (Hybrid >= 8 file, P2-06/P2-08)
+│       │   │   │   ├── controller/
+│       │   │   │   │   └── MyModerationController.java
+│       │   │   │   ├── dto/
+│       │   │   │   │   └── MyModerationDtos.java
 │       │   │   │   ├── entity/
 │       │   │   │   │   ├── ModerationClaimEntity.java
 │       │   │   │   │   ├── ModerationClaimId.java
 │       │   │   │   │   └── ModerationJobEntity.java
 │       │   │   │   ├── repository/
 │       │   │   │   │   ├── ModerationClaimRepository.java
-│       │   │   │   │   └── ModerationJobRepository.java
+│       │   │   │   │   ├── ModerationJobRepository.java
+│       │   │   │   │   └── MyModerationRepository.java
+│       │   │   │   ├── service/
+│       │   │   │   │   └── MyModerationService.java
 │       │   │   │   ├── worker/
 │       │   │   │   │   └── AiModerationClient.java
 │       │   │   │   ├── ModerationDtos.java
@@ -202,8 +230,12 @@ lamDoAnBanMoi/
 │           │   ├── AuthIntegrationTest.java
 │           │   ├── NonDevProfileSecurityIntegrationTest.java
 │           │   └── RbacStrictSeparationIntegrationTest.java
+│           ├── comment/
+│           │   └── CommentIntegrationTest.java
 │           ├── common/
 │           │   └── ProfanityMaskerTest.java
+│           ├── friendship/
+│           │   └── FriendshipIntegrationTest.java
 │           ├── media/
 │           │   ├── ImageCompressionServiceTest.java
 │           │   ├── MediaIntegrationTest.java
