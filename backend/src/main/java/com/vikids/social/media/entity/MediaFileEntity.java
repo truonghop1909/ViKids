@@ -1,4 +1,4 @@
-package com.vikids.social.media;
+package com.vikids.social.media.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.vikids.social.common.enums.MediaType;

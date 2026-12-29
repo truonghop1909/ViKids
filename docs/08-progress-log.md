@@ -26,6 +26,41 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-29 17:15] — `P2-07` (`BE`) — Upload & Phục vụ Ảnh An toàn (Xóa EXIF/GPS 100%, Nén <= 5MB, RBAC 4 nhánh, ETag & Dọn ảnh mồ côi)
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Cấu hình & tổ chức Hybrid package `media/` (`>= 8` file):**
+    - Bổ sung `net.coobird:thumbnailator:0.4.20` và `org.sejda.imageio:webp-imageio:0.1.6` (đọc/ghi `image/webp` cho `ImageIO`) vào `backend/pom.xml`; cấu hình `spring.servlet.multipart.max-file-size=20MB`, `max-request-size=22MB` và nhóm `vikids.media.*` trong `application.yml` / `ViKidsProperties.java`; tạo `config/AsyncSchedulingConfig.java` (`@EnableScheduling` tách riêng khỏi `ViKidsApplication`).
+    - Tách `media/` theo chuẩn Hybrid (`controller/`, `dto/`, `entity/`, `repository/`, `service/`), bổ sung `HashUtils.sha256Hex(byte[])` và xử lý `MissingServletRequestPartException`/`MultipartException` (`400 VALIDATION_ERROR`) tại `GlobalExceptionHandler`.
+  - **Xử lý ảnh & lưu trữ cục bộ (`ImageCompressionService`, `MediaStorageService`, `LocalMediaStorageService`, `OrphanMediaCleanupJob`):**
+    - `ImageCompressionService`: kiểm tra file rỗng / vượt trần DoS `20MB` (`413 PAYLOAD_TOO_LARGE`), xác thực magic bytes thực tế (`image/jpeg`, `image/png`, `image/webp`), chặn Image Bomb qua `ImageReader` trước khi decode pixel, **luôn chuẩn hóa hướng EXIF orientation và re-encode xóa sạch 100% EXIF/GPS/metadata cho mọi ảnh (kể cả `<= 5MB`)**, tự động nén/resize giữ tỷ lệ xuống `<= 5MB` khi vượt ngưỡng rồi tính `sha256_checksum` trên tệp cuối.
+    - `MediaStorageService` / `LocalMediaStorageService`: lưu theo `<uuid>.<ext>` (ghi tạm + atomic move), chống Path Traversal (`resolved.startsWith(rootDir)`), hỗ trợ dọn tệp bù tự động khi transaction DB rollback.
+    - `OrphanMediaCleanupJob` (`@Scheduled` hằng ngày): tận dụng partial index `idx_media_files_orphan_created_at` kèm `NOT EXISTS` trên `direct_messages`, xóa DB có điều kiện chống TOCTOU theo lô `200` rồi mới xóa tệp vật lý sau commit.
+  - **API Upload & Phục vụ ảnh (`MediaService`, `MediaController`, `MediaDtos`):**
+    - `POST /api/v1/media/upload` (`USER` + `MEDIA:CREATE`): trả `201 Created` gồm `id`, `mediaType`, `mimeType`, `fileSizeBytes`, `url`, `createdAt`.
+    - `GET /api/v1/media/{mediaId}` (`Guest` / `USER` `MEDIA:READ` / `MODERATOR` `MEDIA_EVIDENCE:READ`; `ADMIN` → `403`): kiểm tra **100% RBAC 4 nhánh TRƯỚC khi đánh giá `If-None-Match` (`304`)** (ảnh chưa gắn chỉ cho `uploader_id`; nhánh `posts` khóa `HELD_FOR_REVIEW`/`HIDDEN` trả `403` cho tác giả / `404` cho người ngoài, kiểm tra nhóm `PRIVATE` qua `GroupPermissionGuard`, nhóm `SUSPENDED` & chặn 2 chiều `BLOCKED`; nhánh `direct_messages` `DIRECT`/`GROUP` kiểm tra `conversation_participants` & `BLOCKED`; nhánh `MODERATOR` chỉ tải khi `review_status != NOT_REQUIRED`), trả `ETag` dạng mã băm mờ (opaque hash), `X-Content-Type-Options: nosniff`, `Cache-Control: private, must-revalidate` và `Content-Type` trong whitelist ảnh.
+  - **Bản vá gia cố sau Review (`MediaService`, `LocalMediaStorageService`, `OrphanMediaCleanupJob`, `ImageCompressionService`):**
+    - Tách xử lý ảnh & ghi đĩa hoàn toàn khỏi DB transaction trong `MediaService.upload` (bỏ `@Transactional`, dùng `TransactionTemplate` chỉ bọc `mediaFileRepository.saveAndFlush(entity)` để không giữ kết nối HikariCP khi giải mã/nén ảnh 20MB và ghi đĩa; xóa tệp vật lý bù ngay trong `catch` nếu lưu DB lỗi/rollback).
+    - Siết bảo vệ Path Traversal / Symlink tại `LocalMediaStorageService`: lưu `realRootDir = rootDir.toRealPath()`, bắt `InvalidPathException` → `BadRequestException` trong `resolveSafePath(...)`, kiểm tra `!Files.isSymbolicLink(resolved)` + `LinkOption.NOFOLLOW_LINKS` và xác minh `resolved.toRealPath().startsWith(realRootDir)` tại cả `loadAsResource(...)` và `deleteIfExists(...)`.
+    - Chống rollback cả batch `200` khi đụng race FK ở `OrphanMediaCleanupJob`: đưa truy vấn chọn ứng viên vào trong transaction từng lô kèm `FOR UPDATE OF mf SKIP LOCKED` (`MediaFileRepository.findOrphanMediaBefore`) và `DELETE` có điều kiện chống TOCTOU, sau commit mới xóa tệp vật lý từng cái trong `try/catch`.
+    - Bỏ lượt encode PNG thừa tại `ImageCompressionService.compressToFit(...)`: chỉ thử `encodeClean(..., PNG, 0.90f)` khi `working != source` (ảnh PNG thực sự đã được resize nhỏ hơn `2048px`), nếu chưa resize thì chuyển thẳng sang `JPEG`.
+  - **Kiểm thử toàn diện (29 test mới riêng cho cụm `media/`):**
+    - `ImageCompressionServiceTest` (13 unit test): JPEG EXIF Orientation/GPS, PNG `tEXt`, WebP thường, WebP `VP8X` + chunk `EXIF`/GPS, WebP kênh trong suốt (`TYPE_INT_ARGB`), file giả mạo magic bytes, vượt trần `20MB`, Image Bomb PNG & JPEG header (`SOF0`), ảnh JPEG/PNG bị cắt cụt/hỏng, nén ảnh > `5MB`, và `LocalMediaStorageService` (lưu/đọc/xóa, chặn `../`, ký tự `\0` → `BadRequestException`, chặn symlink / directory junction trỏ ra ngoài `rootDir`).
+    - `MediaServiceTest` (3 unit test): xác minh xóa tệp vật lý bù khi `saveAndFlush` lỗi hoặc `commit` rollback, và xác minh thứ tự `InOrder` xử lý ảnh + ghi đĩa hoàn tất trước khi mở DB transaction.
+    - `OrphanMediaCleanupJobTest` (3 unit test): xác minh dọn ảnh mồ côi theo lô, bỏ qua xóa đĩa khi gặp race TOCTOU và chịu lỗi I/O đơn lẻ.
+    - `MediaIntegrationTest` (10 integration test trên PostgreSQL 16 với thư mục tạm tự dọn sạch): upload JPEG/PNG/WebP + RBAC upload, nén > `5MB` / magic bytes / `413`, ảnh mồ côi chưa gắn, RBAC bài viết (`PUBLIC`/`PRIVATE`/`SUSPENDED`/`BLOCKED`/`HELD_FOR_REVIEW`/`HIDDEN`), `MODERATOR` tải bằng chứng bài `QUEUED` trong nhóm `PRIVATE` & `SUSPENDED` (`ADMIN` → `403`), RBAC ảnh DM `DIRECT`/`GROUP`, `If-None-Match` (`304` vs `403`/`404`) trên cả bài viết lẫn DM `GROUP` (sau khóa kiểm duyệt và sau khi rời nhóm chat), validate thiếu part `file` (`400`), tệp `0 byte` (`400`) và `RateLimitFilter` vượt ngưỡng upload (`429 TOO_MANY_REQUESTS` + `Retry-After`), cùng `OrphanMediaCleanupJob` trên DB thật.
+- **Tệp thay đổi chính:**
+  - `backend/pom.xml`, `backend/src/main/resources/application.yml`, `backend/.env.example`
+  - `backend/src/main/java/com/vikids/social/config/{AsyncSchedulingConfig,ViKidsProperties}.java`
+  - `backend/src/main/java/com/vikids/social/common/{HashUtils,GlobalExceptionHandler}.java`
+  - `backend/src/main/java/com/vikids/social/media/{controller/MediaController,dto/MediaDtos,entity/MediaFileEntity,repository/MediaFileRepository,service/ImageCompressionService,service/MediaStorageService,service/LocalMediaStorageService,service/MediaService,service/OrphanMediaCleanupJob}.java`
+  - `backend/src/test/java/com/vikids/social/media/{ImageCompressionServiceTest,MediaServiceTest,OrphanMediaCleanupJobTest,MediaIntegrationTest}.java`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **`Tests run: 72, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS`** (`AuthIntegrationTest`: 11, `NonDevProfileSecurityIntegrationTest`: 1, `RbacStrictSeparationIntegrationTest`: 10, `ProfanityMaskerTest`: 5, `ImageCompressionServiceTest`: 13, `MediaIntegrationTest`: 10, `MediaServiceTest`: 3, `OrphanMediaCleanupJobTest`: 3, `PostIntegrationTest`: 14, `ViKidsApplicationTests`: 2).
+- **Bước tiếp theo:**
+  - `P2-08` (`BE`): Triển khai Bình luận đa cấp (`depth <= 32`, Like bình luận, `Idempotency-Key`) & `GET /api/v1/me/moderation-items`.
+
 ### [2026-12-28 17:30] — `P2-06` (`BE`) — CRUD Bài viết 100% Publish-First, Feed, Share, Like, View Count, Cache & `ProfanityMasker`
 - **Phạm vi / Tầng:** `BE` / `DOC`
 - **Đã hoàn thành:**
