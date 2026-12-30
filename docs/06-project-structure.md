@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-10`, `P2-14`)
+## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-11`, `P2-14`)
 
 ```text
 lamDoAnBanMoi/
@@ -295,7 +295,7 @@ lamDoAnBanMoi/
 └── frontend/                                   # Next.js 15 App Router + TypeScript + Tailwind CSS v4 (:3000)
     ├── package.json
     ├── tsconfig.json
-    ├── next.config.ts
+    ├── next.config.ts                          # CSP & Security Headers theo origin Social API (P2-11)
     ├── postcss.config.mjs
     ├── .env.example
     ├── public/
@@ -303,19 +303,52 @@ lamDoAnBanMoi/
     │   └── logo-vikids-icon.png
     └── src/
         ├── app/
+        │   ├── (auth)/
+        │   │   ├── login/
+        │   │   │   └── page.tsx
+        │   │   └── register/
+        │   │       └── page.tsx
+        │   ├── admin/
+        │   │   └── users/
+        │   │       └── page.tsx                # Trang đích tối thiểu bọc RoleGuard(["ADMIN"]) (P2-11)
+        │   ├── moderation/
+        │   │   └── queue/
+        │   │       └── page.tsx                # Trang đích tối thiểu bọc RoleGuard(["MODERATOR"]) (P2-11)
         │   ├── apple-icon.png
         │   ├── globals.css
         │   ├── icon.png
-        │   ├── layout.tsx
-        │   └── page.tsx
-        └── components/
-            ├── layout/
-            │   └── Navbar.tsx
-            └── ui/
-                ├── EmptyState.tsx
-                ├── Modal.tsx
-                ├── Pagination.tsx
-                └── StatusBadge.tsx
+        │   ├── layout.tsx                      # Root layout bọc AuthProvider + Navbar (P2-11)
+        │   └── page.tsx                        # Bọc RoleGuard(["USER"], allowGuest) (P2-11)
+        ├── components/
+        │   ├── layout/
+        │   │   ├── Navbar.tsx                  # Thanh điều hướng tách biệt tuyệt đối 3 vai trò (P2-11)
+        │   │   └── RoleGuard.tsx               # Khóa truy cập chéo vai trò không kế thừa (P2-11)
+        │   ├── providers/
+        │   │   └── AuthProvider.tsx            # Quản lý phiên JWT, /auth/me, auto-logout 401 & đồng bộ đa tab (P2-11)
+        │   └── ui/
+        │       ├── EmptyState.tsx
+        │       ├── Modal.tsx
+        │       ├── Pagination.tsx
+        │       └── StatusBadge.tsx
+        ├── features/
+        │   └── auth/
+        │       ├── LoginForm.tsx
+        │       └── RegisterForm.tsx
+        ├── hooks/
+        │   ├── useAuth.ts
+        │   └── useIdempotencyKey.ts
+        └── lib/
+            ├── api-client.ts                   # Wrapper fetch thống nhất, ApiError, Retry-After & Việt hóa lỗi (P2-11)
+            ├── endpoints.ts                    # Toàn bộ hàm gọi REST API có định kiểu đầy đủ (P2-11)
+            ├── formatters.ts                   # Format ngày giờ tiếng Việt, trạng thái & Retry-After (P2-11)
+            ├── presets.ts                      # Danh mục preset & nhãn tiếng Việt đồng bộ ProfilePresets (P2-11)
+            └── types/
+                ├── auth.ts
+                ├── content.ts
+                ├── events.ts
+                ├── group.ts
+                ├── moderation.ts
+                └── social.ts
 ```
 
 ---
