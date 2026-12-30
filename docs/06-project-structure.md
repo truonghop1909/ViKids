@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-11`, `P2-14`)
+## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-12`, `P2-14`)
 
 ```text
 lamDoAnBanMoi/
@@ -314,11 +314,14 @@ lamDoAnBanMoi/
         │   ├── moderation/
         │   │   └── queue/
         │   │       └── page.tsx                # Trang đích tối thiểu bọc RoleGuard(["MODERATOR"]) (P2-11)
+        │   ├── posts/
+        │   │   └── [postId]/
+        │   │       └── page.tsx                # Chi tiết bài viết, tự ghi nhận lượt xem, CommentForm & CommentTree (P2-12)
         │   ├── apple-icon.png
         │   ├── globals.css
         │   ├── icon.png
         │   ├── layout.tsx                      # Root layout bọc AuthProvider + Navbar (P2-11)
-        │   └── page.tsx                        # Bọc RoleGuard(["USER"], allowGuest) (P2-11)
+        │   └── page.tsx                        # Social Feed (Tất cả / Bạn bè, tìm kiếm ?q= Debounce) bọc RoleGuard(["USER"], allowGuest) (P2-12)
         ├── components/
         │   ├── layout/
         │   │   ├── Navbar.tsx                  # Thanh điều hướng tách biệt tuyệt đối 3 vai trò (P2-11)
@@ -329,18 +332,29 @@ lamDoAnBanMoi/
         │       ├── EmptyState.tsx
         │       ├── Modal.tsx
         │       ├── Pagination.tsx
+        │       ├── ProtectedMediaImage.tsx     # Tải ảnh GET /api/v1/media/{id} kèm Bearer cho nhóm PRIVATE & revokeObjectURL (P2-12)
         │       └── StatusBadge.tsx
         ├── features/
-        │   └── auth/
-        │       ├── LoginForm.tsx
-        │       └── RegisterForm.tsx
+        │   ├── auth/
+        │   │   ├── LoginForm.tsx
+        │   │   └── RegisterForm.tsx
+        │   ├── comments/
+        │   │   ├── CommentForm.tsx             # Form bình luận / phản hồi <= 2000 ký tự + Idempotency-Key (P2-12)
+        │   │   └── CommentTree.tsx             # Cây bình luận đa cấp responsive (visualDepth <= 3, @username, thu gọn/mở rộng, Optimistic Like) (P2-12)
+        │   └── feed/
+        │       ├── FeedList.tsx                # Bảng tin Tất cả / Bạn bè, ?q= Debounce 350ms, Skeleton Loader & Pagination (P2-12)
+        │       ├── PostCard.tsx                # Thẻ bài viết: Optimistic Like, Group badge, SharedPost, Sửa từ rawBody & khung bảo vệ (P2-12)
+        │       ├── PostComposer.tsx            # Soạn bài <= 5000 ký tự + tối đa 4 ảnh tự nén <= 5MB + Idempotency-Key, nhận groupId (P2-12)
+        │       └── SharePostModal.tsx          # Modal chia sẻ bài viết kèm caption tùy chọn & chặn nhóm PRIVATE (P2-12)
         ├── hooks/
         │   ├── useAuth.ts
+        │   ├── useDebounce.ts                  # Hook debounce tìm kiếm (mặc định 350ms) dùng chung cho Feed / Users / Groups (P2-12)
         │   └── useIdempotencyKey.ts
         └── lib/
             ├── api-client.ts                   # Wrapper fetch thống nhất, ApiError, Retry-After & Việt hóa lỗi (P2-11)
             ├── endpoints.ts                    # Toàn bộ hàm gọi REST API có định kiểu đầy đủ (P2-11)
             ├── formatters.ts                   # Format ngày giờ tiếng Việt, trạng thái & Retry-After (P2-11)
+            ├── image-compression.ts            # Nén/resize ảnh > 5MB hoặc > 2048px xuống <= 5MB bằng Canvas API thuần (P2-12)
             ├── presets.ts                      # Danh mục preset & nhãn tiếng Việt đồng bộ ProfilePresets (P2-11)
             └── types/
                 ├── auth.ts
