@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-09`)
+## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-10`)
 
 ```text
 lamDoAnBanMoi/
@@ -85,6 +85,31 @@ lamDoAnBanMoi/
 │       │   │   │       ├── AuthService.java
 │       │   │   │       ├── RbacPermissionService.java
 │       │   │   │       └── TokenBlacklistService.java
+│       │   │   ├── chat/                       # Nhắn tin 1–1 (DIRECT) & Nhóm chat (GROUP — phân quyền Lớp 3 conversation_role_permissions, @Async realtime hook, RULE-S07; Hybrid >= 8 file, P2-10)
+│       │   │   │   ├── controller/
+│       │   │   │   │   └── ChatController.java
+│       │   │   │   ├── dto/
+│       │   │   │   │   └── ChatDtos.java
+│       │   │   │   ├── entity/
+│       │   │   │   │   ├── ConversationEntity.java
+│       │   │   │   │   ├── ConversationParticipantEntity.java
+│       │   │   │   │   ├── ConversationParticipantId.java
+│       │   │   │   │   ├── ConversationRoleEntity.java
+│       │   │   │   │   ├── ConversationRolePermissionEntity.java
+│       │   │   │   │   ├── ConversationRolePermissionId.java
+│       │   │   │   │   └── DirectMessageEntity.java
+│       │   │   │   ├── repository/
+│       │   │   │   │   ├── ConversationParticipantRepository.java
+│       │   │   │   │   ├── ConversationRepository.java
+│       │   │   │   │   ├── ConversationRolePermissionRepository.java
+│       │   │   │   │   ├── ConversationRoleRepository.java
+│       │   │   │   │   └── DirectMessageRepository.java
+│       │   │   │   ├── security/
+│       │   │   │   │   └── ConversationPermissionGuard.java
+│       │   │   │   └── service/
+│       │   │   │       ├── ChatRealtimeDispatcher.java
+│       │   │   │       ├── ChatService.java
+│       │   │   │       └── ConversationPermissionService.java
 │       │   │   ├── comment/                    # Bình luận đa cấp (depth <= 32), Like bình luận & Idempotency (Hybrid >= 8 file, P2-08)
 │       │   │   │   ├── controller/
 │       │   │   │   │   └── CommentController.java
@@ -101,6 +126,8 @@ lamDoAnBanMoi/
 │       │   │   │       └── CommentService.java
 │       │   │   ├── common/                     # Thành phần dùng chung (enum, exception, phân trang, preset, hash, profanity masker)
 │       │   │   │   ├── enums/
+│       │   │   │   │   ├── ConversationRoleCode.java
+│       │   │   │   │   ├── ConversationType.java
 │       │   │   │   │   ├── EntityType.java
 │       │   │   │   │   ├── FriendshipStatus.java
 │       │   │   │   │   ├── Gender.java
@@ -129,8 +156,8 @@ lamDoAnBanMoi/
 │       │   │   │   ├── PageResponse.java
 │       │   │   │   ├── ProfanityMasker.java
 │       │   │   │   └── ProfilePresets.java
-│       │   │   ├── config/                     # Security, Caffeine Cache, OpenAPI (local/dev), Scheduling, DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
-│       │   │   │   ├── AsyncSchedulingConfig.java  # Bật @EnableScheduling tách riêng khỏi @SpringBootApplication (P2-07)
+│       │   │   ├── config/                     # Security, Caffeine Cache, OpenAPI (local/dev), Async/Scheduling, DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
+│       │   │   │   ├── AsyncSchedulingConfig.java  # Bật @EnableAsync ("chatEventExecutor") & @EnableScheduling tách riêng khỏi @SpringBootApplication (P2-07 / P2-10)
 │       │   │   │   ├── CacheConfig.java
 │       │   │   │   ├── DevDataSeeder.java      # Seed idempotent 5 tài khoản mẫu (admin, mod1, mod2, user1, user2) ở profile local/dev (P2-05)
 │       │   │   │   ├── OpenApiConfig.java      # Cấu hình OpenAPI 3 + JWT Bearer (bearerAuth), chỉ @Profile({"local", "dev"})
@@ -230,6 +257,8 @@ lamDoAnBanMoi/
 │           │   ├── AuthIntegrationTest.java
 │           │   ├── NonDevProfileSecurityIntegrationTest.java
 │           │   └── RbacStrictSeparationIntegrationTest.java
+│           ├── chat/
+│           │   └── ChatIntegrationTest.java
 │           ├── comment/
 │           │   └── CommentIntegrationTest.java
 │           ├── common/
@@ -428,22 +457,31 @@ backend/
     │   │   │   ├── FriendshipController.java
     │   │   │   ├── FriendshipService.java
     │   │   │   └── FriendshipDtos.java
-    │   │   ├── chat/                           # UC-04: Nhắn tin 1–1 (DIRECT) & Nhóm chat (GROUP, không giới hạn thành viên, phân trang members, @Async SSE fan-out, placeholder khi chặn, phân quyền Lớp 3 qua conversation_roles/conversation_role_permissions), bảo vệ ảnh chat (HIGH -> HELD_FOR_REVIEW + QUEUED chỉ mở đúng 1 ảnh, CRITICAL -> HIDDEN + NOT_REQUIRED Zero-Human-Eyes) & 10 tin ngữ cảnh khi bị Report/Appeal
-    │   │   │   ├── ConversationEntity.java
-    │   │   │   ├── ConversationRoleEntity.java         # Bảng conversation_roles (code VARCHAR(16) PK: OWNER, MEMBER)
-    │   │   │   ├── ConversationRolePermissionEntity.java # Bảng conversation_role_permissions (PK (role_code, function_code, command_code))
-    │   │   │   ├── ConversationRolePermissionId.java   # @Embeddable composite key (roleCode, functionCode, commandCode)
-    │   │   │   ├── ConversationParticipantEntity.java  # Cột role_code FK -> conversation_roles(code)
-    │   │   │   ├── DirectMessageEntity.java
-    │   │   │   ├── ConversationRepository.java
-    │   │   │   ├── ConversationRoleRepository.java
-    │   │   │   ├── ConversationRolePermissionRepository.java
-    │   │   │   ├── ConversationPermissionGuard.java    # Kiểm tra Lớp 3 fail-closed 403 đối chiếu conversation_role_permissions (nạp cache Spring Cache)
-    │   │   │   ├── ConversationParticipantRepository.java
-    │   │   │   ├── DirectMessageRepository.java
-    │   │   │   ├── ChatController.java
-    │   │   │   ├── ChatService.java
-    │   │   │   └── ChatDtos.java
+    │   │   ├── chat/                           # UC-04: Nhắn tin 1–1 (DIRECT) & Nhóm chat (GROUP, không giới hạn thành viên, phân trang members, @Async SSE fan-out, placeholder khi chặn, phân quyền Lớp 3 qua conversation_roles/conversation_role_permissions), bảo vệ ảnh chat (HIGH -> HELD_FOR_REVIEW + QUEUED chỉ mở đúng 1 ảnh, CRITICAL -> HIDDEN + NOT_REQUIRED Zero-Human-Eyes) & 10 tin ngữ cảnh khi bị Report/Appeal (Hybrid >= 8 file)
+    │   │   │   ├── controller/
+    │   │   │   │   └── ChatController.java
+    │   │   │   ├── dto/
+    │   │   │   │   └── ChatDtos.java
+    │   │   │   ├── entity/
+    │   │   │   │   ├── ConversationEntity.java
+    │   │   │   │   ├── ConversationParticipantEntity.java  # Cột role_code FK -> conversation_roles(code)
+    │   │   │   │   ├── ConversationParticipantId.java      # @Embeddable composite key (conversationId, userId)
+    │   │   │   │   ├── ConversationRoleEntity.java         # Bảng conversation_roles (code VARCHAR(16) PK: OWNER, MEMBER)
+    │   │   │   │   ├── ConversationRolePermissionEntity.java # Bảng conversation_role_permissions (PK (role_code, function_code, command_code))
+    │   │   │   │   ├── ConversationRolePermissionId.java   # @Embeddable composite key (roleCode, functionCode, commandCode)
+    │   │   │   │   └── DirectMessageEntity.java
+    │   │   │   ├── repository/
+    │   │   │   │   ├── ConversationParticipantRepository.java
+    │   │   │   │   ├── ConversationRepository.java
+    │   │   │   │   ├── ConversationRolePermissionRepository.java
+    │   │   │   │   ├── ConversationRoleRepository.java
+    │   │   │   │   └── DirectMessageRepository.java
+    │   │   │   ├── security/
+    │   │   │   │   └── ConversationPermissionGuard.java    # Kiểm tra Lớp 3 fail-closed 403 đối chiếu conversation_role_permissions
+    │   │   │   └── service/
+    │   │   │       ├── ChatRealtimeDispatcher.java         # @Async("chatEventExecutor") + @TransactionalEventListener(AFTER_COMMIT)
+    │   │   │       ├── ChatService.java
+    │   │   │       └── ConversationPermissionService.java  # Nạp & cache CACHE_CONVERSATION_ROLE_PERMISSIONS trên Spring Cache
     │   │   ├── group/                          # UC-04: Nhóm cộng đồng (PUBLIC / PRIVATE, không giới hạn thành viên, duyệt đơn, RBAC nhóm kín & phân quyền Lớp 3 qua group_roles/group_role_permissions)
     │   │   │   ├── GroupEntity.java
     │   │   │   ├── GroupRoleEntity.java                # Bảng group_roles (code VARCHAR(16) PK: OWNER, MEMBER)

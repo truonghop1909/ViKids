@@ -450,4 +450,30 @@ public interface FriendshipRepository extends JpaRepository<FriendshipEntity, Fr
             @Param("currentUserId") UUID currentUserId,
             Pageable pageable
     );
+
+    // Batch kiểm tra tập bạn bè ACCEPTED đang ACTIVE và mang đúng vai trò duy nhất USER (chống N+1 khi mời tối đa 50 người vào nhóm chat - RULE-S07 / RULE-P01)
+    @Query(
+            value = """
+                    SELECT u.id
+                    FROM users u
+                    JOIN user_roles ur ON ur.user_id = u.id AND ur.role_code = 'USER'
+                    JOIN friendships f
+                      ON f.status = 'ACCEPTED'
+                     AND f.user_low_id = LEAST(:currentUserId, u.id)
+                     AND f.user_high_id = GREATEST(:currentUserId, u.id)
+                    WHERE u.id IN (:targetUserIds)
+                      AND u.status = 'ACTIVE'
+                      AND NOT EXISTS (
+                            SELECT 1
+                            FROM user_roles ur_other
+                            WHERE ur_other.user_id = u.id
+                              AND ur_other.role_code <> 'USER'
+                          )
+                    """,
+            nativeQuery = true
+    )
+    java.util.List<UUID> findActiveAcceptedSocialFriendIdsIn(
+            @Param("currentUserId") UUID currentUserId,
+            @Param("targetUserIds") java.util.Collection<UUID> targetUserIds
+    );
 }

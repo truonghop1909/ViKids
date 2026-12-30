@@ -1,6 +1,7 @@
 package com.vikids.social.media;
 
 import com.vikids.social.auth.dto.AuthDtos.AuthenticatedUser;
+import com.vikids.social.chat.security.ConversationPermissionGuard;
 import com.vikids.social.common.HashUtils;
 import com.vikids.social.config.ViKidsProperties;
 import com.vikids.social.group.security.GroupPermissionGuard;
@@ -57,6 +58,9 @@ class MediaServiceTest {
     private GroupPermissionGuard groupPermissionGuard;
 
     @Mock
+    private ConversationPermissionGuard conversationPermissionGuard;
+
+    @Mock
     private PlatformTransactionManager transactionManager;
 
     @Mock
@@ -70,6 +74,7 @@ class MediaServiceTest {
                 localStorage,
                 mediaFileRepository,
                 groupPermissionGuard,
+                conversationPermissionGuard,
                 transactionManager
         );
 
@@ -109,6 +114,7 @@ class MediaServiceTest {
                 localStorage,
                 mediaFileRepository,
                 groupPermissionGuard,
+                conversationPermissionGuard,
                 transactionManager
         );
 
@@ -148,6 +154,7 @@ class MediaServiceTest {
                 mockStorageService,
                 mediaFileRepository,
                 groupPermissionGuard,
+                conversationPermissionGuard,
                 transactionManager
         );
 
