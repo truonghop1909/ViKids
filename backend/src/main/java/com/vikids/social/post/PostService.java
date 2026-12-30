@@ -256,6 +256,55 @@ public class PostService {
         return toPageResponse(rawPage, viewer);
     }
 
+    // Tái sử dụng toàn bộ bộ dựng PostResponse (chống N+1, ProfanityMasker, rawBody, sharedPost, media) cho bảng tin Nhóm cộng đồng (P2-14)
+    // Bảo vệ chiều sâu (defense-in-depth): luôn tự kiểm tra nhóm ACTIVE và quyền GROUP_POST:READ khi PRIVATE ngay tại đây (RULE-S01/S02)
+    @Transactional(readOnly = true)
+    public PageResponse<PostResponse> getPostsForActiveGroup(
+            UUID groupId,
+            AuthenticatedUser viewer,
+            String q,
+            int page,
+            int size
+    ) {
+        if (groupId == null) {
+            throw new ResourceNotFoundException("Không tìm thấy nhóm cộng đồng");
+        }
+        GroupEntity group = groupRepository.findById(groupId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhóm cộng đồng"));
+
+        // Ẩn toàn bộ bài viết/ảnh của nhóm bị SUSPENDED hoặc ARCHIVED đối với Guest & User (RULE-S02)
+        if (!GroupStatus.ACTIVE.name().equals(group.getStatus())) {
+            throw new ResourceNotFoundException("Không tìm thấy nhóm cộng đồng");
+        }
+
+        // Nhóm PRIVATE: tuyệt đối không lộ bài viết cho Guest hoặc người không có quyền GROUP_POST:READ (RULE-S01/S02)
+        if (GroupPrivacy.PRIVATE.name().equals(group.getPrivacy())) {
+            if (viewer == null) {
+                throw new ForbiddenException("Bạn cần là thành viên được duyệt của nhóm riêng tư để xem bài viết");
+            }
+            groupPermissionGuard.requireCanReadGroupPosts(groupId, viewer.userId());
+        }
+
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
+        String trimmedQuery = (q == null || q.isBlank()) ? null : q.trim();
+        String likePattern = trimmedQuery != null ? "%" + escapeLikePattern(trimmedQuery) + "%" : null;
+        PageRequest pageable = PageRequest.of(safePage - 1, safeSize);
+
+        Page<PostSummaryProjection> rawPage;
+        if (viewer == null) {
+            rawPage = likePattern == null
+                    ? postRepository.findGuestGroupPosts(groupId, pageable)
+                    : postRepository.findGuestGroupPostsByQuery(groupId, likePattern, pageable);
+        } else {
+            rawPage = likePattern == null
+                    ? postRepository.findUserGroupPosts(groupId, viewer.userId(), pageable)
+                    : postRepository.findUserGroupPostsByQuery(groupId, viewer.userId(), likePattern, pageable);
+        }
+
+        return toPageResponse(rawPage, viewer);
+    }
+
     @Transactional
     public PostViewResponse recordPostView(UUID postId, AuthenticatedUser viewer, String clientIp) {
         PublicPostSnapshot snapshot = postCacheService.getPostSnapshot(postId);

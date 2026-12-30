@@ -775,6 +775,239 @@ public interface PostRepository extends JpaRepository<PostEntity, UUID> {
             Pageable pageable
     );
 
+    // Bảng tin Nhóm cộng đồng cho Guest (chỉ nhóm ACTIVE, dùng idx_posts_group_visibility_created - RULE-S02/P01)
+    @Query(
+            value = """
+                    SELECT p.id AS id,
+                           p.author_id AS authorId,
+                           u.username AS authorUsername,
+                           pr.display_name AS authorDisplayName,
+                           pr.avatar_url AS authorAvatarUrl,
+                           u.status AS authorStatus,
+                           p.shared_post_id AS sharedPostId,
+                           p.group_id AS groupId,
+                           g.name AS groupName,
+                           g.privacy AS groupPrivacy,
+                           g.status AS groupStatus,
+                           p.body AS body,
+                           p.content_revision AS contentRevision,
+                           p.decision_version AS decisionVersion,
+                           p.visibility_status AS visibilityStatus,
+                           p.review_status AS reviewStatus,
+                           p.risk_tier AS riskTier,
+                           p.view_count AS viewCount,
+                           p.created_at AS createdAt,
+                           p.updated_at AS updatedAt
+                    FROM posts p
+                    JOIN groups g ON g.id = p.group_id
+                    JOIN users u ON u.id = p.author_id
+                    LEFT JOIN profiles pr ON pr.user_id = p.author_id
+                    WHERE p.group_id = :groupId
+                      AND g.status = 'ACTIVE'
+                      AND p.visibility_status IN ('PUBLISHED', 'PUBLISHED_FLAGGED')
+                      AND u.status = 'ACTIVE'
+                    ORDER BY p.created_at DESC, p.id DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(*)
+                    FROM posts p
+                    JOIN groups g ON g.id = p.group_id
+                    JOIN users u ON u.id = p.author_id
+                    WHERE p.group_id = :groupId
+                      AND g.status = 'ACTIVE'
+                      AND p.visibility_status IN ('PUBLISHED', 'PUBLISHED_FLAGGED')
+                      AND u.status = 'ACTIVE'
+                    """,
+            nativeQuery = true
+    )
+    Page<PostSummaryProjection> findGuestGroupPosts(@Param("groupId") UUID groupId, Pageable pageable);
+
+    // Tìm kiếm bài viết trong Nhóm cộng đồng cho Guest (dùng idx_posts_group_visibility_created & GIN pg_trgm trên posts.body)
+    @Query(
+            value = """
+                    SELECT p.id AS id,
+                           p.author_id AS authorId,
+                           u.username AS authorUsername,
+                           pr.display_name AS authorDisplayName,
+                           pr.avatar_url AS authorAvatarUrl,
+                           u.status AS authorStatus,
+                           p.shared_post_id AS sharedPostId,
+                           p.group_id AS groupId,
+                           g.name AS groupName,
+                           g.privacy AS groupPrivacy,
+                           g.status AS groupStatus,
+                           p.body AS body,
+                           p.content_revision AS contentRevision,
+                           p.decision_version AS decisionVersion,
+                           p.visibility_status AS visibilityStatus,
+                           p.review_status AS reviewStatus,
+                           p.risk_tier AS riskTier,
+                           p.view_count AS viewCount,
+                           p.created_at AS createdAt,
+                           p.updated_at AS updatedAt
+                    FROM posts p
+                    JOIN groups g ON g.id = p.group_id
+                    JOIN users u ON u.id = p.author_id
+                    LEFT JOIN profiles pr ON pr.user_id = p.author_id
+                    WHERE p.group_id = :groupId
+                      AND g.status = 'ACTIVE'
+                      AND p.visibility_status IN ('PUBLISHED', 'PUBLISHED_FLAGGED')
+                      AND u.status = 'ACTIVE'
+                      AND p.body ILIKE :pattern
+                    ORDER BY p.created_at DESC, p.id DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(*)
+                    FROM posts p
+                    JOIN groups g ON g.id = p.group_id
+                    JOIN users u ON u.id = p.author_id
+                    WHERE p.group_id = :groupId
+                      AND g.status = 'ACTIVE'
+                      AND p.visibility_status IN ('PUBLISHED', 'PUBLISHED_FLAGGED')
+                      AND u.status = 'ACTIVE'
+                      AND p.body ILIKE :pattern
+                    """,
+            nativeQuery = true
+    )
+    Page<PostSummaryProjection> findGuestGroupPostsByQuery(
+            @Param("groupId") UUID groupId,
+            @Param("pattern") String pattern,
+            Pageable pageable
+    );
+
+    // Bảng tin Nhóm cộng đồng cho USER: loại trừ bài của tài khoản bị chặn 2 chiều BLOCKED (RULE-S01 / RULE-S02)
+    @Query(
+            value = """
+                    SELECT p.id AS id,
+                           p.author_id AS authorId,
+                           u.username AS authorUsername,
+                           pr.display_name AS authorDisplayName,
+                           pr.avatar_url AS authorAvatarUrl,
+                           u.status AS authorStatus,
+                           p.shared_post_id AS sharedPostId,
+                           p.group_id AS groupId,
+                           g.name AS groupName,
+                           g.privacy AS groupPrivacy,
+                           g.status AS groupStatus,
+                           p.body AS body,
+                           p.content_revision AS contentRevision,
+                           p.decision_version AS decisionVersion,
+                           p.visibility_status AS visibilityStatus,
+                           p.review_status AS reviewStatus,
+                           p.risk_tier AS riskTier,
+                           p.view_count AS viewCount,
+                           p.created_at AS createdAt,
+                           p.updated_at AS updatedAt
+                    FROM posts p
+                    JOIN groups g ON g.id = p.group_id
+                    JOIN users u ON u.id = p.author_id
+                    LEFT JOIN profiles pr ON pr.user_id = p.author_id
+                    WHERE p.group_id = :groupId
+                      AND g.status = 'ACTIVE'
+                      AND p.visibility_status IN ('PUBLISHED', 'PUBLISHED_FLAGGED')
+                      AND u.status = 'ACTIVE'
+                      AND NOT EXISTS (
+                            SELECT 1
+                            FROM friendships f
+                            WHERE f.status = 'BLOCKED'
+                              AND f.user_low_id = LEAST(p.author_id, :viewerId)
+                              AND f.user_high_id = GREATEST(p.author_id, :viewerId)
+                          )
+                    ORDER BY p.created_at DESC, p.id DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(*)
+                    FROM posts p
+                    JOIN groups g ON g.id = p.group_id
+                    JOIN users u ON u.id = p.author_id
+                    WHERE p.group_id = :groupId
+                      AND g.status = 'ACTIVE'
+                      AND p.visibility_status IN ('PUBLISHED', 'PUBLISHED_FLAGGED')
+                      AND u.status = 'ACTIVE'
+                      AND NOT EXISTS (
+                            SELECT 1
+                            FROM friendships f
+                            WHERE f.status = 'BLOCKED'
+                              AND f.user_low_id = LEAST(p.author_id, :viewerId)
+                              AND f.user_high_id = GREATEST(p.author_id, :viewerId)
+                          )
+                    """,
+            nativeQuery = true
+    )
+    Page<PostSummaryProjection> findUserGroupPosts(
+            @Param("groupId") UUID groupId,
+            @Param("viewerId") UUID viewerId,
+            Pageable pageable
+    );
+
+    // Tìm kiếm bài viết trong Nhóm cộng đồng cho USER: dùng GIN pg_trgm trên posts(body) và loại trừ chặn 2 chiều BLOCKED
+    @Query(
+            value = """
+                    SELECT p.id AS id,
+                           p.author_id AS authorId,
+                           u.username AS authorUsername,
+                           pr.display_name AS authorDisplayName,
+                           pr.avatar_url AS authorAvatarUrl,
+                           u.status AS authorStatus,
+                           p.shared_post_id AS sharedPostId,
+                           p.group_id AS groupId,
+                           g.name AS groupName,
+                           g.privacy AS groupPrivacy,
+                           g.status AS groupStatus,
+                           p.body AS body,
+                           p.content_revision AS contentRevision,
+                           p.decision_version AS decisionVersion,
+                           p.visibility_status AS visibilityStatus,
+                           p.review_status AS reviewStatus,
+                           p.risk_tier AS riskTier,
+                           p.view_count AS viewCount,
+                           p.created_at AS createdAt,
+                           p.updated_at AS updatedAt
+                    FROM posts p
+                    JOIN groups g ON g.id = p.group_id
+                    JOIN users u ON u.id = p.author_id
+                    LEFT JOIN profiles pr ON pr.user_id = p.author_id
+                    WHERE p.group_id = :groupId
+                      AND g.status = 'ACTIVE'
+                      AND p.visibility_status IN ('PUBLISHED', 'PUBLISHED_FLAGGED')
+                      AND u.status = 'ACTIVE'
+                      AND p.body ILIKE :pattern
+                      AND NOT EXISTS (
+                            SELECT 1
+                            FROM friendships f
+                            WHERE f.status = 'BLOCKED'
+                              AND f.user_low_id = LEAST(p.author_id, :viewerId)
+                              AND f.user_high_id = GREATEST(p.author_id, :viewerId)
+                          )
+                    ORDER BY p.created_at DESC, p.id DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(*)
+                    FROM posts p
+                    JOIN groups g ON g.id = p.group_id
+                    JOIN users u ON u.id = p.author_id
+                    WHERE p.group_id = :groupId
+                      AND g.status = 'ACTIVE'
+                      AND p.visibility_status IN ('PUBLISHED', 'PUBLISHED_FLAGGED')
+                      AND u.status = 'ACTIVE'
+                      AND p.body ILIKE :pattern
+                      AND NOT EXISTS (
+                            SELECT 1
+                            FROM friendships f
+                            WHERE f.status = 'BLOCKED'
+                              AND f.user_low_id = LEAST(p.author_id, :viewerId)
+                              AND f.user_high_id = GREATEST(p.author_id, :viewerId)
+                          )
+                    """,
+            nativeQuery = true
+    )
+    Page<PostSummaryProjection> findUserGroupPostsByQuery(
+            @Param("groupId") UUID groupId,
+            @Param("viewerId") UUID viewerId,
+            @Param("pattern") String pattern,
+            Pageable pageable
+    );
+
     @Query(
             value = """
                     SELECT COUNT(*)
