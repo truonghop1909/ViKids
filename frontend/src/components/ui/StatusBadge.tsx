@@ -1,12 +1,7 @@
 import type { ReactNode } from "react";
+import type { VisibilityStatus } from "@/lib/types/content";
 
-export type VisibilityStatus =
-  | "PENDING_MODERATION"
-  | "PUBLISHED"
-  | "PUBLISHED_FLAGGED"
-  | "HELD_FOR_REVIEW"
-  | "HIDDEN"
-  | "DELETED_BY_AUTHOR";
+export type { VisibilityStatus };
 
 export interface VisibilityStatusMeta {
   label: string;

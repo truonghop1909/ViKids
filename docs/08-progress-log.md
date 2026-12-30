@@ -26,6 +26,42 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-30 11:05] — `P2-11` (`FE`) — Hạ tầng API Client, Types, Auth/RBAC tách biệt vai trò, Login/Register & CSP
+- **Phạm vi / Tầng:** `FE` / `DOC`
+- **Đã hoàn thành:**
+  - **Cấu hình Security Headers & CSP (`frontend/next.config.ts`, `RULE-S04`):**
+    - Thiết lập `Content-Security-Policy` đọc origin Social API động từ `NEXT_PUBLIC_API_BASE_URL` (mặc định `http://localhost:8080` & `http://127.0.0.1:8080`, chỉ mở `'unsafe-eval'` và `ws: wss:` ở môi trường non-production cho Next.js HMR; tuyệt đối không mở cổng AI Service hay lộ token nội bộ), cùng `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` và `Permissions-Policy`.
+  - **Kiểu dữ liệu TypeScript (`strict: true`, 0 `any`) & Tầng gọi API (`src/lib/` + `src/hooks/useIdempotencyKey.ts`):**
+    - Tạo đủ 6 file interface khớp 100% Backend DTO `camelCase` và `docs/04-api-contracts.md` (`types/{auth,content,social,group,moderation,events}.ts`), đồng bộ `VisibilityStatus` với `StatusBadge.tsx`.
+    - Xây dựng `api-client.ts` (chuẩn hóa `API_ORIGIN`/`API_V1_BASE` dù có hay không có `/api/v1`, hỗ trợ JSON & `FormData`, tự gắn `Authorization: Bearer`, `X-Request-Id`, `Idempotency-Key`, parse `{ error, message, timestamp }` & header `Retry-After` cho `429`, lớp `ApiError`, bảng Việt hóa toàn bộ mã lỗi thân thiện học sinh, và hook `registerUnauthorizedHandler` tự dọn phiên khi `401` ngoài `/auth/login`).
+    - Tạo `endpoints.ts` phủ toàn bộ nhóm API (`healthApi`, `authApi`, `userApi`, `feedApi`, `postApi`, `mediaApi`, `commentApi`, `friendApi`, `chatApi`, `groupApi`, `moderationApi`, `eventsApi`), cùng `presets.ts` (đồng bộ `ProfilePresets.java`), `formatters.ts` (`vi-VN`) và `useIdempotencyKey.ts`.
+  - **Quản lý phiên, Bảo vệ tuyến đường không kế thừa (`RULE-S01`) & Thanh điều hướng:**
+    - Tạo `AuthProvider.tsx` & `useAuth.ts`: tự xác thực phiên qua `GET /api/v1/auth/me` khi khởi động (tự dọn phiên sạch khi `401`/`403` hoặc `status !== "ACTIVE"`), đăng ký auto-logout `401`, đồng bộ đăng xuất/đổi phiên đa tab qua sự kiện `storage`, và gọi best-effort `POST /api/v1/auth/logout` trước khi dọn storage.
+    - Tạo `RoleGuard.tsx`: tách biệt tuyệt đối 3 vai trò không kế thừa (`USER` → `/`, `MODERATOR` → `/moderation/queue`, `ADMIN` → `/admin/users`), hỗ trợ `allowGuest` cho trang đọc công khai (vẫn tự điều hướng `MODERATOR`/`ADMIN` về khu vực riêng), chống Open Redirect qua `sanitizeNextPath`.
+    - Nâng cấp `Navbar.tsx` giữ nhận diện ViKids, responsive mobile menu và ẩn hoàn toàn menu chéo vai trò (chừa sẵn slot `unreadMessagesCount` cho `P2-13`), bọc `AuthProvider` tại `app/layout.tsx`, bọc `<RoleGuard allowedRoles={["USER"]} allowGuest>` tại `app/page.tsx`, và dựng 2 trang đích tối thiểu `/moderation/queue` & `/admin/users` tránh 404 sau đăng nhập `mod1`/`mod2`/`admin`.
+  - **Giao diện Đăng nhập & Đăng ký thân thiện học sinh (`features/auth/` & `app/(auth)/`):**
+    - Xây dựng `LoginForm.tsx` + `(auth)/login/page.tsx` (bọc `<Suspense>` chuẩn Next.js 15, hiện/ẩn mật khẩu, đếm ngược `429 Retry-After`, giữ nguyên input khi lỗi, chỉ redirect `next` khi an toàn và khớp đúng khu vực vai trò vừa đăng nhập, kèm hộp điền nhanh 5 tài khoản mẫu chỉ hiện ở `NODE_ENV === "development"`).
+    - Xây dựng `RegisterForm.tsx` + `(auth)/register/page.tsx` gọn nhẹ đúng hợp đồng (`displayName`, `username`, `email`, `password`, `confirmPassword`), validate client tiếng Việt (chặn tên hệ thống `me`/`search`) và điều hướng ngay sang `/` sau khi đăng ký thành công.
+  - **Gia cố hậu Review độc lập (`LoginForm.tsx`, `AuthProvider.tsx`, `RoleGuard.tsx`, `api-client.ts`, `next.config.ts`, `endpoints.ts`):**
+    - Giữ nguyên tham số `next` hợp lệ sau đăng nhập bằng cách dùng chung `resolvePostLoginRoute` trong `useEffect` (thêm `rawNext` vào deps) kết hợp `redirectingAfterLoginRef` chống gọi trùng 2 lần `router.replace`.
+    - Ngăn nuốt lỗi tài khoản `SUSPENDED` trong `AuthProvider.establishSession` (kiểm tra `summary.status !== "ACTIVE"` trước khi lưu token, chỉ bọc riêng `authApi.getMe(accessToken)` trong `try/catch`, kiểm tra `me.status !== "ACTIVE"` sau `try/catch` để `clearLocalSession()` và `throw`) đồng thời bỏ reset `handlingUnauthorizedRef` sớm bằng `queueMicrotask` (chỉ reset khi ở `/login` hoặc thiết lập phiên mới).
+    - Gia cố chống Open Redirect và vượt kiểm tra khu vực vai trò cho `next`: `sanitizeNextPath` chặn ký tự điều khiển ASCII (`[\u0000-\u001F\u007F]`) & `\`, chuẩn hóa qua `new URL(..., "https://vikids.invalid")` kiểm tra `origin`, decode an toàn `pathname` chặn `\`/`..`/`//` và `/login*`/`/register*`; `isPathAllowedForRole` parse WHATWG URL + decode + lowercase `pathname` trước khi so sánh `/moderation` và `/admin` (chặn bypass qua `#hash`, `..`, `%61dmin`).
+    - Giữ thông báo tài khoản bị tạm khóa tại `/auth/login` trong `buildFriendlyErrorMessage` (vẫn giữ câu lỗi chung chống User Enumeration khi sai tên đăng nhập/mật khẩu), xác thực scheme `http:`/`https:` trong `resolveApiOrigins` của `next.config.ts`, và tự sinh mặc định `Idempotency-Key` (`generateUuidV4()`) cho `postApi.createPost`, `commentApi.createComment`, `chatApi.sendMessage`.
+- **Tệp thay đổi chính:**
+  - `frontend/next.config.ts`, `frontend/src/app/layout.tsx`, `frontend/src/app/page.tsx`
+  - `frontend/src/lib/types/{auth,content,social,group,moderation,events}.ts`
+  - `frontend/src/lib/{api-client,endpoints,presets,formatters}.ts`
+  - `frontend/src/hooks/{useAuth,useIdempotencyKey}.ts`
+  - `frontend/src/components/providers/AuthProvider.tsx`, `frontend/src/components/layout/{Navbar,RoleGuard}.tsx`, `frontend/src/components/ui/StatusBadge.tsx`
+  - `frontend/src/features/auth/{LoginForm,RegisterForm}.tsx`, `frontend/src/app/(auth)/{login,register}/page.tsx`, `frontend/src/app/moderation/queue/page.tsx`, `frontend/src/app/admin/users/page.tsx`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `npx tsc --noEmit` tại `frontend/`: **PASS (`0` lỗi)**.
+  - `npm run build` (`next build`, Next.js 15.2.4) tại `frontend/`: **PASS (`0` lỗi, prerender thành công 10/10 route gồm `/`, `/login`, `/register`, `/moderation/queue`, `/admin/users`)**.
+  - Quét guardrail CI (`any`, token nội bộ, cổng AI/DB trong `frontend/`): **0 vi phạm**.
+- **Bước tiếp theo:**
+  - Triển khai `P2-12` (`FE`) — Social Feed (`/`), `PostComposer` (text + tối đa 4 ảnh tự nén `<= 5MB`), `PostCard` (Optimistic Like, Share modal) và trang Chi tiết bài viết (`/posts/[postId]`) kèm `CommentTree` responsive.
+
 ### [2026-12-30 10:17] — `P2-14` (`BE`) — Nhóm cộng đồng (`groups`), Phân quyền Lớp 3 `group_role_permissions` & Đủ 3 Phạm vi Tìm kiếm `?q=`
 - **Phạm vi / Tầng:** `BE` / `DOC`
 - **Đã hoàn thành:**
