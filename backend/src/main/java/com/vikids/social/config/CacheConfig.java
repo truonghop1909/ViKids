@@ -33,6 +33,9 @@ public class CacheConfig {
     public static final String CACHE_FRIEND_IDS = "friendIds";
     public static final String CACHE_BLOCKED_USER_IDS = "blockedUserIds";
     public static final String CACHE_GROUP_ROLE_PERMISSIONS = "groupRolePermissions";
+    // Chỉ cache ma trận 10 quyền tĩnh của Nhóm chat (conversation_role_permissions);
+    // tuyệt đối KHÔNG cache danh sách hội thoại hay nội dung tin nhắn (RULE-S07 / RULE-P01)
+    public static final String CACHE_CONVERSATION_ROLE_PERMISSIONS = "conversationRolePermissions";
 
     @Bean
     public CacheManager cacheManager(ViKidsProperties properties) {
@@ -57,7 +60,8 @@ public class CacheConfig {
                 buildCache(CACHE_POST_DETAILS, 5_000, Duration.ofMinutes(3)),
                 buildCache(CACHE_FRIEND_IDS, 10_000, Duration.ofMinutes(5)),
                 buildCache(CACHE_BLOCKED_USER_IDS, 10_000, Duration.ofMinutes(5)),
-                buildCache(CACHE_GROUP_ROLE_PERMISSIONS, 100, Duration.ofMinutes(30))
+                buildCache(CACHE_GROUP_ROLE_PERMISSIONS, 100, Duration.ofMinutes(30)),
+                buildCache(CACHE_CONVERSATION_ROLE_PERMISSIONS, 100, Duration.ofMinutes(30))
         ));
         return manager;
     }

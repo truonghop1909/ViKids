@@ -43,6 +43,8 @@ public interface MediaFileRepository extends JpaRepository<MediaFileEntity, UUID
 
         UUID getConversationId();
 
+        String getConversationType();
+
         UUID getSenderId();
 
         String getVisibilityStatus();
@@ -169,10 +171,12 @@ public interface MediaFileRepository extends JpaRepository<MediaFileEntity, UUID
             value = """
                     SELECT dm.id AS messageId,
                            dm.conversation_id AS conversationId,
+                           c.type AS conversationType,
                            dm.sender_id AS senderId,
                            dm.visibility_status AS visibilityStatus,
                            dm.review_status AS reviewStatus
                     FROM direct_messages dm
+                    JOIN conversations c ON c.id = dm.conversation_id
                     WHERE dm.media_id = :mediaId
                     LIMIT 1
                     """,

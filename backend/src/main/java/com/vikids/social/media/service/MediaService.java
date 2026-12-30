@@ -1,7 +1,9 @@
 package com.vikids.social.media.service;
 
 import com.vikids.social.auth.dto.AuthDtos.AuthenticatedUser;
+import com.vikids.social.chat.security.ConversationPermissionGuard;
 import com.vikids.social.common.HashUtils;
+import com.vikids.social.common.enums.ConversationType;
 import com.vikids.social.common.enums.GroupPrivacy;
 import com.vikids.social.common.enums.GroupStatus;
 import com.vikids.social.common.enums.ReviewStatus;
@@ -83,6 +85,7 @@ public class MediaService {
     private final MediaStorageService mediaStorageService;
     private final MediaFileRepository mediaFileRepository;
     private final GroupPermissionGuard groupPermissionGuard;
+    private final ConversationPermissionGuard conversationPermissionGuard;
     private final TransactionTemplate transactionTemplate;
 
     public MediaService(
@@ -90,12 +93,14 @@ public class MediaService {
             MediaStorageService mediaStorageService,
             MediaFileRepository mediaFileRepository,
             GroupPermissionGuard groupPermissionGuard,
+            ConversationPermissionGuard conversationPermissionGuard,
             PlatformTransactionManager transactionManager
     ) {
         this.imageCompressionService = imageCompressionService;
         this.mediaStorageService = mediaStorageService;
         this.mediaFileRepository = mediaFileRepository;
         this.groupPermissionGuard = groupPermissionGuard;
+        this.conversationPermissionGuard = conversationPermissionGuard;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         // Luôn tách transaction lưu media_files độc lập để rollback rơi đúng khối catch xóa tệp bù của upload(...)
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -250,7 +255,7 @@ public class MediaService {
         }
     }
 
-    // Nhánh 3: Ảnh gắn tin nhắn (DIRECT & GROUP) — chỉ thành viên hiện tại không bị BLOCKED; khóa chặt HELD_FOR_REVIEW/HIDDEN (RULE-S07)
+    // Nhánh 3: Ảnh gắn tin nhắn (DIRECT & GROUP) — chỉ thành viên hiện tại không bị BLOCKED (kèm Lớp 3 CHAT_GROUP_MESSAGE:READ cho GROUP); khóa chặt HELD_FOR_REVIEW/HIDDEN (RULE-S07)
     private void authorizeDirectMessageMedia(DirectMessageMediaContextProjection dm, AuthenticatedUser viewer) {
         if (isModerator(viewer)) {
             requireModeratorEvidenceAccess(dm.getReviewStatus());
@@ -261,9 +266,20 @@ public class MediaService {
             throw new ResourceNotFoundException("Không tìm thấy tệp ảnh");
         }
 
-        boolean participant = mediaFileRepository.isConversationParticipant(dm.getConversationId(), viewer.userId());
-        if (!participant) {
-            throw new ResourceNotFoundException("Không tìm thấy tệp ảnh");
+        if (ConversationType.GROUP.name().equals(dm.getConversationType())) {
+            if (!conversationPermissionGuard.hasPermission(
+                    dm.getConversationId(),
+                    viewer.userId(),
+                    ConversationPermissionGuard.FUNC_CHAT_GROUP_MESSAGE,
+                    ConversationPermissionGuard.CMD_READ
+            )) {
+                throw new ResourceNotFoundException("Không tìm thấy tệp ảnh");
+            }
+        } else {
+            boolean participant = mediaFileRepository.isConversationParticipant(dm.getConversationId(), viewer.userId());
+            if (!participant) {
+                throw new ResourceNotFoundException("Không tìm thấy tệp ảnh");
+            }
         }
 
         if (!viewer.userId().equals(dm.getSenderId())
