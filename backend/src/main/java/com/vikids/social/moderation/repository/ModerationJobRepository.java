@@ -77,4 +77,60 @@ public interface ModerationJobRepository extends JpaRepository<ModerationJobEnti
             @Param("currentRevision") int currentRevision,
             @Param("now") OffsetDateTime now
     );
+
+    // Pha 1 (Short TX - Claim): chọn và khóa lô job sẵn sàng bằng FOR UPDATE SKIP LOCKED để chạy song song an toàn (RULE-D04)
+    @Query(
+            value = """
+                    SELECT *
+                    FROM moderation_jobs
+                    WHERE status = 'QUEUED'
+                       OR (status = 'RETRY_WAIT' AND (next_retry_at IS NULL OR next_retry_at <= :now))
+                    ORDER BY created_at ASC
+                    LIMIT :batchSize
+                    FOR UPDATE SKIP LOCKED
+                    """,
+            nativeQuery = true
+    )
+    List<ModerationJobEntity> claimNextBatchForUpdateSkipLocked(
+            @Param("batchSize") int batchSize,
+            @Param("now") OffsetDateTime now
+    );
+
+    // Thu hồi các job PROCESSING bị kẹt quá lease_until (tận dụng partial index idx_jobs_processing_lease - RULE-D04)
+    @Query(
+            value = """
+                    SELECT *
+                    FROM moderation_jobs
+                    WHERE status = 'PROCESSING'
+                      AND lease_until IS NOT NULL
+                      AND lease_until < :now
+                    ORDER BY lease_until ASC
+                    LIMIT :batchSize
+                    FOR UPDATE SKIP LOCKED
+                    """,
+            nativeQuery = true
+    )
+    List<ModerationJobEntity> findExpiredProcessingJobsForUpdateSkipLocked(
+            @Param("batchSize") int batchSize,
+            @Param("now") OffsetDateTime now
+    );
+
+    // Pha 3 (Short TX - Persist): khóa hàng và xác nhận job vẫn đang PROCESSING đúng claim_token trước khi chốt kết quả
+    @Query(
+            value = """
+                    SELECT *
+                    FROM moderation_jobs
+                    WHERE id = :id
+                      AND status = 'PROCESSING'
+                      AND claim_token = :claimToken
+                    FOR UPDATE
+                    """,
+            nativeQuery = true
+    )
+    Optional<ModerationJobEntity> findProcessingByIdAndClaimTokenForUpdate(
+            @Param("id") UUID id,
+            @Param("claimToken") UUID claimToken
+    );
+
+    boolean existsByIdAndStatusAndClaimToken(UUID id, String status, UUID claimToken);
 }

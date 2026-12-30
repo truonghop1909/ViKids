@@ -8,6 +8,7 @@ import java.util.List;
 public record ViKidsProperties(
         Cors cors,
         Ai ai,
+        Worker worker,
         Jwt jwt,
         Security security,
         RateLimit rateLimit,
@@ -21,6 +22,18 @@ public record ViKidsProperties(
             String token,
             int connectTimeoutMs,
             int readTimeoutMs
+    ) {}
+
+    public record Worker(
+            boolean pollingEnabled,
+            long pollDelayMs,
+            int batchSize,
+            int leaseSeconds,
+            long leaseRecoveryDelayMs,
+            // Số lần retry sau lần chạy đầu tiên (3 mốc backoff 5s -> 15s -> 30s; tổng tối đa 4 lượt chạy trước FAILED_PERMANENTLY)
+            int maxAttempts,
+            int circuitBreakerFailureThreshold,
+            int maxPollBackoffSeconds
     ) {}
 
     public record Jwt(

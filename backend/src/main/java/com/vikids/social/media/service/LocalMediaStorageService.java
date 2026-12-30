@@ -104,6 +104,35 @@ public class LocalMediaStorageService implements MediaStorageService {
     }
 
     @Override
+    public String resolveLocalPath(String storagePath) {
+        Path resolved = resolveSafePath(storagePath);
+        if (Files.isSymbolicLink(resolved)) {
+            throw new BadRequestException("Đường dẫn tệp ảnh không hợp lệ");
+        }
+        Path relative = rootDir.relativize(resolved);
+        Path canonicalCandidate = realRootDir.resolve(relative).normalize();
+        if (!canonicalCandidate.startsWith(realRootDir) || canonicalCandidate.equals(realRootDir)) {
+            throw new BadRequestException("Đường dẫn tệp ảnh không hợp lệ");
+        }
+        if (Files.exists(canonicalCandidate, LinkOption.NOFOLLOW_LINKS)) {
+            if (Files.isSymbolicLink(canonicalCandidate)
+                    || !Files.isRegularFile(canonicalCandidate, LinkOption.NOFOLLOW_LINKS)) {
+                throw new BadRequestException("Đường dẫn tệp ảnh không hợp lệ");
+            }
+            try {
+                Path realPath = canonicalCandidate.toRealPath();
+                if (!realPath.startsWith(realRootDir) || realPath.equals(realRootDir)) {
+                    throw new BadRequestException("Đường dẫn tệp ảnh không hợp lệ");
+                }
+                return realPath.toString();
+            } catch (IOException ex) {
+                throw new BadRequestException("Đường dẫn tệp ảnh không hợp lệ");
+            }
+        }
+        return canonicalCandidate.toString();
+    }
+
+    @Override
     public boolean deleteIfExists(String storagePath) {
         if (storagePath == null || storagePath.isBlank()) {
             return false;
@@ -136,9 +165,14 @@ public class LocalMediaStorageService implements MediaStorageService {
         if (storagePath == null || storagePath.isBlank()) {
             throw new BadRequestException("Đường dẫn tệp ảnh không hợp lệ");
         }
+        final Path inputPath;
         final Path candidate;
         try {
-            candidate = rootDir.resolve(storagePath).normalize();
+            inputPath = Paths.get(storagePath);
+            if (inputPath.isAbsolute() || inputPath.getRoot() != null) {
+                throw new BadRequestException("Đường dẫn tệp ảnh không hợp lệ");
+            }
+            candidate = rootDir.resolve(inputPath).normalize();
         } catch (InvalidPathException ex) {
             throw new BadRequestException("Đường dẫn tệp ảnh không hợp lệ");
         }

@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -209,6 +211,62 @@ public interface CommentRepository extends JpaRepository<CommentEntity, UUID> {
             @Param("commentId") UUID commentId,
             @Param("contentRevision") int contentRevision,
             @Param("decisionVersion") int decisionVersion
+    );
+
+    // Projection tối giản phục vụ ContextBuilderService (giữ nguyên body gốc, không JOIN profiles/JSONB - RULE-P01 / RULE-A06)
+    interface CommentContextProjection {
+        UUID getId();
+
+        UUID getAuthorId();
+
+        UUID getParentId();
+
+        String getBody();
+
+        String getVisibilityStatus();
+
+        Instant getCreatedAt();
+    }
+
+    @Query(
+            value = """
+                    SELECT c.id AS id,
+                           c.author_id AS authorId,
+                           c.parent_id AS parentId,
+                           c.body AS body,
+                           c.visibility_status AS visibilityStatus,
+                           c.created_at AS createdAt
+                    FROM comments c
+                    WHERE c.id = :commentId
+                    """,
+            nativeQuery = true
+    )
+    Optional<CommentContextProjection> findContextById(@Param("commentId") UUID commentId);
+
+    // Tận dụng chỉ mục idx_comments_post (post_id, created_at ASC, id ASC) quét ngược lấy tối đa N bình luận gần nhất trước/bằng mục tiêu
+    @Query(
+            value = """
+                    SELECT c.id AS id,
+                           c.author_id AS authorId,
+                           c.parent_id AS parentId,
+                           c.body AS body,
+                           c.visibility_status AS visibilityStatus,
+                           c.created_at AS createdAt
+                    FROM comments c
+                    WHERE c.post_id = :postId
+                      AND c.id <> :targetCommentId
+                      AND c.visibility_status <> 'DELETED_BY_AUTHOR'
+                      AND c.created_at <= :targetCreatedAt
+                    ORDER BY c.created_at DESC, c.id DESC
+                    LIMIT :limit
+                    """,
+            nativeQuery = true
+    )
+    List<CommentContextProjection> findRecentContextComments(
+            @Param("postId") UUID postId,
+            @Param("targetCommentId") UUID targetCommentId,
+            @Param("targetCreatedAt") OffsetDateTime targetCreatedAt,
+            @Param("limit") int limit
     );
 
     // Kiểm tra bình luận bị Chủ nhóm ẩn theo nội quy nhóm ở decision_version hiện tại (docs/02 Mục 4.4)
