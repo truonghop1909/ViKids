@@ -26,6 +26,33 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-30 15:07] — `P3-01` (`BE`) — Chuẩn hóa 100% Publish-First, `ModerationJobEnqueueService`, khóa `PESSIMISTIC_WRITE` & Kiểm chứng nguyên tử 3 bảng
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Chuẩn hóa enqueue & supersede bất đồng bộ tại `moderation/service/ModerationJobEnqueueService.java` & mở rộng `ModerationJobRepository.java`:**
+    - Triển khai `enqueueForContent(entityType, entityId, contentRevision, expectedDecisionVersion, policyVersion, now)` cùng các hàm tiện ích `enqueueForPost`, `enqueueForComment`, `enqueueForDirectMessage` và `supersedePendingJobsForRemovedContent(...)` gắn `@Transactional(propagation = Propagation.MANDATORY)` (bắt buộc tham gia transaction hiện có của nghiệp vụ gọi để bảo toàn tính nguyên tử 3 bảng theo `RULE-A02`).
+    - Khi `contentRevision > 1` (từ `PATCH`), tự động gọi `supersedePendingJobsForOlderRevisions(...)` chuyển các job cũ còn `QUEUED`/`RETRY_WAIT` sang `status = 'SUCCEEDED'`, `outcome = 'STALE_IGNORED'`, `claim_token = NULL`, `lease_until = NULL`, `next_retry_at = NULL` (dọn phòng vệ dấu vết lease cũ từ `RETRY_WAIT`, tuyệt đối không chạm `status = 'PROCESSING'` để `P3-04` Stale Guard xử lý an toàn).
+    - Bổ sung `supersedePendingJobsUpToRevision(...)` (`contentRevision <= :currentRevision`, giữ nguyên `PROCESSING`) được gọi qua `ModerationJobEnqueueService.supersedePendingJobsForRemovedContent(...)` ngay trong cùng `@Transactional` của `PostService.deletePost` và `CommentService.deleteComment` (cả nhánh tác giả xóa mềm `DELETED_BY_AUTHOR` lẫn chủ nhóm ẩn `HIDDEN`) để Worker không tốn lượt gọi AI cho nội dung đã xóa/ẩn.
+    - Bảo vệ idempotent theo partial unique index `uq_jobs_active_revision` qua `findActiveJobForRevision(...)`, ánh xạ an toàn `X-Request-Id` từ `MDC` sang `moderation_jobs.request_id` và **bọc thao tác `INSERT INTO moderation_jobs` bằng JDBC `SAVEPOINT`** trên cùng kết nối transaction hiện tại để chống TOCTOU khi 2 request song song gửi trùng UUID `X-Request-Id` (nếu vấp riêng `uq_jobs_request_id` thì rollback về savepoint và thử lại đúng 1 lần với `UUID.randomUUID()` mới; vẫn giữ nguyên hành vi trả job cũ với `uq_jobs_active_revision`, không nuốt lỗi khác và bảo toàn rollback của transaction ngoài).
+    - Refactor `PostService`, `CommentService` và `ChatService` (nhánh `DIRECT_MESSAGE` có ảnh ở cả `DIRECT` & `GROUP`; tin nhắn thuần văn bản tiếp tục không tạo job/audit theo `RULE-S07`) dùng chung `ModerationJobEnqueueService`, loại bỏ hoàn toàn code lặp `resolveUniqueJobRequestId()`.
+  - **Gia cố đồng thời `PESSIMISTIC_WRITE` cho `PATCH` & `DELETE`:**
+    - Bổ sung `findByIdForUpdate` (`@Lock(LockModeType.PESSIMISTIC_WRITE)`) vào `PostRepository` và `CommentRepository`, áp dụng cho cả `updatePost`/`deletePost` (`PostService`) và `updateComment`/`deleteComment` (`CommentService`) để tuần tự hóa ghi đồng thời (chống lost update giữa `PATCH`/`PATCH` và `PATCH`/`DELETE`, tránh đụng `uq_jobs_active_revision`) và đồng bộ thứ tự khóa với `ModerationWorker` ở `P3-03`.
+    - Xác minh 100% đường tạo mới `Post` & `Comment` lưu ngay `visibility_status = PUBLISHED` (không còn đường nào dùng `PENDING_MODERATION`), `PATCH` giữ nguyên `PUBLISHED` hoặc `PUBLISHED_FLAGGED` (chặn `HELD_FOR_REVIEW`/`HIDDEN`/`DELETED_BY_AUTHOR` bằng `409`), và ghi đồng thời thực thể + `ModerationJob (QUEUED)` + `AuditLog` trong cùng 1 transaction.
+  - **Bổ sung bộ Integration Test `PublishFirstTransactionIntegrationTest.java` (10 kịch bản):** Phủ đủ tạo `Post` (thường, ảnh, chia sẻ, nhóm), tạo `Comment` (gốc & reply), đối chiếu `DIRECT_MESSAGE` cho cả `DIRECT` lẫn `GROUP` (text thuần 0 job / 0 audit vs ảnh tạo đủ job `QUEUED` + audit), `PATCH` trên `PUBLISHED_FLAGGED` khớp `expected_decision_version` & cấm `PATCH` (`409`) trên `HELD_FOR_REVIEW`/`HIDDEN`/`DELETED_BY_AUTHOR`, supersede `QUEUED`/`RETRY_WAIT` (dọn sạch `claim_token`/`lease_until`/`next_retry_at`) & giữ nguyên `PROCESSING` cho cả `PATCH` lẫn `DELETE` (tác giả xóa mềm + chủ nhóm ẩn), fallback/tránh trùng `X-Request-Id` tuần tự & **2 request song song gửi trùng `X-Request-Id` phục hồi qua `SAVEPOINT`** (`201` cả hai, sinh 2 `request_id` khác nhau), `uq_jobs_active_revision` + `Propagation.MANDATORY`, rollback nguyên tử 3 bảng khi `AuditService`/`ModerationJobEnqueueService` lỗi (gồm gửi lại `dmMediaId` thành công sau rollback và rollback `deletePost`/`deleteComment` giữ nguyên job `QUEUED`), và 2 request `PATCH` song song tuần tự hóa bằng `PESSIMISTIC_WRITE` kèm đủ 2 bản ghi `audit_logs` (`rev = 2, 3`).
+  - **Cập nhật tài liệu & tách nhánh Git:** Đồng bộ `docs/06-project-structure.md`, đánh dấu `[x] P3-01` & chuyển Chặng 3 sang `🚧 Đang thực hiện` trong `docs/07-implementation-tasks.md`, tách nhánh công việc `feat/be-p3-01-publish-first-enqueue` từ `dev`.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/java/com/vikids/social/moderation/service/ModerationJobEnqueueService.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/moderation/repository/ModerationJobRepository.java`
+  - `backend/src/main/java/com/vikids/social/post/PostRepository.java`, `backend/src/main/java/com/vikids/social/post/PostService.java`
+  - `backend/src/main/java/com/vikids/social/comment/repository/CommentRepository.java`, `backend/src/main/java/com/vikids/social/comment/service/CommentService.java`
+  - `backend/src/main/java/com/vikids/social/chat/service/ChatService.java`
+  - `backend/src/test/java/com/vikids/social/moderation/PublishFirstTransactionIntegrationTest.java` *(mới)*
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **PASS (`116/116` tests, 0 failures, 0 errors, 0 skipped — tăng +10 test mới từ `PublishFirstTransactionIntegrationTest`)**.
+- **Bước tiếp theo:**
+  - `P3-02` `[BE]` — Xây dựng `ContextBuilderService` (gom bài viết gốc, bình luận cha, `@mention`, cửa sổ tối đa 15 bình luận gần nhất / 10 tin nhắn gần nhất cho DM bị báo cáo và danh sách ảnh `media_files`).
+
 ### [2026-12-30 12:40] — `P2-ACCEPTANCE` (`BE` / `FE` / `AI` / `DB` / `DOC`) — Nghiệm thu Chặng 2 (PASS)
 - **Phạm vi / Tầng:** `BE` / `FE` / `AI` / `DB` / `DOC`
 - **Đã hoàn thành:**

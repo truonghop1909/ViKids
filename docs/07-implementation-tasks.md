@@ -14,7 +14,7 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 | :--- | :--- | :--- | :---: |
 | **Chặng 1** | Base Project & Bộ tài liệu đồng bộ | Khung Next.js + Spring Boot + FastAPI + PostgreSQL + Bộ docs đồng bộ (gồm đặc tả Android `mobile/`) | ✅ Hoàn thành |
 | **Chặng 2** | Auth, RBAC, Mạng xã hội Lõi & Cộng đồng | Auth/JWT, Bài viết + Ảnh, Bình luận đa cấp, Like, Share, Kết bạn/Chặn, Chat 1–1 / Nhóm chat & Nhóm cộng đồng | ✅ Hoàn thành |
-| **Chặng 3** | Async Moderation Worker, Policy Engine & SSE | Hàng đợi bền vững, chống ghi đè, Policy `v1.0`, SSE ticket & cập nhật realtime | ⏳ Chưa bắt đầu |
+| **Chặng 3** | Async Moderation Worker, Policy Engine & SSE | Hàng đợi bền vững, chống ghi đè, Policy `v1.0`, SSE ticket & cập nhật realtime | 🚧 Đang thực hiện |
 | **Chặng 4** | AI Nhận diện Văn bản tiếng Việt & Ngữ cảnh/Bắt nạt | Baseline TF-IDF+SVM, ViSoBERT vs PhoBERT, từ cấm/tiếng lóng, Target & chuỗi hội thoại | ⏳ Chưa bắt đầu |
 | **Chặng 5** | Kiểm duyệt viên 24/7, Report, Appeal & Admin | Trạng thái Đang trực (`ON_DUTY`/`OFF_DUTY`), Auto-Dispatch (`V5`), Hàng chờ SLA, Claim/`queue/next`, `edge_case_tags`, Appeal & Admin | ⏳ Chưa bắt đầu |
 | **Chặng 6** | AI Hình ảnh Đa tín hiệu (OCR, NSFW/Bạo lực & Caption) | OCR chữ tiếng Việt trên ảnh/meme + Visual Safety pretrained (NSFW/bạo lực) + Hợp nhất Caption & Blur UI Mod | ⏳ Chưa bắt đầu |
@@ -110,7 +110,7 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 
 > **Mục tiêu:** Mọi bài viết (kể cả có ảnh, bài chia sẻ), bình luận và tin nhắn bị báo cáo đều hiển thị tức thì (100% Publish-First), được kiểm duyệt bất đồng bộ an toàn, tính điểm ưu tiên theo tác động (`priority_score`) và cập nhật trạng thái gần thời gian thực.
 
-- [ ] `P3-01` `[BE]` **(P0)** Bảo đảm tạo/sửa `Post` và `Comment` lưu ngay `visibility_status = 'PUBLISHED'` (100% Publish-First, không treo ở `PENDING_MODERATION`) đồng thời tạo `ModerationJob (QUEUED)` + `AuditLog` trong cùng 1 `@Transactional`.
+- [x] `P3-01` `[BE]` **(P0)** Bảo đảm tạo/sửa `Post` và `Comment` lưu ngay `visibility_status = 'PUBLISHED'` (100% Publish-First, không treo ở `PENDING_MODERATION`) đồng thời tạo `ModerationJob (QUEUED)` + `AuditLog` trong cùng 1 `@Transactional`.
 - [ ] `P3-02` `[BE]` **(P0)** Xây dựng `ContextBuilderService`: gom bài đăng gốc, bình luận cha, `@mention`, cửa sổ tối đa 15 bình luận gần nhất (hoặc 10 tin nhắn gần nhất nếu là `DIRECT_MESSAGE` bị báo cáo) và danh sách ảnh `media_files`.
 - [ ] `P3-03` `[BE]` **(P0)** Xây dựng `ModerationWorker`:
   - Lấy job bằng `FOR UPDATE SKIP LOCKED`, quản lý `claim_token`, `lease_until` và tác vụ thu hồi job bị kẹt quá lease; cấu hình `server.shutdown=graceful` và **tách thread pool giới hạn luồng riêng** cho `ModerationWorker` (không tranh luồng với HTTP API người dùng).
