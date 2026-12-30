@@ -14,6 +14,7 @@ class ProfanityMaskerTest {
         ViKidsProperties props = new ViKidsProperties(
                 new ViKidsProperties.Cors(List.of("http://localhost:3000")),
                 new ViKidsProperties.Ai("http://127.0.0.1:8000", "test-token", 3000, 15000),
+                new ViKidsProperties.Worker(false, 1000L, 5, 90, 30000L, 3, 3, 60),
                 new ViKidsProperties.Jwt("test-secret-at-least-32-bytes-long", 86400),
                 new ViKidsProperties.Security(5, 15),
                 new ViKidsProperties.RateLimit(true, 5, 3),

@@ -11,5 +11,8 @@ public interface MediaStorageService {
 
     Resource loadAsResource(String storagePath);
 
+    // Phân giải đường dẫn cục bộ an toàn (đã chống Path Traversal/symlink) cho AI multimodal (RULE-S05)
+    String resolveLocalPath(String storagePath);
+
     boolean deleteIfExists(String storagePath);
 }

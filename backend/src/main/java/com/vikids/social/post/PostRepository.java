@@ -67,6 +67,33 @@ public interface PostRepository extends JpaRepository<PostEntity, UUID> {
         long getCount();
     }
 
+    // Projection tối giản phục vụ ContextBuilderService (không JOIN profiles/JSONB - RULE-P01)
+    interface PostContextProjection {
+        UUID getId();
+
+        UUID getAuthorId();
+
+        String getBody();
+
+        String getVisibilityStatus();
+
+        Instant getCreatedAt();
+    }
+
+    @Query(
+            value = """
+                    SELECT p.id AS id,
+                           p.author_id AS authorId,
+                           p.body AS body,
+                           p.visibility_status AS visibilityStatus,
+                           p.created_at AS createdAt
+                    FROM posts p
+                    WHERE p.id = :postId
+                    """,
+            nativeQuery = true
+    )
+    Optional<PostContextProjection> findContextById(@Param("postId") UUID postId);
+
     // Khóa hàng bài viết khi PATCH/DELETE để tuần tự hóa ghi đồng thời và đồng bộ thứ tự khóa với ModerationWorker (RULE-A03)
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM PostEntity p WHERE p.id = :postId")

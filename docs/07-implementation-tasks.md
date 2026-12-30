@@ -111,8 +111,8 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 > **Mục tiêu:** Mọi bài viết (kể cả có ảnh, bài chia sẻ), bình luận và tin nhắn bị báo cáo đều hiển thị tức thì (100% Publish-First), được kiểm duyệt bất đồng bộ an toàn, tính điểm ưu tiên theo tác động (`priority_score`) và cập nhật trạng thái gần thời gian thực.
 
 - [x] `P3-01` `[BE]` **(P0)** Bảo đảm tạo/sửa `Post` và `Comment` lưu ngay `visibility_status = 'PUBLISHED'` (100% Publish-First, không treo ở `PENDING_MODERATION`) đồng thời tạo `ModerationJob (QUEUED)` + `AuditLog` trong cùng 1 `@Transactional`.
-- [ ] `P3-02` `[BE]` **(P0)** Xây dựng `ContextBuilderService`: gom bài đăng gốc, bình luận cha, `@mention`, cửa sổ tối đa 15 bình luận gần nhất (hoặc 10 tin nhắn gần nhất nếu là `DIRECT_MESSAGE` bị báo cáo) và danh sách ảnh `media_files`.
-- [ ] `P3-03` `[BE]` **(P0)** Xây dựng `ModerationWorker`:
+- [x] `P3-02` `[BE]` **(P0)** Xây dựng `ContextBuilderService`: gom bài đăng gốc, bình luận cha, `@mention`, cửa sổ tối đa 15 bình luận gần nhất (hoặc 10 tin nhắn gần nhất nếu là `DIRECT_MESSAGE` bị báo cáo) và danh sách ảnh `media_files`.
+- [x] `P3-03` `[BE]` **(P0)** Xây dựng `ModerationWorker`:
   - Lấy job bằng `FOR UPDATE SKIP LOCKED`, quản lý `claim_token`, `lease_until` và tác vụ thu hồi job bị kẹt quá lease; cấu hình `server.shutdown=graceful` và **tách thread pool giới hạn luồng riêng** cho `ModerationWorker` (không tranh luồng với HTTP API người dùng).
   - Gọi `AiModerationClient` ngoài DB transaction (HTTP Keep-Alive Pool, truyền `X-Request-Id`, connect timeout `3s`, read timeout `15s–60s`; cấu hình HikariCP để Worker không chiếm hết connection DB của API người dùng; tạm giãn chu kỳ poll theo backoff/circuit-breaker nhẹ khi `ai-service` lỗi liên tiếp).
   - Retry backoff (`5s → 15s → 30s`, tối đa 3 lần); hết lượt chuyển `FAILED_PERMANENTLY`, **giữ nguyên `PUBLISHED` (không ẩn oan)**, đặt `risk_tier = UNKNOWN`, `review_status = QUEUED` và tính lại `priority_score`.

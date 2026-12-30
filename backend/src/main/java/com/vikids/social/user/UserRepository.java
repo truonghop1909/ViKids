@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,6 +43,39 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
 
         String getStatus();
     }
+
+    interface UserMentionProjection {
+        UUID getId();
+
+        String getUsername();
+    }
+
+    // Batch giải @mention sang userId trong 1 truy vấn duy nhất (chỉ ánh xạ tài khoản ACTIVE mang đúng vai trò USER theo RULE-S01, không JOIN profiles/JSONB - RULE-P01)
+    @Query(
+            value = """
+                    SELECT u.id AS id,
+                           u.username AS username
+                    FROM users u
+                    WHERE LOWER(u.username) IN (:lowerUsernames)
+                      AND u.status = 'ACTIVE'
+                      AND EXISTS (
+                            SELECT 1
+                            FROM user_roles ur
+                            WHERE ur.user_id = u.id
+                              AND ur.role_code = 'USER'
+                          )
+                      AND NOT EXISTS (
+                            SELECT 1
+                            FROM user_roles ur_other
+                            WHERE ur_other.user_id = u.id
+                              AND ur_other.role_code <> 'USER'
+                          )
+                    """,
+            nativeQuery = true
+    )
+    List<UserMentionProjection> findActiveUserIdsByLowerUsernames(
+            @Param("lowerUsernames") Collection<String> lowerUsernames
+    );
 
     // Tìm danh sách USER ACTIVE khi không truyền từ khóa q (tách riêng khỏi nhánh ILIKE để giữ plan tối ưu và tránh tham số NULL)
     @Query(
