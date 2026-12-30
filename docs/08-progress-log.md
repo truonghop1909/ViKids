@@ -26,6 +26,42 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-30 11:28] — `P2-12` (`FE`) — Social Feed (`/`), `PostComposer` (nén ảnh Canvas <= 5MB), `PostCard`, `SharePostModal` & Chi tiết bài viết (`/posts/[postId]`) kèm `CommentTree` responsive
+- **Phạm vi / Tầng:** `FE` / `DOC`
+- **Đã hoàn thành:**
+  - **Tiện ích dùng chung tái sử dụng cho `P2-13` & `P2-15`:**
+    - Tạo `frontend/src/hooks/useDebounce.ts` (`useDebounce<T>(value, delayMs = 350)`).
+    - Tạo `frontend/src/lib/image-compression.ts` (`RULE-S05`): kiểm tra MIME (`image/jpeg`, `image/png`, `image/webp`) & trần DoS `20MB`, tự nén/resize ảnh `> 5MB` hoặc cạnh dài `> 2048px` xuống `<= 5MB` bằng HTML5 Canvas API thuần (giữ tỷ lệ khung hình, hạ chất lượng từng bước, tự chuyển PNG nặng sang JPEG nền trắng), giữ nguyên tệp gốc nếu đã đạt chuẩn để Backend luôn thực hiện xóa 100% EXIF/GPS.
+    - Tạo `frontend/src/components/ui/ProtectedMediaImage.tsx` (`RULE-S02`): tải ảnh `GET /api/v1/media/{id}` kèm `Authorization: Bearer` khi `requiresAuth = true` (nhóm `PRIVATE`, ảnh chat, v.v.), tự quản lý `URL.createObjectURL` / `URL.revokeObjectURL` tránh rò rỉ bộ nhớ, giữ tỷ lệ khung cố định chống nhảy layout và hiển thị khung thay thế gọn khi gặp `403`/`404`.
+  - **Bộ soạn, hiển thị, chia sẻ bài viết & Social Feed (`src/features/feed/` & `src/app/page.tsx`):**
+    - `PostComposer.tsx`: hỗ trợ tùy chọn `groupId`/`groupName` (tái sử dụng cho `GroupFeed` ở `P2-15`), nhập `body <= 5000` ký tự kèm bộ đếm, chọn tối đa `4` ảnh (preview thumbnail, gỡ từng ảnh, nén/upload `mediaApi.uploadImage`, nút thử lại riêng khi ảnh lỗi), dùng `useIdempotencyKey()` giữ nguyên key khi retry và `resetKey()` khi sửa nội dung/ảnh/nhóm hoặc sau khi đăng thành công (100% Publish-First).
+    - `SharePostModal.tsx`: tái sử dụng `Modal.tsx`, nhập caption tùy chọn `<= 5000` ký tự, xem trước bài viết gốc, chặn chia sẻ bài nhóm `PRIVATE` (`RULE-S02`), gọi `postApi.createPost` kèm `sharedPostId` & `Idempotency-Key`.
+    - `PostCard.tsx`: hiển thị tác giả (avatar preset + fallback chữ cái đầu), badge nhóm `PUBLIC`/`PRIVATE` link `/groups/[groupId]`, `StatusBadge` (6 màu chuẩn Mục 10), lưới `1`–`4` ảnh + lightbox `Modal`, khung `sharedPost` (kể cả `available === false` không rò rỉ dữ liệu ẩn), **Optimistic UI Thả tim** khóa re-entry + rollback chính xác khi lỗi API, **ẩn tuyệt đối nút Chia sẻ với nhóm `PRIVATE` / bài không công khai / Guest**, Sửa bài chỉ khi `canEdit === true` **prefill từ `rawBody ?? body`** (`RULE-A06` tránh ghi đè `***` vào DB), Xóa bài có xác nhận `Modal`, và khung bảo vệ an toàn cho `HELD_FOR_REVIEW` (không có nút *"Nhấn để xem"*) & `HIDDEN`.
+    - `FeedList.tsx` & `src/app/page.tsx`: bọc `<RoleGuard allowedRoles={["USER"]} allowGuest>`, tab `Tất cả` / `Bạn bè`, thanh tìm kiếm `?q=` debounce `350ms` kèm nút xóa nhanh & reset `page = 1`, Skeleton Loader 3 thẻ, `EmptyState`, trạng thái lỗi có nút Thử tải lại và `Pagination`.
+  - **Bình luận đa cấp responsive & trang Chi tiết bài viết (`src/features/comments/` & `src/app/posts/[postId]/page.tsx`):**
+    - `CommentForm.tsx`: nhập bình luận gốc hoặc phản hồi (`parentId`, badge *"Đang trả lời @username"* + nút Hủy), validate `<= 2000` ký tự, dùng `useIdempotencyKey()` + `commentApi.createComment`.
+    - `CommentTree.tsx`: dựng cây từ mảng phẳng `CommentResponse[]` theo `parentId` (giữ thứ tự thời gian, tự nâng nhánh con khi bình luận cha bị ẩn/xóa không làm mất phản hồi), giới hạn thụt lề trực quan `visualDepth = min(depth, 3)` (`ml-0`, `ml-4 sm:ml-6`, `ml-8 sm:ml-12`, `ml-10 sm:ml-16` xếp ngang hàng không cộng dồn margin) kèm thẻ `@parentAuthorUsername` ở cấp sâu hơn, nút *"Xem thêm X phản hồi"* / *"Thu gọn phản hồi"*, Optimistic Like có rollback, ẩn nút Trả lời khi `depth >= 32`, Sửa từ `rawBody` (`canEdit === true`) và Xóa có `Modal` xác nhận.
+    - `src/app/posts/[postId]/page.tsx`: bọc `<RoleGuard allowedRoles={["USER"]} allowGuest>`, tải `postApi.getPostById` + `commentApi.getPostComments` (`size = 50`), tự động gọi `postApi.recordView(postId)` đúng 1 lần mỗi lần mở bài (chống gọi thừa bằng `useRef`), xử lý đẹp `403`/`404` kèm nút quay lại `/`, đồng bộ `commentCount` và phân trang bình luận.
+  - **Gia cố hậu Review độc lập (`PostCard.tsx`, `FeedList.tsx`, `app/posts/[postId]/page.tsx`, `CommentTree.tsx`, `PostComposer.tsx`):**
+    - Sửa lỗi cộng đúp `shareCount` (+2): giữ duy nhất một điểm cộng `shareCount + 1` qua `onUpdated` trong `PostCard.handlePostShared`; bỏ bước tự cộng `shareCount` trong `FeedList.handlePostShared` (chỉ chèn `newPost` lên đầu Feed khi `tab === "all" && page === 1 && !debouncedQuery`) và bỏ `onShared` cộng trùng tại `PostDetailPage`.
+    - Chặn gọi chéo vai trò trên `/posts/[postId]` (`RULE-S01`): tách toàn bộ state và `useEffect` tải `getPostById` / `recordView` / `getPostComments` vào component con `PostDetailContent` bên trong `<RoleGuard allowedRoles={["USER"]} allowGuest>`, ngăn `MODERATOR`/`ADMIN` bắn request MXH trước khi chuyển hướng.
+    - Khử stale closure khi Optimistic Like (resolve & rollback) ở `PostCard` và `CommentTree`: chuyển `onUpdated` / `onCommentUpdated` sang nhận `(id, updater)` dạng functional update để chỉ vá `{ likedByMe, likeCount }` trên bản ghi mới nhất (không ghi đè ngược `viewCount`/`commentCount`/`body`/`contentRevision`), đồng thời giữ trạng thái like lạc quan khi đồng bộ prop `post` lúc `likeInFlightRef.current === true` để tránh nhấp nháy.
+    - Sửa `recordView` tại `PostDetailContent` dưới `reactStrictMode: true` và khi `post` đổi reference: thu gọn dependency của `useEffect` còn `[currentPostId, currentPostVisibility]` và dùng `isMountedRef` cấp component thay cờ cleanup cục bộ.
+    - Chống gọi API thừa trong `FeedList`: gộp kiểm tra `lastFetchedQueryRef.current !== debouncedQuery` vào đầu effect fetch (khi `page !== 1` gọi `setPage(1)` và `return` sớm, chỉ cập nhật ref khi thực sự fetch ở `page === 1`), đồng thời dùng `latestTrimmedSearchRef` và bỏ `setReloadNonce` thừa trong `handlePostCreated` để không bắn thêm request với query cũ khi vừa đăng bài lúc đang lọc `?q=`.
+    - Polish: đồng bộ hiển thị `user.avatarUrl` kèm `onError` fallback chữ cái viết tắt trong `PostComposer.tsx`, và chỉ cộng `post.commentCount + 1` trong `PostDetailContent.handleCommentCreated` khi `created.id` chưa tồn tại trong `commentsData.items` (tránh cộng thừa khi replay `Idempotency-Key`).
+- **Tệp thay đổi chính:**
+  - `frontend/src/hooks/useDebounce.ts`, `frontend/src/lib/image-compression.ts`, `frontend/src/components/ui/ProtectedMediaImage.tsx`
+  - `frontend/src/features/feed/{PostComposer,SharePostModal,PostCard,FeedList}.tsx`
+  - `frontend/src/features/comments/{CommentForm,CommentTree}.tsx`
+  - `frontend/src/app/page.tsx`, `frontend/src/app/posts/[postId]/page.tsx`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `npx tsc --noEmit` tại `frontend/`: **PASS (`0` lỗi, `strict: true`)**.
+  - `npm run build` (`next build`, Next.js 15.2.4) tại `frontend/`: **PASS (`0` lỗi, prerender 10/10 trang tĩnh & route động `/posts/[postId]`)**.
+  - Quét guardrail trong `frontend/src/` (`:8000`, `:5432`, `AI_SERVICE_TOKEN`, `any`): **0 vi phạm**.
+- **Bước tiếp theo:**
+  - Triển khai `P2-13` (`FE`) — Hồ sơ cá nhân (`/profile/[username]`), Kết bạn & Tìm kiếm người dùng (`/friends`), Nhắn tin 1–1 & Nhóm chat (`/messages`) và Nội dung của tôi (`/me/moderation`).
+
 ### [2026-12-30 11:05] — `P2-11` (`FE`) — Hạ tầng API Client, Types, Auth/RBAC tách biệt vai trò, Login/Register & CSP
 - **Phạm vi / Tầng:** `FE` / `DOC`
 - **Đã hoàn thành:**
