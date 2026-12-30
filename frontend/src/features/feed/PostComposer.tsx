@@ -19,6 +19,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
+import { PresetAvatar } from "@/components/ui/PresetVisual";
 import { useAuth } from "@/hooks/useAuth";
 import { useIdempotencyKey } from "@/hooks/useIdempotencyKey";
 import {
@@ -61,15 +62,6 @@ interface ComposerAttachment {
   wasCompressed: boolean;
 }
 
-function getInitials(displayName: string, username: string): string {
-  const source = (displayName || username || "V").trim();
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
-
 /**
  * Bộ soạn bài viết 100% Publish-First (text <= 5000 ký tự, tối đa 4 ảnh tự nén <= 5MB + Idempotency-Key).
  * Chỉ hiển thị cho tài khoản vai trò USER (RULE-S01).
@@ -94,11 +86,6 @@ export function PostComposer({
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [avatarError, setAvatarError] = useState(false);
-
-  useEffect(() => {
-    setAvatarError(false);
-  }, [user?.avatarUrl]);
 
   // Theo dõi các tệp còn sống và dọn sạch toàn bộ objectURL khi unmount để tránh rò rỉ bộ nhớ
   const activeAttachmentIdsRef = useRef<Set<string>>(new Set());
@@ -423,22 +410,12 @@ export function PostComposer({
       <form onSubmit={handleFormSubmit} noValidate className="space-y-3.5">
         {/* Đầu thẻ: avatar tác giả & ngữ cảnh nhóm (nếu có) */}
         <div className="flex items-start gap-3">
-          {user.avatarUrl && !avatarError ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={user.avatarUrl}
-              alt={`Ảnh đại diện của ${user.displayName}`}
-              onError={() => setAvatarError(true)}
-              className="h-10 w-10 shrink-0 rounded-full border border-line bg-surface-muted object-cover"
-            />
-          ) : (
-            <div
-              aria-hidden="true"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-brand shadow-xs"
-            >
-              {getInitials(user.displayName, user.username)}
-            </div>
-          )}
+          <PresetAvatar
+            presetUrl={user.avatarUrl}
+            displayName={user.displayName}
+            username={user.username}
+            size="md"
+          />
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">

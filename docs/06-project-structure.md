@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-12`, `P2-14`)
+## 1. Cấu trúc Hiện tại (Chặng 1 & Chặng 2 hoàn thành: `P2-01` → `P2-15`)
 
 ```text
 lamDoAnBanMoi/
@@ -311,12 +311,26 @@ lamDoAnBanMoi/
         │   ├── admin/
         │   │   └── users/
         │   │       └── page.tsx                # Trang đích tối thiểu bọc RoleGuard(["ADMIN"]) (P2-11)
+        │   ├── friends/
+        │   │   └── page.tsx                    # Quản lý Bạn bè, Tìm kiếm người dùng (Debounce 350ms) & Chặn (P2-13)
+        │   ├── groups/
+        │   │   ├── [groupId]/
+        │   │   │   └── page.tsx                # Chi tiết nhóm cộng đồng, Bảng tin/Thành viên, khóa PRIVATE & banner SUSPENDED + hook Report/Appeal Chặng 5 (P2-15)
+        │   │   └── page.tsx                    # Khám phá & tìm kiếm Nhóm cộng đồng (?q= Debounce 350ms, Tất cả/Đã tham gia) & tạo nhóm mới (P2-15)
+        │   ├── me/
+        │   │   └── moderation/
+        │   │       └── page.tsx                # Theo dõi trạng thái kiểm duyệt cá nhân & điểm nối Kháng nghị Chặng 5 (P2-13)
+        │   ├── messages/
+        │   │   └── page.tsx                    # Nhắn tin 1–1 (DIRECT) & Nhóm chat (GROUP) 2 cột responsive + ?conversationId= (P2-13)
         │   ├── moderation/
         │   │   └── queue/
         │   │       └── page.tsx                # Trang đích tối thiểu bọc RoleGuard(["MODERATOR"]) (P2-11)
         │   ├── posts/
         │   │   └── [postId]/
         │   │       └── page.tsx                # Chi tiết bài viết, tự ghi nhận lượt xem, CommentForm & CommentTree (P2-12)
+        │   ├── profile/
+        │   │   └── [username]/
+        │   │       └── page.tsx                # Trang cá nhân, Sửa hồ sơ, Đổi mật khẩu, Kết bạn/Chặn & điểm nối Báo cáo USER (P2-13)
         │   ├── apple-icon.png
         │   ├── globals.css
         │   ├── icon.png
@@ -324,7 +338,7 @@ lamDoAnBanMoi/
         │   └── page.tsx                        # Social Feed (Tất cả / Bạn bè, tìm kiếm ?q= Debounce) bọc RoleGuard(["USER"], allowGuest) (P2-12)
         ├── components/
         │   ├── layout/
-        │   │   ├── Navbar.tsx                  # Thanh điều hướng tách biệt tuyệt đối 3 vai trò (P2-11)
+        │   │   ├── Navbar.tsx                  # Thanh điều hướng tách biệt tuyệt đối 3 vai trò & đồng bộ badge unreadCount (P2-11, P2-13)
         │   │   └── RoleGuard.tsx               # Khóa truy cập chéo vai trò không kế thừa (P2-11)
         │   ├── providers/
         │   │   └── AuthProvider.tsx            # Quản lý phiên JWT, /auth/me, auto-logout 401 & đồng bộ đa tab (P2-11)
@@ -332,20 +346,38 @@ lamDoAnBanMoi/
         │       ├── EmptyState.tsx
         │       ├── Modal.tsx
         │       ├── Pagination.tsx
-        │       ├── ProtectedMediaImage.tsx     # Tải ảnh GET /api/v1/media/{id} kèm Bearer cho nhóm PRIVATE & revokeObjectURL (P2-12)
+        │       ├── PresetVisual.tsx            # Ánh xạ preset avatars/covers/groupAvatars thành huy hiệu pastel + icon Lucide (P2-13)
+        │       ├── ProtectedMediaImage.tsx     # Tải ảnh GET /api/v1/media/{id} kèm Bearer cho nhóm PRIVATE & chat + revokeObjectURL (P2-12)
         │       └── StatusBadge.tsx
         ├── features/
         │   ├── auth/
         │   │   ├── LoginForm.tsx
         │   │   └── RegisterForm.tsx
+        │   ├── chat/
+        │   │   ├── ChatWindow.tsx              # Cửa sổ chat DIRECT/GROUP: Optimistic UI retry giữ Idempotency-Key, ảnh Bearer & khung bảo vệ (P2-13)
+        │   │   ├── ConversationList.tsx        # Danh sách hội thoại, unreadCount, lastMessagePreview & modal Nhắn tin mới (P2-13)
+        │   │   ├── CreateGroupChatModal.tsx    # Modal tạo nhóm chat chọn avatar preset & tối đa 50 bạn ACCEPTED/lượt (P2-13)
+        │   │   └── GroupChatSettingsModal.tsx  # Quản trị nhóm chat: đổi tên/avatar (OWNER), thành viên ?q= Debounce, mời & rời nhóm (P2-13)
         │   ├── comments/
         │   │   ├── CommentForm.tsx             # Form bình luận / phản hồi <= 2000 ký tự + Idempotency-Key (P2-12)
         │   │   └── CommentTree.tsx             # Cây bình luận đa cấp responsive (visualDepth <= 3, @username, thu gọn/mở rộng, Optimistic Like) (P2-12)
-        │   └── feed/
-        │       ├── FeedList.tsx                # Bảng tin Tất cả / Bạn bè, ?q= Debounce 350ms, Skeleton Loader & Pagination (P2-12)
-        │       ├── PostCard.tsx                # Thẻ bài viết: Optimistic Like, Group badge, SharedPost, Sửa từ rawBody & khung bảo vệ (P2-12)
-        │       ├── PostComposer.tsx            # Soạn bài <= 5000 ký tự + tối đa 4 ảnh tự nén <= 5MB + Idempotency-Key, nhận groupId (P2-12)
-        │       └── SharePostModal.tsx          # Modal chia sẻ bài viết kèm caption tùy chọn & chặn nhóm PRIVATE (P2-12)
+        │   ├── feed/
+        │   │   ├── FeedList.tsx                # Bảng tin Tất cả / Bạn bè, ?q= Debounce 350ms, Skeleton Loader & Pagination (P2-12)
+        │   │   ├── PostCard.tsx                # Thẻ bài viết: Optimistic Like, Group badge, SharedPost, Sửa từ rawBody & khung bảo vệ (P2-12)
+        │   │   ├── PostComposer.tsx            # Soạn bài <= 5000 ký tự + tối đa 4 ảnh tự nén <= 5MB + Idempotency-Key, nhận groupId (P2-12)
+        │   │   └── SharePostModal.tsx          # Modal chia sẻ bài viết kèm caption tùy chọn & chặn nhóm PRIVATE (P2-12)
+        │   ├── friends/
+        │   │   ├── FriendActionButtons.tsx     # Cụm nút Kết bạn / Chấp nhận / Hủy / Nhắn tin 1–1 / Chặn / Bỏ chặn (P2-13)
+        │   │   └── FriendList.tsx              # Tìm kiếm người dùng ?q= Debounce 350ms & 4 tab quản lý quan hệ (P2-13)
+        │   ├── groups/
+        │   │   ├── CreateGroupModal.tsx        # Modal tạo Nhóm cộng đồng (PUBLIC/PRIVATE, preset avatar an toàn) (P2-15)
+        │   │   ├── EditGroupModal.tsx          # Modal chỉnh sửa nhóm (OWNER partial update + cảnh báo đổi PUBLIC <-> PRIVATE) (P2-15)
+        │   │   ├── GroupCard.tsx               # Thẻ nhóm trên /groups kèm thao tác nhanh Tham gia / Gửi đơn / Hủy đơn / Vào nhóm (P2-15)
+        │   │   ├── GroupFeed.tsx               # Bảng tin nhóm: PostComposer(groupId), ?q= Debounce 350ms, PostCard (OWNER xóa bài) & Pagination (P2-15)
+        │   │   └── GroupMemberPanel.tsx        # Quản trị thành viên phân trang, ?q= Debounce 350ms, tab Chờ duyệt & mời tối đa 50 bạn ACCEPTED (P2-15)
+        │   └── profile/
+        │       ├── ChangePasswordModal.tsx     # Modal đổi mật khẩu & tự logout về /login sau khi thu hồi JWT (P2-13)
+        │       └── EditProfileModal.tsx        # Modal cập nhật hồ sơ partial update, preset an toàn & tối đa 5 sở thích (P2-13)
         ├── hooks/
         │   ├── useAuth.ts
         │   ├── useDebounce.ts                  # Hook debounce tìm kiếm (mặc định 350ms) dùng chung cho Feed / Users / Groups (P2-12)
@@ -356,6 +388,7 @@ lamDoAnBanMoi/
             ├── formatters.ts                   # Format ngày giờ tiếng Việt, trạng thái & Retry-After (P2-11)
             ├── image-compression.ts            # Nén/resize ảnh > 5MB hoặc > 2048px xuống <= 5MB bằng Canvas API thuần (P2-12)
             ├── presets.ts                      # Danh mục preset & nhãn tiếng Việt đồng bộ ProfilePresets (P2-11)
+            ├── unread-messages.ts              # Đồng bộ nhẹ tổng unreadCount giữa /messages và Navbar qua event vikids:unread-updated (P2-13)
             └── types/
                 ├── auth.ts
                 ├── content.ts
@@ -743,7 +776,7 @@ frontend/
     │   ├── feed/{PostComposer.tsx, PostCard.tsx, SharePostModal.tsx, FeedList.tsx} # PostComposer tự nén/resize ảnh >5MB (<=2048px, <=5MB) bằng Canvas/browser-image-compression; PostCard dùng HardBlurPlaceholder cho ảnh HELD_FOR_REVIEW (Visual Safety/OCR HIGH — không có nút nhấn xem) & thẻ ẩn + nút Kháng nghị khi HIDDEN
     │   ├── comments/{CommentTree.tsx, CommentForm.tsx}
     │   ├── friends/{FriendActionButtons.tsx, FriendList.tsx}
-    │   ├── groups/{GroupCard.tsx, CreateGroupModal.tsx, GroupMemberPanel.tsx, GroupFeed.tsx}
+    │   ├── groups/{GroupCard.tsx, CreateGroupModal.tsx, EditGroupModal.tsx, GroupMemberPanel.tsx, GroupFeed.tsx}
     │   ├── chat/{ConversationList.tsx, ChatWindow.tsx} # Hỗ trợ chat 1–1 & Nhóm chat (tạo nhóm, phân trang thành viên, placeholder khi chặn), tự nén ảnh >5MB (Canvas/browser-image-compression -> <=5MB); dùng chung HardBlurPlaceholder ("Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra", không có nút nhấn xem) khi ảnh HIGH (Visual Safety/OCR -> HELD_FOR_REVIEW + QUEUED), thẻ ẩn + nút Kháng nghị khi HIDDEN (CRITICAL/Mod HIDE), người nhận giữ nút Báo cáo/Chặn nhanh
     │   ├── reports/ReportModal.tsx             # Hỗ trợ POST / COMMENT / DIRECT_MESSAGE / USER / GROUP
     │   ├── appeals/AppealModal.tsx

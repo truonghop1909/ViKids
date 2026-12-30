@@ -26,6 +26,92 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-30 12:40] — `P2-ACCEPTANCE` (`BE` / `FE` / `AI` / `DB` / `DOC`) — Nghiệm thu Chặng 2 (PASS)
+- **Phạm vi / Tầng:** `BE` / `FE` / `AI` / `DB` / `DOC`
+- **Đã hoàn thành:**
+  - **Phiên 1 — Xác minh Build/Test 3 tầng & Live API E2E (Backend `:8080`, profile `local`, 5 tài khoản `DevDataSeeder`):**
+    - **Tiêu chí 1 (Luồng nghiệp vụ thông suốt — PASS):** Đăng ký tài khoản mới + đăng nhập `user1`, `user2`, `mod1`, `admin`; upload ảnh & đăng bài kèm ảnh hiển thị ngay `visibilityStatus = PUBLISHED` (100% Publish-First) đồng thời tạo `moderation_jobs` trạng thái `QUEUED`; gọi `POST /api/v1/posts/{id}/view` 3 lần liên tiếp từ cùng user chỉ tăng `viewCount` đúng `1` (`[1, 1, 1]`, khử trùng chống spam F5); thả tim bài viết, chia sẻ bài công khai, bình luận đa cấp 5 tầng (`depth = 0..4`), thả tim bình luận; kết bạn (`send → accept`), chat 1–1 (`DIRECT`), nhóm chat (`GROUP`) gửi tin văn bản + ảnh; nhóm cộng đồng (`PUBLIC` & `PRIVATE`), tham gia/duyệt đơn `PENDING → APPROVED`, đăng bài/ảnh/bình luận trong nhóm và xác nhận đủ 6 endpoint tìm kiếm `?q=` (Feed, Users, Groups, Group Posts, Group Members, Chat Members).
+    - **Tiêu chí 2 (Ranh giới Bảo mật, Nhóm `PRIVATE` & Chặn 2 chiều — PASS):** Đổi 3 bài sang `HELD_FOR_REVIEW`, `HIDDEN`, `DELETED_BY_AUTHOR` → cả `Guest` & `USER` khác bị chặn hoàn toàn trên Feed, `GET /posts/{id}`, bài chia sẻ (`sharedPost.available = false`), `GET /media/{mediaId}` kể cả khi gửi lại `If-None-Match` bằng `ETag` cũ (không trả `304`), và tác giả bị khóa `403` với ảnh `HELD_FOR_REVIEW`/`HIDDEN`; nhóm `PRIVATE` khóa chặt với `Guest` & người ngoài trên Feed, Post, Comments, Group Posts, Media và chặn chia sẻ `sharedPostId` trả `403 FORBIDDEN` cho cả thành viên lẫn người ngoài; chặn 2 chiều trong nhóm chat `GROUP` thay toàn bộ tin văn bản & ảnh của người bị chặn thành placeholder *"Tin nhắn từ người bạn đã chặn"* và `media = null`; Strict Role Separation chặn `403 FORBIDDEN` toàn bộ 15/15 lời gọi chéo vai trò từ `mod1` (`MODERATOR`) và `admin` (`ADMIN`) vào API MXH.
+    - **Tiêu chí 3 (Chống tạo trùng `Idempotency-Key` — PASS):** Cả 3 endpoint `POST /api/v1/posts`, `POST /api/v1/posts/{id}/comments`, `POST /api/v1/conversations/{id}/messages` trả `200 OK` + header `Idempotency-Replayed: true` (giữ nguyên `id`, DB chỉ có `1` bản ghi) khi trùng key + payload, và trả `409 Conflict` (`error: "IDEMPOTENCY_CONFLICT"`) khi trùng key khác payload.
+  - **Phiên 2 — Khởi động đồng thời Backend `:8080` + Frontend `:3000`:** Cả 2 dịch vụ khởi động thành công không lỗi (`Tomcat :8080` + `Next.js 15.2.4 :3000`); lưu ý bước tự động hóa trình duyệt Chrome bị chặn môi trường do máy cục bộ chưa bật `chrome://inspect/#remote-debugging` (`DevToolsActivePort ENOENT`), chưa phát hiện lỗi mã nguồn.
+  - **Phiên 3 — Dọn sạch môi trường dev & Rà soát kho mã nguồn:** Tắt sạch server tạm (`PORT_8080_CLOSED`, `PORT_3000_CLOSED`), xóa toàn bộ dữ liệu test phát sinh trong PostgreSQL dev (`0` dòng dữ liệu test, giữ nguyên 5 tài khoản mẫu `DevDataSeeder` cùng bảng `roles`/`permissions`) và dọn trống `storage/uploads/`.
+- **Tệp thay đổi chính:**
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Backend (`backend/`): `.\mvnw.cmd clean test` trên PostgreSQL 16 Docker — **PASS (`106/106` tests, 0 failures/errors/skipped)**.
+  - Frontend (`frontend/`): `npx tsc --noEmit` & `npm run build` — **PASS (`0` lỗi, 14/14 routes)**.
+  - AI Service (`ai-service/`): `uv run --no-project --python 3.12 --with-requirements requirements-dev.txt pytest -v` — **PASS (`4/4` tests)**.
+  - Live API E2E (`:8080`, profile `local`): **PASS (`14/14` hạng mục trên cả 3 tiêu chí nghiệm thu Chặng 2)**.
+- **Bước tiếp theo:**
+  - Khởi động **Chặng 3 (`P3-01` `[BE]`)** — Async Moderation Worker, Policy Engine (`v1.0` — 5 mức) & Realtime SSE.
+
+### [2026-12-30 12:16] — `P2-15` (`FE`) — Giao diện Nhóm cộng đồng (`/groups`, `/groups/[groupId]`, `src/features/groups/`) — Hoàn tất Chặng 2
+- **Phạm vi / Tầng:** `FE` / `DOC`
+- **Đã hoàn thành:**
+  - **Đồng bộ kiểu & API Nhóm cộng đồng:** Bổ sung kiểu `GroupListFilter = "all" | "joined"` tại `frontend/src/lib/types/group.ts` và áp dụng trong `groupApi.listGroups` tại `frontend/src/lib/endpoints.ts`, rà soát khớp 100% 11 endpoint Backend `P2-14`.
+  - **Khám phá & tạo/sửa Nhóm cộng đồng (`/groups`, `GroupCard`, `CreateGroupModal`, `EditGroupModal`):**
+    - `GroupCard.tsx`: hiển thị avatar preset qua `PresetAvatar`, tên nhóm gắn link `/groups/[groupId]`, mô tả `line-clamp-2`, badge `Công khai` / `Riêng tư`, `memberCount`, nhãn vai trò/trạng thái tham gia (`Chủ nhóm` / `Đã tham gia` / `Đang chờ duyệt`) và nút thao tác nhanh ngay trên thẻ (`Tham gia` / `Gửi đơn tham gia` / `Hủy đơn` / `Vào nhóm`) cho `USER`.
+    - `CreateGroupModal.tsx`: tạo nhóm mới (`name <= 120`, `description <= 2000`, `privacy: PUBLIC | PRIVATE`, chọn avatar nhóm từ preset whitelist an toàn `userApi.getPresets()` / `FALLBACK_PRESETS.groupAvatars` — không cho nhập URL ngoài theo `RULE-S05`), hiển thị lỗi `ApiError` tiếng Việt (kể cả lỗi từ cấm).
+    - `EditGroupModal.tsx`: hỗ trợ **partial update** cho `OWNER` (chỉ gửi trường thay đổi, cho phép gửi `null` để xóa mô tả/avatar preset về mặc định) kèm cảnh báo ngữ cảnh rõ ràng khi đổi `PUBLIC ↔ PRIVATE` (tự động duyệt đơn `PENDING` khi chuyển `PRIVATE → PUBLIC`).
+    - `src/app/groups/page.tsx`: bọc `<RoleGuard allowedRoles={["USER"]} allowGuest>`, thanh tìm kiếm nhóm `?q=` Debounce `350ms` + nút xóa nhanh, tab lọc `Tất cả` / `Đã tham gia` (ẩn `Đã tham gia` & nút tạo nhóm với `Guest`), chống race condition bằng `requestSeqRef`, Skeleton Loader 6 thẻ, `EmptyState` và `Pagination`.
+  - **Chi tiết Nhóm cộng đồng, Bảng tin nhóm & Quản trị thành viên (`/groups/[groupId]`, `GroupFeed`, `GroupMemberPanel`):**
+    - Tinh chỉnh nhẹ `PostCard.tsx` cho prop `canDeleteAsGroupOwner`: giới hạn kích hoạt khi bài đang `PUBLISHED`/`PUBLISHED_FLAGGED` và hiển thị tiêu đề/mô tả xác nhận riêng (*"Xóa bài viết vi phạm nội quy nhóm?"*) khi `OWNER` gỡ bài của thành viên khác.
+    - `GroupFeed.tsx`: hiển thị `PostComposer` gắn `groupId` & `groupName` khi nhóm `ACTIVE` và là thành viên `APPROVED` (100% Publish-First chèn bài mới lên đầu), thanh tìm kiếm bài viết `?q=` Debounce `350ms` reset `page = 1`, `PostCard` (tự ẩn nút Chia sẻ với nhóm `PRIVATE` theo `RULE-S02` và bật `canDeleteAsGroupOwner` cho `OWNER`), Skeleton Loader, `EmptyState` & `Pagination`.
+    - `GroupMemberPanel.tsx`: phân trang + thanh tìm kiếm thành viên `?q=` Debounce `350ms`; riêng `OWNER` có thêm tab `Đơn chờ duyệt (PENDING)` (nút **Duyệt** `approveMember` / **Từ chối** `removeMember`), nút **Gỡ khỏi nhóm** có modal xác nhận trên tab `APPROVED`, và modal **Mời bạn bè `ACCEPTED`** tối đa `50` bạn/lượt (`groupApi.inviteMembers`, hiển thị lỗi `429` thân thiện).
+    - `src/app/groups/[groupId]/page.tsx`: bọc `<RoleGuard allowedRoles={["USER"]} allowGuest>`, header metadata & cụm nút theo vai trò (`Tham gia` / `Gửi đơn` / `Hủy đơn` / `Chỉnh sửa nhóm` / `Rời nhóm` có cảnh báo chuyển `OWNER` hoặc lưu trữ `ARCHIVED` nếu là người cuối / `Báo cáo nhóm` nối hook `ReportModal` Chặng 5); **chặn hoàn toàn gọi thừa `listGroupPosts`/`listMembers`** khi nhóm `SUSPENDED` (hiện banner cảnh báo đình chỉ + nút **Gửi kháng nghị nhóm** nối hook `AppealModal` Chặng 5), khi nhóm `PRIVATE` chưa `APPROVED` (hiện khung khóa riêng tư) và ẩn tab Thành viên với `Guest`; xử lý đẹp trạng thái `404` kèm nút quay về `/groups`.
+  - **Chốt DoD & Hoàn tất Chặng 2:** Cập nhật `docs/06-project-structure.md`, đánh dấu `[x] P2-15` và chuyển trạng thái **Chặng 2** sang `✅ Hoàn thành` trong `docs/07-implementation-tasks.md`.
+- **Tệp thay đổi chính:**
+  - `frontend/src/lib/types/group.ts`, `frontend/src/lib/endpoints.ts`, `frontend/src/features/feed/PostCard.tsx`
+  - `frontend/src/features/groups/{GroupCard,CreateGroupModal,EditGroupModal,GroupFeed,GroupMemberPanel}.tsx`
+  - `frontend/src/app/groups/page.tsx`, `frontend/src/app/groups/[groupId]/page.tsx`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `npx tsc --noEmit` tại `frontend/`: **PASS (`0` lỗi, `strict: true`)**.
+  - `npm run build` (`next build`, Next.js 15.2.4) tại `frontend/`: **PASS (`0` lỗi, prerender 14/14 trang tĩnh + route `/groups` & dynamic route `/groups/[groupId]`)**.
+  - Quét guardrail trong `frontend/src/` (`: any`, `as any`, `<any>`, `:8000`, `:5432`, `AI_SERVICE_TOKEN`): **PASS (`0` vi phạm)**.
+- **Bước tiếp theo:**
+  - Chuyển sang **Chặng 3** (`P3-01` `[BE]` — Publish-First + tạo `ModerationJob` + `AuditLog` trong cùng transaction, `ContextBuilderService`, `ModerationWorker`, `PolicyEngine v1.0` & SSE).
+
+### [2026-12-30 11:55] — `P2-13` (`FE`) — Trang Hồ sơ (`/profile/[username]`), Kết bạn & Tìm kiếm (`/friends`), Nhắn tin 1–1 & Nhóm chat (`/messages`) kèm Optimistic UI & Kiểm duyệt của tôi (`/me/moderation`)
+- **Phạm vi / Tầng:** `FE` / `DOC`
+- **Đã hoàn thành:**
+  - **Hiển thị Preset an toàn & Cải thiện UX chung:**
+    - Tạo `frontend/src/components/ui/PresetVisual.tsx` (`PresetAvatar`, `PresetCover`, `getPresetLabel`): ánh xạ toàn bộ preset `avatars`, `covers`, `groupAvatars` trong `FALLBACK_PRESETS` thành huy hiệu/banner pastel kèm biểu tượng Lucide thân thiện trẻ em, không phát sinh lỗi `404` broken `<img>`; cập nhật `AuthorAvatar` trong `PostCard.tsx` và nút hồ sơ trong `Navbar.tsx` dùng chung `PresetAvatar`.
+    - Nâng cấp `Modal.tsx` di chuyển focus vào hộp thoại khi mở và khôi phục focus về nút kích hoạt khi đóng (ổn định theo trạng thái `open`, không cướp focus khi nhập form).
+  - **Kết bạn, Tìm kiếm người dùng & Danh sách chặn (`/friends`):**
+    - `FriendActionButtons.tsx`: hỗ trợ đầy đủ thao tác theo `friendshipStatus` (`NONE`, `PENDING_OUTGOING`, `PENDING_INCOMING`, `ACCEPTED` kèm nút *Nhắn tin* mở hội thoại `DIRECT` sang `/messages?conversationId=...` theo Stranger DM Protection `RULE-S07`, và *Chặn / Bỏ chặn* có `Modal` xác nhận).
+    - `FriendList.tsx` & `src/app/friends/page.tsx`: bọc `<RoleGuard allowedRoles={["USER"]}>`, khu vực tìm kiếm `userApi.searchUsers` dùng `useDebounce(350ms)` + nút Kết bạn nhanh, và 4 tab `ACCEPTED` / `PENDING_INCOMING` / `PENDING_OUTGOING` / `BLOCKED` kèm Skeleton Loader, `EmptyState` & `Pagination`.
+  - **Trang Hồ sơ cá nhân, Chỉnh sửa hồ sơ & Đổi mật khẩu (`/profile/[username]`):**
+    - `EditProfileModal.tsx`: tải danh mục preset từ `userApi.getPresets()` (fallback `FALLBACK_PRESETS`), gửi **partial update** tới `userApi.updateMyProfile` (chỉ gửi trường thay đổi, gửi `null` khi xóa cột nullable, `displayName <= 100`, `bio <= 500`, tối đa `5` sở thích whitelist) và gọi `refreshMe()` sau khi lưu.
+    - `ChangePasswordModal.tsx`: gọi `authApi.changePassword`, thông báo rõ và tự `logout()` về `/login` do Backend thu hồi JWT cũ ngay lập tức (`RULE-S04`).
+    - `src/app/profile/[username]/page.tsx`: bọc `<RoleGuard allowedRoles={["USER"]} allowGuest>`, hiển thị đầy đủ ảnh bìa/avatar preset, `bio`, `gradeLevel`, `gender`, `interests`, danh sách bài viết tác giả (`userApi.getUserPosts` + `PostCard` + `Pagination`), xử lý đẹp `404` (không tồn tại / bị chặn 2 chiều), nút chỉnh sửa/đổi mật khẩu/Kiểm duyệt của tôi cho chính chủ và `FriendActionButtons` + nút **Báo cáo người dùng** (hook nối `ReportModal` Chặng 5) cho người khác.
+  - **Nhắn tin 1–1 (`DIRECT`) & Nhóm chat (`GROUP`) (`/messages`) + Đồng bộ `unreadCount` lên `Navbar`:**
+    - `unread-messages.ts` & `Navbar.tsx`: đồng bộ nhẹ tổng `unreadCount` qua custom browser event `vikids:unread-updated` (`set` / `delta` / `refresh`) và fetch 1 lần từ `chatApi.listConversations({ page: 1, size: 50 })` **chỉ khi `user?.role === "USER"`** (tuyệt đối không gọi cho `Guest`, `MODERATOR`, `ADMIN`).
+    - `ConversationList.tsx`: hiển thị hội thoại `DIRECT` & `GROUP` với `lastMessagePreview`, `unreadCount`, `memberCount`, Skeleton Loader, `EmptyState`, `Pagination`, nút **Tạo nhóm chat** và modal **Nhắn tin mới** chỉ chọn bạn bè `ACCEPTED`.
+    - `CreateGroupChatModal.tsx` & `GroupChatSettingsModal.tsx`: tạo nhóm chat (`<= 120` ký tự, avatar preset nhóm, tối đa `50` bạn bè `ACCEPTED`/lượt), đổi tên/avatar nhóm cho `OWNER`, danh sách thành viên phân trang + tìm kiếm `?q=` debounce `350ms` + gỡ thành viên cho `OWNER`, mời thêm bạn bè và xác nhận tự rời nhóm (nhắc cơ chế tự chuyển quyền `OWNER`).
+    - `ChatWindow.tsx` & `src/app/messages/page.tsx`: bố cục 2 cột responsive đọc `?conversationId=`, tự gọi `chatApi.markConversationRead` khi mở phòng có `unreadCount > 0` và cập nhật giảm `unreadMessagesCount` ngay trên `ConversationList` & `Navbar`; **Optimistic UI gửi tin** (`Đang gửi → Đã gửi → Lỗi, chạm thử lại`) hỗ trợ nén ảnh tự động `<= 5MB` (`compressImageIfNeeded`), giữ nguyên `Idempotency-Key` và `uploadedMediaId` khi thử lại chống tạo trùng (`RULE-S06`), thu hồi đầy đủ `URL.revokeObjectURL`; hiển thị ảnh chat bằng `ProtectedMediaImage(requiresAuth=true)` + lightbox, khung mờ cứng `HELD_FOR_REVIEW` không nút *"Nhấn để xem"*, thẻ `HIDDEN` + lối vào `/me/moderation`, placeholder *"Tin nhắn từ người bạn đã chặn"* và nút **Báo cáo tin nhắn** (hook nối `ReportModal` Chặng 5).
+  - **Trang Nội dung & Kiểm duyệt của tôi (`/me/moderation`):**
+    - `src/app/me/moderation/page.tsx`: bọc `<RoleGuard allowedRoles={["USER"]}>`, tải `moderationApi.getMyModerationItems`, bộ lọc trực quan theo `visibilityStatus`, hiển thị loại nội dung (Bài viết / Trong nhóm / Bình luận / Tin nhắn), `StatusBadge`, `reviewStatus`, `riskTier`, `contentPreview`, liên kết mở nguồn nội dung, Skeleton Loader, `EmptyState`, `Pagination` và nút **Gửi kháng nghị** khi `canAppeal === true` (hook nối `AppealModal` Chặng 5).
+  - **Gia cố hậu Review độc lập (`GroupChatSettingsModal.tsx`, `ChatWindow.tsx`, `app/messages/page.tsx`, `FriendList.tsx`, `app/me/moderation/page.tsx`, `app/profile/[username]/page.tsx`, `PostComposer.tsx`, `CommentTree.tsx`, `Navbar.tsx`):**
+    - Sửa 2 lỗi `[Blocker]` ở `GroupChatSettingsModal.tsx`: bỏ `membersData` khỏi dependency array của `useEffect` tab `"members"` (chặn vòng lặp gọi API vô hạn), tách nạp thành viên 1 lần cho tab `"invite"` bằng `inviteMembersLoadedForConvRef` theo `conversation.id`; thu gọn dependency reset state về `[open, conversation.id, user?.id]` kèm `conversationRef` để không bị đá về tab `"info"`, không xóa mất `infoSuccess`/`inviteFeedback` và không gọi lại `userApi.getPresets()` mỗi khi `onConversationUpdated` chạy.
+    - Khóa race condition nén ảnh bất đồng bộ & dọn `ObjectURL` thuần khiết trong `ChatWindow.tsx`: thêm `isMountedRef` + chụp `targetConvId = conversation.id` trước `await compressImageIfNeeded(file)` (bỏ qua nếu unmount hoặc đổi phòng, không tạo `URL.createObjectURL` thừa), tách side-effect `revokeObjectUrlSafe` ra khỏi state updater bằng `pendingImageRef`/`updatePendingImage` để an toàn dưới React Strict Mode; đồng thời bổ sung nhánh fallback gọn cho `PENDING_MODERATION` và `DELETED_BY_AUTHOR`.
+    - Sửa kẹt màn hình Mobile khi deep-link `?conversationId=` ở trang sau trong `app/messages/page.tsx`: chỉ ẩn danh sách hội thoại trên Mobile khi `mobileShowChat && selectedConversation !== null`, tự đặt lại `mobileShowChat = false` khi tải xong mà không thấy `selectedConversation` và thêm nút *"Xem danh sách hội thoại"* trên `EmptyState` bản Mobile.
+    - Chống race condition đổi tab/lọc nhanh & gọi API thừa ở `page > 1`: bổ sung `requestSeqRef` cho `FriendList.loadTabData`, `GroupChatSettingsModal.loadMembers`, `MyModerationContent.loadItems` và `ProfileContent.loadProfile`/`loadPosts`; gộp kiểm tra reset `page = 1` vào đầu effect fetch theo mẫu `FeedList.tsx` (`debouncedQuery` ở `FriendList`, `debouncedMemberQuery` ở `GroupChatSettingsModal`, `username` ở `ProfileContent`); tự lùi về `tabPage - 1` trong `FriendList.handleRelationChanged` khi gỡ mục cuối cùng ở `tabPage > 1`.
+    - Polish đồng bộ UI & phiên đăng nhập: thay `<img src={avatarUrl}>` tại `PostComposer.tsx` và `CommentTree.tsx` sang `PresetAvatar` (tránh 404 console với avatar preset), và thêm `isSocialUserRef` tại `Navbar.tsx` để bỏ qua `setSyncedUnreadCount` nếu người dùng vừa đăng xuất trong lúc `chatApi.listConversations` đang chạy.
+- **Tệp thay đổi chính:**
+  - `frontend/src/components/ui/PresetVisual.tsx`, `frontend/src/components/ui/Modal.tsx`, `frontend/src/components/layout/Navbar.tsx`, `frontend/src/lib/unread-messages.ts`, `frontend/src/features/feed/{PostCard,PostComposer}.tsx`, `frontend/src/features/comments/CommentTree.tsx`
+  - `frontend/src/features/friends/{FriendActionButtons,FriendList}.tsx`, `frontend/src/app/friends/page.tsx`
+  - `frontend/src/features/profile/{EditProfileModal,ChangePasswordModal}.tsx`, `frontend/src/app/profile/[username]/page.tsx`
+  - `frontend/src/features/chat/{ConversationList,CreateGroupChatModal,GroupChatSettingsModal,ChatWindow}.tsx`, `frontend/src/app/messages/page.tsx`
+  - `frontend/src/app/me/moderation/page.tsx`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `npx tsc --noEmit` tại `frontend/`: **PASS (`0` lỗi, `strict: true`)**.
+  - `npm run build` (`next build`, Next.js 15.2.4) tại `frontend/`: **PASS (`0` lỗi, prerender 13/13 trang tĩnh & các route động `/posts/[postId]`, `/profile/[username]`)**.
+  - Quét guardrail trong `frontend/src/` (`: any`, `as any`, `<any>`, `:8000`, `:5432`, `AI_SERVICE_TOKEN`): **0 vi phạm**; mọi `URL.createObjectURL` đều có `URL.revokeObjectURL` tương ứng.
+- **Bước tiếp theo:**
+  - Triển khai `P2-15` (`FE`) — Giao diện Nhóm cộng đồng (`/groups`, `/groups/[groupId]`, `src/features/groups/`).
+
 ### [2026-12-30 11:28] — `P2-12` (`FE`) — Social Feed (`/`), `PostComposer` (nén ảnh Canvas <= 5MB), `PostCard`, `SharePostModal` & Chi tiết bài viết (`/posts/[postId]`) kèm `CommentTree` responsive
 - **Phạm vi / Tầng:** `FE` / `DOC`
 - **Đã hoàn thành:**

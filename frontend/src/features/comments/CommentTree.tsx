@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
+import { PresetAvatar } from "@/components/ui/PresetVisual";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useAuth } from "@/hooks/useAuth";
 import { getFriendlyErrorMessage } from "@/lib/api-client";
@@ -26,7 +27,6 @@ import {
   formatNumber,
   formatRelativeTime,
 } from "@/lib/formatters";
-import type { UserSummaryDto } from "@/lib/types/auth";
 import type { CommentResponse } from "@/lib/types/content";
 import { CommentForm, MAX_COMMENT_BODY_LENGTH } from "./CommentForm";
 
@@ -68,44 +68,6 @@ export interface CommentTreeProps {
   onCommentCreated: (comment: CommentResponse) => void;
   onCommentUpdated: (commentId: string, update: CommentUpdateArg) => void;
   onCommentDeleted: (commentId: string) => void;
-}
-
-function getInitials(displayName: string, username: string): string {
-  const source = (displayName || username || "V").trim();
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
-
-function CommentAvatar({ author }: { author: UserSummaryDto }) {
-  const [imageError, setImageError] = useState(false);
-
-  useEffect(() => {
-    setImageError(false);
-  }, [author.avatarUrl]);
-
-  if (author.avatarUrl && !imageError) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={author.avatarUrl}
-        alt={`Ảnh đại diện của ${author.displayName}`}
-        onError={() => setImageError(true)}
-        className="h-8 w-8 shrink-0 rounded-full border border-line bg-surface-muted object-cover"
-      />
-    );
-  }
-
-  return (
-    <span
-      aria-hidden="true"
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-on-brand"
-    >
-      {getInitials(author.displayName, author.username)}
-    </span>
-  );
 }
 
 /**
@@ -409,7 +371,12 @@ export function CommentTree({
                 href={`/profile/${encodeURIComponent(comment.author.username)}`}
                 className="shrink-0 rounded-full"
               >
-                <CommentAvatar author={comment.author} />
+                <PresetAvatar
+                  presetUrl={comment.author.avatarUrl}
+                  displayName={comment.author.displayName}
+                  username={comment.author.username}
+                  size="sm"
+                />
               </Link>
 
               <div className="min-w-0 flex-1">
