@@ -1,8 +1,10 @@
 package com.vikids.social.post;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -64,6 +66,11 @@ public interface PostRepository extends JpaRepository<PostEntity, UUID> {
 
         long getCount();
     }
+
+    // Khóa hàng bài viết khi PATCH/DELETE để tuần tự hóa ghi đồng thời và đồng bộ thứ tự khóa với ModerationWorker (RULE-A03)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM PostEntity p WHERE p.id = :postId")
+    Optional<PostEntity> findByIdForUpdate(@Param("postId") UUID postId);
 
     Optional<PostEntity> findByAuthorIdAndCreateKey(UUID authorId, String createKey);
 

@@ -27,13 +27,11 @@ import com.vikids.social.common.exception.BadRequestException;
 import com.vikids.social.common.exception.ConflictException;
 import com.vikids.social.common.exception.ForbiddenException;
 import com.vikids.social.common.exception.ResourceNotFoundException;
-import com.vikids.social.config.RequestIdFilter;
 import com.vikids.social.group.entity.GroupEntity;
 import com.vikids.social.group.repository.GroupRepository;
 import com.vikids.social.group.security.GroupPermissionGuard;
-import com.vikids.social.moderation.entity.ModerationJobEntity;
 import com.vikids.social.moderation.repository.ModerationClaimRepository;
-import com.vikids.social.moderation.repository.ModerationJobRepository;
+import com.vikids.social.moderation.service.ModerationJobEnqueueService;
 import com.vikids.social.post.PostCacheService;
 import com.vikids.social.post.PostCacheService.PublicPostSnapshot;
 import com.vikids.social.post.PostEntity;
@@ -43,7 +41,6 @@ import com.vikids.social.user.UserEntity;
 import com.vikids.social.user.UserRepository;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
-import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -89,7 +86,7 @@ public class CommentService {
     private final GroupRepository groupRepository;
     private final GroupPermissionGuard groupPermissionGuard;
     private final UserRepository userRepository;
-    private final ModerationJobRepository moderationJobRepository;
+    private final ModerationJobEnqueueService moderationJobEnqueueService;
     private final ModerationClaimRepository moderationClaimRepository;
     private final AuditService auditService;
     private final ProfanityMasker profanityMasker;
@@ -106,7 +103,7 @@ public class CommentService {
             GroupRepository groupRepository,
             GroupPermissionGuard groupPermissionGuard,
             UserRepository userRepository,
-            ModerationJobRepository moderationJobRepository,
+            ModerationJobEnqueueService moderationJobEnqueueService,
             ModerationClaimRepository moderationClaimRepository,
             AuditService auditService,
             ProfanityMasker profanityMasker,
@@ -121,7 +118,7 @@ public class CommentService {
         this.groupRepository = groupRepository;
         this.groupPermissionGuard = groupPermissionGuard;
         this.userRepository = userRepository;
-        this.moderationJobRepository = moderationJobRepository;
+        this.moderationJobEnqueueService = moderationJobEnqueueService;
         this.moderationClaimRepository = moderationClaimRepository;
         this.auditService = auditService;
         this.profanityMasker = profanityMasker;
@@ -210,7 +207,8 @@ public class CommentService {
             UUID commentId,
             UpdateCommentRequest request
     ) {
-        CommentEntity comment = commentRepository.findById(commentId)
+        // Khóa PESSIMISTIC_WRITE chống race condition giữa 2 request PATCH đồng thời hoặc với ModerationWorker (RULE-A03)
+        CommentEntity comment = commentRepository.findByIdForUpdate(commentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bình luận"));
 
         if (!comment.getAuthorId().equals(currentUser.userId())) {
@@ -237,7 +235,8 @@ public class CommentService {
         comment.setUpdatedAt(now);
         commentRepository.saveAndFlush(comment);
 
-        enqueueCommentModerationJob(comment, now);
+        // Giữ nguyên PUBLISHED hoặc PUBLISHED_FLAGGED, supersede job cũ (QUEUED/RETRY_WAIT) và tạo job mới (RULE-A02 / RULE-A03)
+        moderationJobEnqueueService.enqueueForComment(comment, now);
 
         auditService.record(
                 EntityType.COMMENT.name(),
@@ -259,7 +258,8 @@ public class CommentService {
 
     @Transactional
     public void deleteComment(AuthenticatedUser currentUser, UUID commentId) {
-        CommentEntity comment = commentRepository.findById(commentId)
+        // Khóa PESSIMISTIC_WRITE đồng bộ thứ tự khóa với PATCH và ModerationWorker, tránh lost update (RULE-A03)
+        CommentEntity comment = commentRepository.findByIdForUpdate(commentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bình luận"));
 
         if (VisibilityStatus.DELETED_BY_AUTHOR.name().equals(comment.getVisibilityStatus())) {
@@ -299,6 +299,14 @@ public class CommentService {
             if (hasOpenReview) {
                 moderationClaimRepository.deleteByEntityTypeAndEntityId(EntityType.COMMENT.name(), comment.getId());
             }
+
+            // Dọn các job QUEUED/RETRY_WAIT để Worker không tốn lượt gọi AI cho bình luận đã xóa mềm (giữ nguyên PROCESSING - RULE-A03)
+            moderationJobEnqueueService.supersedePendingJobsForRemovedContent(
+                    EntityType.COMMENT,
+                    comment.getId(),
+                    comment.getContentRevision(),
+                    now
+            );
 
             auditService.record(
                     EntityType.COMMENT.name(),
@@ -342,6 +350,14 @@ public class CommentService {
 
             // Nhả moderation_claims đang mở (nếu có) để tránh kẹt hàng chờ Moderator
             moderationClaimRepository.deleteByEntityTypeAndEntityId(EntityType.COMMENT.name(), comment.getId());
+
+            // Dọn các job QUEUED/RETRY_WAIT để Worker không tốn lượt gọi AI cho bình luận đã bị ẩn (giữ nguyên PROCESSING - RULE-A03)
+            moderationJobEnqueueService.supersedePendingJobsForRemovedContent(
+                    EntityType.COMMENT,
+                    comment.getId(),
+                    comment.getContentRevision(),
+                    now
+            );
 
             auditService.record(
                     EntityType.COMMENT.name(),
@@ -435,7 +451,7 @@ public class CommentService {
         );
         commentRepository.saveAndFlush(comment);
 
-        enqueueCommentModerationJob(comment, now);
+        moderationJobEnqueueService.enqueueForComment(comment, now);
 
         auditService.record(
                 EntityType.COMMENT.name(),
@@ -629,35 +645,6 @@ public class CommentService {
         // Kiểm tra đầy đủ RBAC của bài viết gốc, nhóm PRIVATE/SUSPENDED và chặn 2 chiều với tác giả bài viết
         loadInteractablePostOrThrow(currentUser, comment.getPostId());
         return comment;
-    }
-
-    private void enqueueCommentModerationJob(CommentEntity comment, OffsetDateTime now) {
-        ModerationJobEntity job = new ModerationJobEntity(
-                UUID.randomUUID(),
-                resolveUniqueJobRequestId(),
-                EntityType.COMMENT.name(),
-                comment.getId(),
-                comment.getContentRevision(),
-                comment.getDecisionVersion(),
-                comment.getPolicyVersion(),
-                now
-        );
-        moderationJobRepository.save(job);
-    }
-
-    private UUID resolveUniqueJobRequestId() {
-        String mdcRequestId = MDC.get(RequestIdFilter.MDC_KEY);
-        if (mdcRequestId != null && !mdcRequestId.isBlank()) {
-            try {
-                UUID parsed = UUID.fromString(mdcRequestId.trim());
-                if (!moderationJobRepository.existsByRequestId(parsed)) {
-                    return parsed;
-                }
-            } catch (IllegalArgumentException ignored) {
-                // X-Request-Id không phải UUID -> sinh UUID mới cho cột request_id
-            }
-        }
-        return UUID.randomUUID();
     }
 
     private CreateCommentRequest parseAndValidateCreateRequest(JsonNode rawPayload) {
