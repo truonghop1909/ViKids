@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-10`)
+## 1. Cấu trúc Hiện tại (Chặng 1 + tiến độ Chặng 2: `P2-01` → `P2-10`, `P2-14`)
 
 ```text
 lamDoAnBanMoi/
@@ -173,7 +173,11 @@ lamDoAnBanMoi/
 │       │   │   │   ├── FriendshipId.java
 │       │   │   │   ├── FriendshipRepository.java
 │       │   │   │   └── FriendshipService.java
-│       │   │   ├── group/                      # Nền tảng Nhóm cộng đồng & phân quyền Lớp 3 group_role_permissions (Hybrid >= 8 file, dùng chung P2-06/P2-14)
+│       │   │   ├── group/                      # Nhóm cộng đồng (PUBLIC / PRIVATE, phân quyền Lớp 3 group_role_permissions, đủ 3 tìm kiếm ?q=; Hybrid >= 8 file, P2-06/P2-14)
+│       │   │   │   ├── controller/
+│       │   │   │   │   └── GroupController.java
+│       │   │   │   ├── dto/
+│       │   │   │   │   └── GroupDtos.java
 │       │   │   │   ├── entity/
 │       │   │   │   │   ├── GroupEntity.java
 │       │   │   │   │   ├── GroupMemberEntity.java
@@ -189,7 +193,8 @@ lamDoAnBanMoi/
 │       │   │   │   ├── security/
 │       │   │   │   │   └── GroupPermissionGuard.java
 │       │   │   │   └── service/
-│       │   │   │       └── GroupPermissionService.java
+│       │   │   │       ├── GroupPermissionService.java
+│       │   │   │       └── GroupService.java
 │       │   │   ├── health/
 │   │   │   │   │   └── HealthController.java
 │       │   │   ├── media/                      # Upload & phục vụ ảnh an toàn (xóa EXIF/GPS 100%, nén <= 5MB, RBAC 4 nhánh, ETag, dọn rác 24h; Hybrid >= 8 file, P2-07)
@@ -265,6 +270,8 @@ lamDoAnBanMoi/
 │           │   └── ProfanityMaskerTest.java
 │           ├── friendship/
 │           │   └── FriendshipIntegrationTest.java
+│           ├── group/
+│           │   └── GroupIntegrationTest.java
 │           ├── media/
 │           │   ├── ImageCompressionServiceTest.java
 │           │   ├── MediaIntegrationTest.java
