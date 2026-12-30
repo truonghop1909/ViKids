@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`)
+## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`–`P3-03`)
 
 ```text
 lamDoAnBanMoi/
@@ -157,7 +157,7 @@ lamDoAnBanMoi/
 │       │   │   │   ├── ProfanityMasker.java
 │       │   │   │   └── ProfilePresets.java
 │       │   │   ├── config/                     # Security, Caffeine Cache, OpenAPI (local/dev), Async/Scheduling, DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
-│       │   │   │   ├── AsyncSchedulingConfig.java  # Bật @EnableAsync ("chatEventExecutor") & @EnableScheduling tách riêng khỏi @SpringBootApplication (P2-07 / P2-10)
+│       │   │   │   ├── AsyncSchedulingConfig.java  # Bật @EnableAsync ("chatEventExecutor", "moderationWorkerExecutor") & @EnableScheduling ("taskScheduler") tách riêng khỏi @SpringBootApplication (P2-07 / P2-10 / P3-03)
 │       │   │   │   ├── CacheConfig.java
 │       │   │   │   ├── DevDataSeeder.java      # Seed idempotent 5 tài khoản mẫu (admin, mod1, mod2, user1, user2) ở profile local/dev (P2-05)
 │       │   │   │   ├── OpenApiConfig.java      # Cấu hình OpenAPI 3 + JWT Bearer (bearerAuth), chỉ @Profile({"local", "dev"})
@@ -212,16 +212,18 @@ lamDoAnBanMoi/
 │       │   │   │       ├── MediaService.java
 │       │   │   │       ├── MediaStorageService.java
 │       │   │   │       └── OrphanMediaCleanupJob.java
-│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi, enqueue dùng chung, claim & theo dõi kiểm duyệt cá nhân (Hybrid >= 8 file, P2-06/P2-08/P3-01)
+│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi, enqueue dùng chung, gom ngữ cảnh AI, Worker 3 pha, claim & theo dõi kiểm duyệt cá nhân (Hybrid >= 8 file, P2-06/P2-08/P3-01..P3-03)
 │       │   │   │   ├── controller/
 │       │   │   │   │   └── MyModerationController.java
 │       │   │   │   ├── dto/
 │       │   │   │   │   └── MyModerationDtos.java
 │       │   │   │   ├── entity/
+│       │   │   │   │   ├── AiAnalysisEntity.java
 │       │   │   │   │   ├── ModerationClaimEntity.java
 │       │   │   │   │   ├── ModerationClaimId.java
 │       │   │   │   │   └── ModerationJobEntity.java
 │       │   │   │   ├── repository/
+│       │   │   │   │   ├── AiAnalysisRepository.java
 │       │   │   │   │   ├── ModerationClaimRepository.java
 │       │   │   │   │   ├── ModerationJobRepository.java
 │       │   │   │   │   └── MyModerationRepository.java
@@ -229,7 +231,10 @@ lamDoAnBanMoi/
 │       │   │   │   │   ├── ModerationJobEnqueueService.java
 │       │   │   │   │   └── MyModerationService.java
 │       │   │   │   ├── worker/
-│       │   │   │   │   └── AiModerationClient.java
+│       │   │   │   │   ├── AiModerationClient.java
+│       │   │   │   │   ├── ContextBuilderService.java
+│       │   │   │   │   ├── ModerationJobProcessor.java
+│       │   │   │   │   └── ModerationWorker.java
 │       │   │   │   ├── ModerationDtos.java
 │       │   │   │   └── ModerationPreviewController.java
 │       │   │   ├── post/                       # Bài viết 100% Publish-First, Feed, Share, Like, View Count & Cache (P2-06)
@@ -257,31 +262,40 @@ lamDoAnBanMoi/
 │       │           ├── V1__init_schema.sql
 │       │           ├── V2__social_moderation_core.sql
 │       │           └── V3__social_interactions_and_chat.sql
-│       └── test/java/com/vikids/social/
-│           ├── ViKidsApplicationTests.java
-│           ├── auth/
-│           │   ├── AuthIntegrationTest.java
-│           │   ├── NonDevProfileSecurityIntegrationTest.java
-│           │   └── RbacStrictSeparationIntegrationTest.java
-│           ├── chat/
-│           │   └── ChatIntegrationTest.java
-│           ├── comment/
-│           │   └── CommentIntegrationTest.java
-│           ├── common/
-│           │   └── ProfanityMaskerTest.java
-│           ├── friendship/
-│           │   └── FriendshipIntegrationTest.java
-│           ├── group/
-│           │   └── GroupIntegrationTest.java
-│           ├── media/
-│           │   ├── ImageCompressionServiceTest.java
-│           │   ├── MediaIntegrationTest.java
-│           │   ├── MediaServiceTest.java
-│           │   └── OrphanMediaCleanupJobTest.java
-│           ├── moderation/
-│           │   └── PublishFirstTransactionIntegrationTest.java
-│           └── post/
-│               └── PostIntegrationTest.java
+│       └── test/
+│           ├── java/com/vikids/social/
+│           │   ├── TestWorkerDefaultsEnvironmentPostProcessor.java # Tắt mặc định vikids.worker.polling-enabled trong test classpath (P3-03)
+│           │   ├── ViKidsApplicationTests.java
+│           │   ├── auth/
+│           │   │   ├── AuthIntegrationTest.java
+│           │   │   ├── NonDevProfileSecurityIntegrationTest.java
+│           │   │   └── RbacStrictSeparationIntegrationTest.java
+│           │   ├── chat/
+│           │   │   └── ChatIntegrationTest.java
+│           │   ├── comment/
+│           │   │   └── CommentIntegrationTest.java
+│           │   ├── common/
+│           │   │   └── ProfanityMaskerTest.java
+│           │   ├── friendship/
+│           │   │   └── FriendshipIntegrationTest.java
+│           │   ├── group/
+│           │   │   └── GroupIntegrationTest.java
+│           │   ├── media/
+│           │   │   ├── ImageCompressionServiceTest.java
+│           │   │   ├── LocalMediaStorageServiceTest.java
+│           │   │   ├── MediaIntegrationTest.java
+│           │   │   ├── MediaServiceTest.java
+│           │   │   └── OrphanMediaCleanupJobTest.java
+│           │   ├── moderation/
+│           │   │   ├── AiModerationClientTest.java
+│           │   │   ├── ContextBuilderServiceIntegrationTest.java
+│           │   │   ├── ModerationWorkerIntegrationTest.java
+│           │   │   └── PublishFirstTransactionIntegrationTest.java
+│           │   └── post/
+│           │       └── PostIntegrationTest.java
+│           └── resources/
+│               └── META-INF/
+│                   └── spring.factories
 ├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
 │   ├── pyproject.toml                          # Cấu hình Pytest (pythonpath) & Ruff (line-length = 100)
 │   ├── requirements.txt
