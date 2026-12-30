@@ -21,6 +21,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { PresetAvatar } from "@/components/ui/PresetVisual";
 import { ProtectedMediaImage } from "@/components/ui/ProtectedMediaImage";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useAuth } from "@/hooks/useAuth";
@@ -64,15 +65,6 @@ interface LightboxState {
   authorName: string;
 }
 
-function getInitials(displayName: string, username: string): string {
-  const source = (displayName || username || "V").trim();
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
-
 function AuthorAvatar({
   author,
   size = "md",
@@ -80,34 +72,13 @@ function AuthorAvatar({
   author: UserSummaryDto;
   size?: "sm" | "md";
 }) {
-  const [imageError, setImageError] = useState(false);
-
-  useEffect(() => {
-    setImageError(false);
-  }, [author.avatarUrl]);
-
-  const sizeClass =
-    size === "sm" ? "h-8 w-8 text-xs" : "h-10 w-10 text-sm";
-
-  if (author.avatarUrl && !imageError) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={author.avatarUrl}
-        alt={`Ảnh đại diện của ${author.displayName}`}
-        onError={() => setImageError(true)}
-        className={`${sizeClass} shrink-0 rounded-full border border-line bg-surface-muted object-cover`}
-      />
-    );
-  }
-
   return (
-    <span
-      aria-hidden="true"
-      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full bg-brand font-bold text-on-brand shadow-xs`}
-    >
-      {getInitials(author.displayName, author.username)}
-    </span>
+    <PresetAvatar
+      presetUrl={author.avatarUrl}
+      displayName={author.displayName}
+      username={author.username}
+      size={size}
+    />
   );
 }
 
@@ -361,9 +332,12 @@ export function PostCard({
   const isHidden = currentPost.visibilityStatus === "HIDDEN";
 
   const canEditPost = isUserRole && currentPost.canEdit;
+  const isGroupOwnerModerationDelete =
+    canDeleteAsGroupOwner && !isAuthor && isPubliclyInteractable;
   const canDeletePost =
     isUserRole &&
-    ((isAuthor && isPubliclyInteractable) || canDeleteAsGroupOwner);
+    isPubliclyInteractable &&
+    (isAuthor || canDeleteAsGroupOwner);
 
   // RULE-S02: tuyệt đối ẩn nút Chia sẻ nếu bài thuộc nhóm PRIVATE, không công khai hoặc người xem là Guest
   const canSharePost =
@@ -659,8 +633,16 @@ export function PostCard({
                     setDeleteError(null);
                     setDeleteModalOpen(true);
                   }}
-                  aria-label="Xóa bài viết"
-                  title="Xóa bài viết"
+                  aria-label={
+                    isGroupOwnerModerationDelete
+                      ? "Xóa bài viết vi phạm nội quy nhóm"
+                      : "Xóa bài viết"
+                  }
+                  title={
+                    isGroupOwnerModerationDelete
+                      ? "Xóa bài viết vi phạm nội quy nhóm"
+                      : "Xóa bài viết"
+                  }
                   className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-rose-50 hover:text-danger"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -977,8 +959,16 @@ export function PostCard({
       <Modal
         open={deleteModalOpen}
         onClose={deleting ? () => undefined : () => setDeleteModalOpen(false)}
-        title="Xóa bài viết?"
-        description="Bài viết sẽ được gỡ khỏi bảng tin và không còn hiển thị với mọi người."
+        title={
+          isGroupOwnerModerationDelete
+            ? "Xóa bài viết vi phạm nội quy nhóm?"
+            : "Xóa bài viết?"
+        }
+        description={
+          isGroupOwnerModerationDelete
+            ? "Với tư cách Chủ nhóm, bài viết này sẽ bị ẩn khỏi bảng tin nhóm và ghi nhận vào nhật ký kiểm toán."
+            : "Bài viết sẽ được gỡ khỏi bảng tin và không còn hiển thị với mọi người."
+        }
         maxWidthClassName="max-w-md"
         footer={
           <>
@@ -1007,8 +997,9 @@ export function PostCard({
         }
       >
         <p className="text-sm text-ink-muted">
-          Bạn có chắc chắn muốn xóa bài viết này không? Hành động này không thể
-          hoàn tác trên giao diện.
+          {isGroupOwnerModerationDelete
+            ? `Bạn có chắc chắn muốn gỡ bài viết của ${currentPost.author.displayName} khỏi nhóm không? Hành động này không thể hoàn tác trên giao diện.`
+            : "Bạn có chắc chắn muốn xóa bài viết này không? Hành động này không thể hoàn tác trên giao diện."}
         </p>
         {deleteError && (
           <div

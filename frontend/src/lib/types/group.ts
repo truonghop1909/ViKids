@@ -10,6 +10,8 @@ export type GroupMemberStatus = "PENDING" | "APPROVED";
 
 export type GroupMembershipStatus = "NONE" | "PENDING" | "APPROVED";
 
+export type GroupListFilter = "all" | "joined";
+
 export interface GroupResponse {
   id: string;
   name: string;

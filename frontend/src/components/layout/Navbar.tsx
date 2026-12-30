@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -23,7 +23,13 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
+import { PresetAvatar } from "@/components/ui/PresetVisual";
 import { useAuth } from "@/hooks/useAuth";
+import { chatApi } from "@/lib/endpoints";
+import {
+  subscribeUnreadMessages,
+  sumConversationUnreadCounts,
+} from "@/lib/unread-messages";
 
 interface NavItem {
   href: string;
@@ -33,9 +39,11 @@ interface NavItem {
 }
 
 export interface NavbarProps {
-  /** Số tin nhắn chưa đọc cho vai trò USER (nối dữ liệu realtime ở P2-13 / Chặng 3). */
+  /** Ghi đè số tin nhắn chưa đọc nếu cần (mặc định Navbar tự đồng bộ nhẹ cho vai trò USER). */
   unreadMessagesCount?: number;
 }
+
+const UNREAD_FOCUS_REFRESH_COOLDOWN_MS = 30_000;
 
 function isRouteActive(pathname: string, href: string): boolean {
   if (href === "/") {
@@ -44,28 +52,23 @@ function isRouteActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function getInitials(displayName: string, username: string): string {
-  const source = (displayName || username || "V").trim();
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
-
 /**
  * Thanh điều hướng chính của ViKids (Strict Role Separation — RULE-S01):
  * - Guest & USER chỉ thấy khu vực Mạng xã hội.
  * - MODERATOR chỉ thấy khu vực Kiểm duyệt 24/7.
  * - ADMIN chỉ thấy khu vực Quản trị hệ thống.
  */
-export function Navbar({ unreadMessagesCount = 0 }: NavbarProps) {
+export function Navbar({ unreadMessagesCount }: NavbarProps) {
   const { user, isAuthenticated, isLoading, logout, getDefaultRouteForRole } =
     useAuth();
   const pathname = usePathname();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [syncedUnreadCount, setSyncedUnreadCount] = useState(0);
+
+  const lastUnreadFetchAtRef = useRef<number>(0);
+  const unreadFetchInFlightRef = useRef<boolean>(false);
 
   // Đóng menu mobile khi chuyển tuyến đường
   useEffect(() => {
@@ -73,7 +76,75 @@ export function Navbar({ unreadMessagesCount = 0 }: NavbarProps) {
   }, [pathname]);
 
   const role = isAuthenticated && user ? user.role : null;
+  const isSocialUser = !isLoading && role === "USER";
+  const isSocialUserRef = useRef<boolean>(isSocialUser);
+  isSocialUserRef.current = isSocialUser;
   const brandHref = getDefaultRouteForRole(role);
+
+  const fetchUnreadCountForSocialUser = useCallback(async () => {
+    if (!isSocialUserRef.current || unreadFetchInFlightRef.current) {
+      return;
+    }
+    unreadFetchInFlightRef.current = true;
+    try {
+      const res = await chatApi.listConversations({ page: 1, size: 50 });
+      if (!isSocialUserRef.current) {
+        return;
+      }
+      lastUnreadFetchAtRef.current = Date.now();
+      setSyncedUnreadCount(sumConversationUnreadCounts(res.items));
+    } catch {
+      // Không làm gián đoạn điều hướng nếu tải badge chưa đọc gặp lỗi mạng thoáng qua
+    } finally {
+      unreadFetchInFlightRef.current = false;
+    }
+  }, []);
+
+  // Chỉ tải và đồng bộ badge chưa đọc cho vai trò USER đang đăng nhập (tuyệt đối không gọi cho Guest/MODERATOR/ADMIN — RULE-S01)
+  useEffect(() => {
+    if (typeof unreadMessagesCount === "number") {
+      return;
+    }
+    if (!isSocialUser) {
+      setSyncedUnreadCount(0);
+      lastUnreadFetchAtRef.current = 0;
+      return;
+    }
+
+    void fetchUnreadCountForSocialUser();
+
+    const unsubscribe = subscribeUnreadMessages((detail) => {
+      if (detail.type === "set") {
+        lastUnreadFetchAtRef.current = Date.now();
+        setSyncedUnreadCount(Math.max(0, detail.count));
+      } else if (detail.type === "delta") {
+        setSyncedUnreadCount((prev) => Math.max(0, prev + detail.delta));
+      } else if (detail.type === "refresh") {
+        void fetchUnreadCountForSocialUser();
+      }
+    });
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      if (
+        Date.now() - lastUnreadFetchAtRef.current >=
+        UNREAD_FOCUS_REFRESH_COOLDOWN_MS
+      ) {
+        void fetchUnreadCountForSocialUser();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      unsubscribe();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [isSocialUser, unreadMessagesCount, fetchUnreadCountForSocialUser]);
+
+  const effectiveUnreadCount =
+    typeof unreadMessagesCount === "number"
+      ? unreadMessagesCount
+      : syncedUnreadCount;
 
   let navItems: NavItem[] = [];
   if (!isLoading) {
@@ -91,7 +162,7 @@ export function Navbar({ unreadMessagesCount = 0 }: NavbarProps) {
           href: "/messages",
           label: "Tin nhắn",
           icon: MessageCircle,
-          badgeCount: unreadMessagesCount,
+          badgeCount: effectiveUnreadCount,
         },
         {
           href: "/me/moderation",
@@ -253,12 +324,12 @@ export function Navbar({ unreadMessagesCount = 0 }: NavbarProps) {
                       : "border-line bg-surface-muted/60 text-ink hover:bg-surface-muted",
                   ].join(" ")}
                 >
-                  <span
-                    aria-hidden="true"
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-on-brand"
-                  >
-                    {getInitials(user.displayName, user.username)}
-                  </span>
+                  <PresetAvatar
+                    presetUrl={user.avatarUrl}
+                    displayName={user.displayName}
+                    username={user.username}
+                    size="xs"
+                  />
                   <span className="max-w-32 truncate">{user.displayName}</span>
                 </Link>
               )}

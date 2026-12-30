@@ -36,6 +36,7 @@ import type {
 import type { SseTicketResponse } from "@/lib/types/events";
 import type {
   CreateGroupRequest,
+  GroupListFilter,
   GroupMemberResponse,
   GroupMemberStatus,
   GroupResponse,
@@ -411,7 +412,7 @@ export const groupApi = {
   listGroups(
     params: PaginationParams & {
       q?: string;
-      filter?: "all" | "joined";
+      filter?: GroupListFilter;
     } = {}
   ): Promise<PageResponse<GroupResponse>> {
     return apiClient.get<PageResponse<GroupResponse>>("/groups", {
