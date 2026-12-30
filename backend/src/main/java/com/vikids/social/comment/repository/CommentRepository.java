@@ -1,9 +1,11 @@
 package com.vikids.social.comment.repository;
 
 import com.vikids.social.comment.entity.CommentEntity;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -50,6 +52,11 @@ public interface CommentRepository extends JpaRepository<CommentEntity, UUID> {
 
         Instant getUpdatedAt();
     }
+
+    // Khóa hàng bình luận khi PATCH/DELETE để tuần tự hóa ghi đồng thời và đồng bộ thứ tự khóa với ModerationWorker (RULE-A03)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM CommentEntity c WHERE c.id = :commentId")
+    Optional<CommentEntity> findByIdForUpdate(@Param("commentId") UUID commentId);
 
     Optional<CommentEntity> findByAuthorIdAndCreateKey(UUID authorId, String createKey);
 

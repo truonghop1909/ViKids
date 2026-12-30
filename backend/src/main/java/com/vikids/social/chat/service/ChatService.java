@@ -43,20 +43,17 @@ import com.vikids.social.common.exception.BadRequestException;
 import com.vikids.social.common.exception.ConflictException;
 import com.vikids.social.common.exception.ForbiddenException;
 import com.vikids.social.common.exception.ResourceNotFoundException;
-import com.vikids.social.config.RequestIdFilter;
 import com.vikids.social.friendship.FriendshipEntity;
 import com.vikids.social.friendship.FriendshipId;
 import com.vikids.social.friendship.FriendshipRepository;
 import com.vikids.social.friendship.FriendshipRepository.TargetUserSummaryProjection;
 import com.vikids.social.media.entity.MediaFileEntity;
 import com.vikids.social.media.repository.MediaFileRepository;
-import com.vikids.social.moderation.entity.ModerationJobEntity;
-import com.vikids.social.moderation.repository.ModerationJobRepository;
+import com.vikids.social.moderation.service.ModerationJobEnqueueService;
 import com.vikids.social.post.PostCacheService;
 import com.vikids.social.user.UserDtos.UserSummaryDto;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
-import org.slf4j.MDC;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -113,7 +110,7 @@ public class ChatService {
     private final ConversationPermissionGuard conversationPermissionGuard;
     private final FriendshipRepository friendshipRepository;
     private final MediaFileRepository mediaFileRepository;
-    private final ModerationJobRepository moderationJobRepository;
+    private final ModerationJobEnqueueService moderationJobEnqueueService;
     private final AuditService auditService;
     private final PostCacheService postCacheService;
     private final ProfanityMasker profanityMasker;
@@ -130,7 +127,7 @@ public class ChatService {
             ConversationPermissionGuard conversationPermissionGuard,
             FriendshipRepository friendshipRepository,
             MediaFileRepository mediaFileRepository,
-            ModerationJobRepository moderationJobRepository,
+            ModerationJobEnqueueService moderationJobEnqueueService,
             AuditService auditService,
             PostCacheService postCacheService,
             ProfanityMasker profanityMasker,
@@ -145,7 +142,7 @@ public class ChatService {
         this.conversationPermissionGuard = conversationPermissionGuard;
         this.friendshipRepository = friendshipRepository;
         this.mediaFileRepository = mediaFileRepository;
-        this.moderationJobRepository = moderationJobRepository;
+        this.moderationJobEnqueueService = moderationJobEnqueueService;
         this.auditService = auditService;
         this.postCacheService = postCacheService;
         this.profanityMasker = profanityMasker;
@@ -596,17 +593,7 @@ public class ChatService {
         // - Tin thuần văn bản (mediaId == null): TUYỆT ĐỐI KHÔNG tạo moderation_jobs tự động (Zero-Human-Eyes).
         // - Tin có ảnh (mediaId != null): tạo moderation_jobs (DIRECT_MESSAGE, QUEUED) + AuditLog trong cùng @Transactional.
         if (attachedMedia != null) {
-            ModerationJobEntity job = new ModerationJobEntity(
-                    UUID.randomUUID(),
-                    resolveUniqueJobRequestId(),
-                    EntityType.DIRECT_MESSAGE.name(),
-                    message.getId(),
-                    message.getContentRevision(),
-                    message.getDecisionVersion(),
-                    message.getPolicyVersion(),
-                    now
-            );
-            moderationJobRepository.save(job);
+            moderationJobEnqueueService.enqueueForDirectMessage(message, now);
 
             auditService.record(
                     EntityType.DIRECT_MESSAGE.name(),
@@ -889,21 +876,6 @@ public class ChatService {
             return null;
         }
         return rawBody;
-    }
-
-    private UUID resolveUniqueJobRequestId() {
-        String mdcRequestId = MDC.get(RequestIdFilter.MDC_KEY);
-        if (mdcRequestId != null && !mdcRequestId.isBlank()) {
-            try {
-                UUID parsed = UUID.fromString(mdcRequestId.trim());
-                if (!moderationJobRepository.existsByRequestId(parsed)) {
-                    return parsed;
-                }
-            } catch (IllegalArgumentException ignored) {
-                // X-Request-Id không phải UUID -> sinh UUID mới cho cột request_id
-            }
-        }
-        return UUID.randomUUID();
     }
 
     private static boolean isAppealableVisibility(String visibilityStatus) {

@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 & Chặng 2 hoàn thành: `P2-01` → `P2-15`)
+## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`)
 
 ```text
 lamDoAnBanMoi/
@@ -212,7 +212,7 @@ lamDoAnBanMoi/
 │       │   │   │       ├── MediaService.java
 │       │   │   │       ├── MediaStorageService.java
 │       │   │   │       └── OrphanMediaCleanupJob.java
-│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi, claim & theo dõi kiểm duyệt cá nhân (Hybrid >= 8 file, P2-06/P2-08)
+│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi, enqueue dùng chung, claim & theo dõi kiểm duyệt cá nhân (Hybrid >= 8 file, P2-06/P2-08/P3-01)
 │       │   │   │   ├── controller/
 │       │   │   │   │   └── MyModerationController.java
 │       │   │   │   ├── dto/
@@ -226,6 +226,7 @@ lamDoAnBanMoi/
 │       │   │   │   │   ├── ModerationJobRepository.java
 │       │   │   │   │   └── MyModerationRepository.java
 │       │   │   │   ├── service/
+│       │   │   │   │   ├── ModerationJobEnqueueService.java
 │       │   │   │   │   └── MyModerationService.java
 │       │   │   │   ├── worker/
 │       │   │   │   │   └── AiModerationClient.java
@@ -277,6 +278,8 @@ lamDoAnBanMoi/
 │           │   ├── MediaIntegrationTest.java
 │           │   ├── MediaServiceTest.java
 │           │   └── OrphanMediaCleanupJobTest.java
+│           ├── moderation/
+│           │   └── PublishFirstTransactionIntegrationTest.java
 │           └── post/
 │               └── PostIntegrationTest.java
 ├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
