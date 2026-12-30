@@ -58,4 +58,8 @@ public class GroupMemberEntity {
     public OffsetDateTime getJoinedAt() {
         return joinedAt;
     }
+
+    public void setJoinedAt(OffsetDateTime joinedAt) {
+        this.joinedAt = joinedAt;
+    }
 }
