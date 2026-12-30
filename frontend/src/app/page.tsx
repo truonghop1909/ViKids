@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { RoleGuard } from "@/components/layout/RoleGuard";
 import {
   StatusBadge,
   VISIBILITY_STATUS_CONFIG,
@@ -115,6 +116,7 @@ export default function HomePage() {
   const aiReady = health?.aiService?.status === "ready";
 
   return (
+    <RoleGuard allowedRoles={["USER"]} allowGuest>
     <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       {/* Khối giới thiệu ViKids */}
       <section className="rounded-3xl border border-line bg-gradient-to-br from-surface via-surface to-surface-muted p-6 shadow-card sm:p-8">
@@ -399,5 +401,6 @@ export default function HomePage() {
         )}
       </section>
     </main>
+    </RoleGuard>
   );
 }
