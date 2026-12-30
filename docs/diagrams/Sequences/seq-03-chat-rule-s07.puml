@@ -1,0 +1,144 @@
+@startuml
+
+skinparam dpi 300
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam defaultFontColor #1F2937
+skinparam roundcorner 6
+skinparam participantPadding 24
+skinparam boxPadding 10
+skinparam sequenceMessageAlign left
+skinparam ArrowThickness 1.1
+skinparam ArrowColor #2B6094
+skinparam ArrowFontColor #1F2937
+skinparam ArrowFontSize 11
+
+skinparam ParticipantBackgroundColor #EBF2FA
+skinparam ParticipantBorderColor #8FB1D4
+skinparam ParticipantBorderThickness 1
+skinparam ParticipantFontColor #1F2937
+
+skinparam ActorBackgroundColor #EBF2FA
+skinparam ActorBorderColor #8FB1D4
+skinparam ActorBorderThickness 1
+skinparam ActorFontColor #1F2937
+
+skinparam DatabaseBackgroundColor #E6E7F2
+skinparam DatabaseBorderColor #9498B3
+skinparam DatabaseBorderThickness 1
+skinparam DatabaseFontColor #1F2937
+
+skinparam SequenceLifeLineBorderColor #B3C7DD
+skinparam SequenceLifeLineBorderThickness 1
+skinparam SequenceLifeLineBackgroundColor #FFFFFF
+
+skinparam SequenceGroupBackgroundColor #EBF2FA
+skinparam SequenceGroupBodyBackgroundColor #FFFFFF
+skinparam SequenceGroupBorderColor #B3C7DD
+skinparam SequenceGroupBorderThickness 1
+skinparam SequenceGroupHeaderFontColor #2B6094
+skinparam SequenceGroupFontColor #2B6094
+
+<style>
+root {
+  BackgroundColor #FFFFFF
+  FontName Arial
+  FontColor #1F2937
+  FontSize 12
+  Shadowing 0
+}
+sequenceDiagram {
+  participant {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    RoundCorner 6
+    Padding 8
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  actor {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  database {
+    BackgroundColor #E6E7F2
+    LineColor #9498B3
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  lifeline {
+    LineColor #B3C7DD
+    LineThickness 1
+    LineStyle 4
+  }
+  arrow {
+    LineColor #2B6094
+    LineThickness 1.1
+    FontColor #1F2937
+    FontSize 11
+    FontStyle plain
+    HorizontalAlignment left
+  }
+  group {
+    BackgroundColor #FFFFFF
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle plain
+  }
+  groupHeader {
+    BackgroundColor #EBF2FA
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle bold
+  }
+}
+</style>
+
+actor "Người gửi" as Sender
+participant "App A" as AppA
+participant "Chat API &\nWorker" as BE
+database "PostgreSQL 16" as DB
+participant "AI Service\n(FastAPI)" as AI
+participant "App B\n(Người nhận)" as AppB
+participant "Mod Web\n(Cổng 1)" as ModWeb
+
+Sender ->> AppA : Nhập tin nhắn / chọn ảnh & bấm Gửi
+AppA ->> AppA : Optimistic insert (status=SENDING)
+AppA ->> BE : POST /api/v1/conversations/{id}/messages
+BE ->> DB : Kiểm tra quyền & lưu direct_messages
+BE ->> AppB : @Async SSE dm.message_received
+BE -[#9EBAD6]>> AppA : 201 Created (văn bản dừng tại đây)
+AppA ->> Sender : Cập nhật trạng thái đã gửi
+
+opt Tin nhắn có ảnh (Hậu kiểm RULE-S07)
+  BE ->> AI : POST /api/v1/moderate/multimodal (OCR + Visual)
+  AI -[#9EBAD6]>> BE : Kết quả đánh giá (Advisory)
+  alt HIGH (Visual 0.70–0.85 hoặc OCR 0.70–0.90)
+    BE ->> DB : HELD_FOR_REVIEW + QUEUED & Auto-Dispatch
+    BE ->> AppA : SSE moderation.updated (khung mờ cứng)
+    BE ->> AppB : SSE moderation.updated (khung mờ cứng)
+    BE ->> ModWeb : SSE queue.item_assigned (chỉ 1 ảnh, không 10 tin)
+  else CRITICAL (Visual ≥ 0.85 hoặc score ≥ 0.90)
+    BE ->> DB : HIDDEN + NOT_REQUIRED (Zero-Human-Eyes)
+    BE ->> AppA : SSE moderation.updated (ẩn ảnh)
+    BE ->> AppB : SSE moderation.updated (ẩn ảnh)
+  else LOW / REVIEW / UNKNOWN
+    BE ->> DB : Giữ PUBLISHED + NOT_REQUIRED
+  end
+end
+
+@enduml

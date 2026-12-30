@@ -1,0 +1,140 @@
+@startuml
+
+skinparam dpi 300
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam defaultFontColor #1F2937
+skinparam roundcorner 6
+skinparam participantPadding 24
+skinparam boxPadding 10
+skinparam sequenceMessageAlign left
+skinparam ArrowThickness 1.1
+skinparam ArrowColor #2B6094
+skinparam ArrowFontColor #1F2937
+skinparam ArrowFontSize 11
+
+skinparam ParticipantBackgroundColor #EBF2FA
+skinparam ParticipantBorderColor #8FB1D4
+skinparam ParticipantBorderThickness 1
+skinparam ParticipantFontColor #1F2937
+
+skinparam ActorBackgroundColor #EBF2FA
+skinparam ActorBorderColor #8FB1D4
+skinparam ActorBorderThickness 1
+skinparam ActorFontColor #1F2937
+
+skinparam DatabaseBackgroundColor #E6E7F2
+skinparam DatabaseBorderColor #9498B3
+skinparam DatabaseBorderThickness 1
+skinparam DatabaseFontColor #1F2937
+
+skinparam SequenceLifeLineBorderColor #B3C7DD
+skinparam SequenceLifeLineBorderThickness 1
+skinparam SequenceLifeLineBackgroundColor #FFFFFF
+
+skinparam SequenceGroupBackgroundColor #EBF2FA
+skinparam SequenceGroupBodyBackgroundColor #FFFFFF
+skinparam SequenceGroupBorderColor #B3C7DD
+skinparam SequenceGroupBorderThickness 1
+skinparam SequenceGroupHeaderFontColor #2B6094
+skinparam SequenceGroupFontColor #2B6094
+
+<style>
+root {
+  BackgroundColor #FFFFFF
+  FontName Arial
+  FontColor #1F2937
+  FontSize 12
+  Shadowing 0
+}
+sequenceDiagram {
+  participant {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    RoundCorner 6
+    Padding 8
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  actor {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  database {
+    BackgroundColor #E6E7F2
+    LineColor #9498B3
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  lifeline {
+    LineColor #B3C7DD
+    LineThickness 1
+    LineStyle 4
+  }
+  arrow {
+    LineColor #2B6094
+    LineThickness 1.1
+    FontColor #1F2937
+    FontSize 11
+    FontStyle plain
+    HorizontalAlignment left
+  }
+  group {
+    BackgroundColor #FFFFFF
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle plain
+  }
+  groupHeader {
+    BackgroundColor #EBF2FA
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle bold
+  }
+}
+</style>
+
+actor "Moderator\n24/7" as Mod
+participant "Moderator\nWeb" as ModWeb
+participant "Moderation\nService" as BE
+database "PostgreSQL 16" as DB
+participant "Cache & SSE" as SSE
+actor "Người dùng" as User
+
+Mod ->> ModWeb : Bật trực ON_DUTY
+ModWeb ->> BE : PATCH /api/v1/moderation/me/duty { onDuty: true }
+BE ->> DB : Bật trực & chia bài (SKIP LOCKED, ≤ 3 mục)
+BE ->> SSE : Phát queue.item_assigned (lease 10p)
+SSE ->> ModWeb : Hiển thị mục được giao
+BE -[#9EBAD6]>> ModWeb : 200 OK
+
+ModWeb ->> BE : GET /api/v1/moderation/{entityType}/{id}
+BE ->> DB : Đọc bản gốc, AI/OCR & JOIN profiles
+BE -[#9EBAD6]>> ModWeb : Hồ sơ thẩm định (làm mờ mềm ảnh)
+
+Mod ->> ModWeb : Chọn quyết định, gắn nhãn & nhập lý do
+ModWeb ->> BE : POST /api/v1/moderation/{entityType}/{id}/decision
+BE ->> DB : Cập nhật Nội dung / USER / GROUP & ghi audit
+BE ->> SSE : Evict cache & phát moderation.updated
+SSE ->> User : Cập nhật trạng thái hiển thị realtime
+BE -[#9EBAD6]>> ModWeb : 200 OK
+
+opt Chống treo bài (OFF_DUTY / mất SSE > 2–3p)
+  BE ->> DB : Nhả moderation_claims & chia lại cho Mod khác
+end
+
+@enduml

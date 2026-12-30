@@ -1,0 +1,141 @@
+@startuml
+
+skinparam dpi 300
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam defaultFontColor #1F2937
+skinparam roundcorner 6
+skinparam participantPadding 24
+skinparam boxPadding 10
+skinparam sequenceMessageAlign left
+skinparam ArrowThickness 1.1
+skinparam ArrowColor #2B6094
+skinparam ArrowFontColor #1F2937
+skinparam ArrowFontSize 11
+
+skinparam ParticipantBackgroundColor #EBF2FA
+skinparam ParticipantBorderColor #8FB1D4
+skinparam ParticipantBorderThickness 1
+skinparam ParticipantFontColor #1F2937
+
+skinparam ActorBackgroundColor #EBF2FA
+skinparam ActorBorderColor #8FB1D4
+skinparam ActorBorderThickness 1
+skinparam ActorFontColor #1F2937
+
+skinparam DatabaseBackgroundColor #E6E7F2
+skinparam DatabaseBorderColor #9498B3
+skinparam DatabaseBorderThickness 1
+skinparam DatabaseFontColor #1F2937
+
+skinparam SequenceLifeLineBorderColor #B3C7DD
+skinparam SequenceLifeLineBorderThickness 1
+skinparam SequenceLifeLineBackgroundColor #FFFFFF
+
+skinparam SequenceGroupBackgroundColor #EBF2FA
+skinparam SequenceGroupBodyBackgroundColor #FFFFFF
+skinparam SequenceGroupBorderColor #B3C7DD
+skinparam SequenceGroupBorderThickness 1
+skinparam SequenceGroupHeaderFontColor #2B6094
+skinparam SequenceGroupFontColor #2B6094
+
+<style>
+root {
+  BackgroundColor #FFFFFF
+  FontName Arial
+  FontColor #1F2937
+  FontSize 12
+  Shadowing 0
+}
+sequenceDiagram {
+  participant {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    RoundCorner 6
+    Padding 8
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  actor {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  database {
+    BackgroundColor #E6E7F2
+    LineColor #9498B3
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  lifeline {
+    LineColor #B3C7DD
+    LineThickness 1
+    LineStyle 4
+  }
+  arrow {
+    LineColor #2B6094
+    LineThickness 1.1
+    FontColor #1F2937
+    FontSize 11
+    FontStyle plain
+    HorizontalAlignment left
+  }
+  group {
+    BackgroundColor #FFFFFF
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle plain
+  }
+  groupHeader {
+    BackgroundColor #EBF2FA
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle bold
+  }
+}
+</style>
+
+actor "Người dùng" as User
+participant "User App" as App
+participant "Safety API\n(Spring Boot)" as BE
+database "PostgreSQL 16" as DB
+participant "SSE & Mod Web" as ModWeb
+actor "Moderator\n24/7" as Mod
+
+User ->> App : Gửi báo cáo vi phạm (5 loại thực thể)
+App ->> BE : POST /api/v1/reports { entityType, id }
+BE ->> DB : Lưu report, đẩy QUEUED & tăng priority_score (không tự ẩn)
+BE ->> ModWeb : SSE queue.item_assigned (Auto-Dispatch)
+BE -[#9EBAD6]>> App : 201 Created
+
+User ->> App : Gửi kháng nghị (nội dung ẩn / nhóm đình chỉ)
+App ->> BE : POST /api/v1/appeals { entityType, id }
+BE ->> DB : Lưu appeal (OPEN) & đẩy APPEALED (W=70)
+BE ->> ModWeb : SSE queue.item_assigned (ưu tiên cao)
+BE -[#9EBAD6]>> App : 201 Created
+ModWeb ->> Mod : Hiển thị hồ sơ kháng nghị
+
+Mod ->> ModWeb : Chọn UPHELD / REJECTED & nhập lý do
+ModWeb ->> BE : POST /api/v1/moderation/appeals/{id}/resolve
+BE ->> DB : Chốt UPHELD / REJECTED & ghi audit_logs
+BE -[#9EBAD6]>> ModWeb : 200 OK
+
+opt Kết quả UPHELD (Chấp nhận kháng nghị)
+  BE ->> App : SSE khôi phục hiển thị (PUBLISHED / ACTIVE)
+  App ->> User : Hiển thị lại nội dung / nhóm
+end
+
+@enduml

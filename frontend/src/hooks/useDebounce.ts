@@ -1,0 +1,23 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+/**
+ * Trì hoãn cập nhật giá trị tìm kiếm (mặc định 350ms) để giảm số lần gọi API khi người dùng gõ liên tục.
+ */
+export function useDebounce<T>(value: T, delayMs = 350): T {
+  const [debouncedValue, setDebouncedValue] = useState<T>(value);
+
+  useEffect(() => {
+    const safeDelay = Math.max(0, delayMs);
+    const timerId = window.setTimeout(() => {
+      setDebouncedValue(value);
+    }, safeDelay);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [value, delayMs]);
+
+  return debouncedValue;
+}

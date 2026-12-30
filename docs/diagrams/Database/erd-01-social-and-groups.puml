@@ -1,0 +1,317 @@
+@startuml
+
+hide circle
+skinparam linetype ortho
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam roundcorner 8
+skinparam nodesep 25
+skinparam ranksep 35
+
+<style>
+title {
+  FontName Arial
+  FontSize 16
+  FontStyle bold
+  FontColor #0F172A
+}
+package {
+  BackgroundColor #F8FAFC
+  BorderColor #93C5FD
+  FontName Arial
+  FontStyle bold
+  FontColor #1E3A8A
+}
+entity {
+  BackgroundColor #FFFFFF
+  BorderColor #2563EB
+  HeaderBackgroundColor #EFF6FF
+  FontName Arial
+  FontColor #0F172A
+}
+class {
+  BackgroundColor #FFFFFF
+  BorderColor #2563EB
+  HeaderBackgroundColor #EFF6FF
+  FontName Arial
+  FontColor #0F172A
+}
+arrow {
+  LineColor #334155
+  FontName Arial
+  FontSize 10
+  FontColor #334155
+}
+</style>
+
+' =============================================================================
+' NHÓM 1: SOCIAL CORE, RBAC & MEDIA (10 BẢNG)
+' =============================================================================
+package "Social Core, RBAC & Media (10 bảng)" as PkgCore {
+  entity "users" as users {
+    * id : uuid <<PK>>
+    --
+    * username : varchar(30) <<UK>>
+    * email : varchar(254) <<UK>>
+    * password_hash : varchar(255)
+    * status : varchar(16)
+    * review_status : varchar(32)
+    * report_count : int
+    * priority_score : double precision
+    * created_at : timestamptz
+  }
+
+  entity "roles" as roles {
+    * code : varchar(32) <<PK>>
+    --
+    description : varchar(255)
+    * created_at : timestamptz
+  }
+
+  entity "user_roles" as user_roles {
+    * user_id : uuid <<PK,FK>>
+    * role_code : varchar(32) <<PK,FK>>
+    --
+    assigned_by : uuid <<FK>>
+    * assigned_at : timestamptz
+  }
+
+  entity "permissions" as permissions {
+    * role_code : varchar(32) <<PK,FK>>
+    * function_code : varchar(64) <<PK>>
+    * command_code : varchar(32) <<PK>>
+  }
+
+  entity "profiles" as profiles {
+    * user_id : uuid <<PK,FK>>
+    --
+    display_name : varchar(100)
+    bio : varchar(500)
+    avatar_url : varchar(500)
+    cover_url : varchar(500)
+    grade_level : varchar(20)
+    gender : varchar(20)
+    * interests : jsonb
+    * updated_at : timestamptz
+  }
+
+  entity "posts" as posts {
+    * id : uuid <<PK>>
+    --
+    * author_id : uuid <<FK>>
+    shared_post_id : uuid <<FK>>
+    group_id : uuid <<FK>>
+    body : text
+    * content_revision : int
+    * decision_version : int
+    * visibility_status : varchar(24)
+    * review_status : varchar(24)
+    * risk_tier : varchar(16)
+    policy_version : varchar(32)
+    * view_count : bigint
+    * report_count : int
+    * priority_score : double precision
+    create_key : varchar(64)
+    request_hash : varchar(64)
+    * created_at : timestamptz
+    * updated_at : timestamptz
+  }
+
+  entity "media_files" as media_files {
+    * id : uuid <<PK>>
+    --
+    post_id : uuid <<FK>>
+    * uploader_id : uuid <<FK>>
+    * media_type : varchar(16)
+    * storage_path : varchar(500)
+    * mime_type : varchar(64)
+    * file_size_bytes : bigint (≤ 5MB)
+    * sha256_checksum : varchar(64)
+    ocr_text : text
+    ocr_boxes_json : jsonb
+    visual_safety_json : jsonb
+    * created_at : timestamptz
+  }
+
+  entity "comments" as comments {
+    * id : uuid <<PK>>
+    --
+    * post_id : uuid <<FK>>
+    parent_id : uuid <<FK>>
+    * author_id : uuid <<FK>>
+    * body : text
+    * depth : int (0..32)
+    * content_revision : int
+    * decision_version : int
+    * visibility_status : varchar(24)
+    * review_status : varchar(24)
+    * risk_tier : varchar(16)
+    policy_version : varchar(32)
+    * report_count : int
+    * priority_score : double precision
+    create_key : varchar(64)
+    request_hash : varchar(64)
+    * created_at : timestamptz
+    * updated_at : timestamptz
+  }
+
+  entity "post_likes" as post_likes {
+    * post_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+    --
+    * created_at : timestamptz
+  }
+
+  entity "comment_likes" as comment_likes {
+    * comment_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+    --
+    * created_at : timestamptz
+  }
+}
+
+' =============================================================================
+' NHÓM 2: SOCIAL GRAPH, CHAT & NHÓM CỘNG ĐỒNG (10 BẢNG)
+' =============================================================================
+package "Social Graph, Chat & Nhóm cộng đồng (10 bảng)" as PkgSocialGraph {
+  entity "friendships" as friendships {
+    * user_low_id : uuid <<PK,FK>>
+    * user_high_id : uuid <<PK,FK>>
+    --
+    * requester_id : uuid <<FK>>
+    * status : varchar(16)
+    * created_at : timestamptz
+    * updated_at : timestamptz
+  }
+
+  entity "conversations" as conversations {
+    * id : uuid <<PK>>
+    --
+    * type : varchar(16)
+    name : varchar(120)
+    avatar_url : varchar(500)
+    created_by : uuid <<FK>>
+    last_message_at : timestamptz
+    * created_at : timestamptz
+  }
+
+  entity "conversation_roles" as conv_roles {
+    * code : varchar(16) <<PK>>
+    --
+    description : varchar(255)
+    * created_at : timestamptz
+  }
+
+  entity "conversation_role_permissions" as conv_role_perms {
+    * role_code : varchar(16) <<PK,FK>>
+    * function_code : varchar(64) <<PK>>
+    * command_code : varchar(32) <<PK>>
+  }
+
+  entity "conversation_participants" as conv_part {
+    * conversation_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+    --
+    * role_code : varchar(16) <<FK>>
+    last_read_at : timestamptz
+    * joined_at : timestamptz
+  }
+
+  entity "direct_messages" as direct_messages {
+    * id : uuid <<PK>>
+    --
+    * conversation_id : uuid <<FK>>
+    * sender_id : uuid <<FK>>
+    media_id : uuid <<FK,UK>>
+    body : text
+    * content_revision : int
+    * decision_version : int
+    * visibility_status : varchar(24)
+    * review_status : varchar(24)
+    * risk_tier : varchar(16)
+    policy_version : varchar(32)
+    * report_count : int
+    * priority_score : double precision
+    create_key : varchar(64)
+    request_hash : varchar(64)
+    * created_at : timestamptz
+  }
+
+  entity "groups" as groups {
+    * id : uuid <<PK>>
+    --
+    * name : varchar(120)
+    description : text
+    avatar_url : varchar(500)
+    * privacy : varchar(16)
+    * created_by : uuid <<FK>>
+    * status : varchar(16)
+    * review_status : varchar(32)
+    * report_count : int
+    * priority_score : double precision
+    * created_at : timestamptz
+    * updated_at : timestamptz
+  }
+
+  entity "group_roles" as group_roles {
+    * code : varchar(16) <<PK>>
+    --
+    description : varchar(255)
+    * created_at : timestamptz
+  }
+
+  entity "group_role_permissions" as group_role_perms {
+    * role_code : varchar(16) <<PK,FK>>
+    * function_code : varchar(64) <<PK>>
+    * command_code : varchar(32) <<PK>>
+  }
+
+  entity "group_members" as group_members {
+    * group_id : uuid <<PK,FK>>
+    * user_id : uuid <<PK,FK>>
+    --
+    * role_code : varchar(16) <<FK>>
+    * status : varchar(16)
+    * joined_at : timestamptz
+  }
+}
+
+' =============================================================================
+' QUAN HỆ KHÓA NGOẠI (20 BẢNG)
+' =============================================================================
+users ||--o{ user_roles : user_id (CASCADE)
+users |o--o{ user_roles : assigns (assigned_by)
+roles ||--o{ user_roles : role_code (RESTRICT)
+roles ||--o{ permissions : role_code (CASCADE)
+users ||--|| profiles : user_id (1-1 CASCADE)
+users ||--o{ posts : author_id
+users ||--o{ comments : author_id
+users ||--o{ media_files : uploader_id
+users ||--o{ post_likes : user_id
+users ||--o{ comment_likes : user_id
+
+posts |o--o{ posts : shared_post_id
+posts |o--o{ media_files : post_id
+posts ||--o{ post_likes : post_id
+posts ||--o{ comments : post_id
+comments |o--o{ comments : parent_id
+comments ||--o{ comment_likes : comment_id
+
+users ||--o{ friendships : user_low / high / requester
+users |o--o{ conversations : created_by
+users ||--o{ conv_part : user_id
+users ||--o{ direct_messages : sender_id
+users ||--o{ groups : created_by
+users ||--o{ group_members : user_id
+
+groups |o--o{ posts : group_id
+groups ||--o{ group_members : group_id
+group_roles ||--o{ group_members : role_code (RESTRICT)
+group_roles ||--o{ group_role_perms : role_code (CASCADE)
+conversations ||--o{ conv_part : conversation_id
+conversations ||--o{ direct_messages : conversation_id
+conv_roles ||--o{ conv_part : role_code (RESTRICT)
+conv_roles ||--o{ conv_role_perms : role_code (CASCADE)
+media_files |o--o| direct_messages : media_id (0..1)
+
+@enduml

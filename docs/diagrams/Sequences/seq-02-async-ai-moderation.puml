@@ -1,0 +1,135 @@
+@startuml
+
+skinparam dpi 300
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam defaultFontColor #1F2937
+skinparam roundcorner 6
+skinparam participantPadding 24
+skinparam boxPadding 10
+skinparam sequenceMessageAlign left
+skinparam ArrowThickness 1.1
+skinparam ArrowColor #2B6094
+skinparam ArrowFontColor #1F2937
+skinparam ArrowFontSize 11
+
+skinparam ParticipantBackgroundColor #EBF2FA
+skinparam ParticipantBorderColor #8FB1D4
+skinparam ParticipantBorderThickness 1
+skinparam ParticipantFontColor #1F2937
+
+skinparam ActorBackgroundColor #EBF2FA
+skinparam ActorBorderColor #8FB1D4
+skinparam ActorBorderThickness 1
+skinparam ActorFontColor #1F2937
+
+skinparam DatabaseBackgroundColor #E6E7F2
+skinparam DatabaseBorderColor #9498B3
+skinparam DatabaseBorderThickness 1
+skinparam DatabaseFontColor #1F2937
+
+skinparam SequenceLifeLineBorderColor #B3C7DD
+skinparam SequenceLifeLineBorderThickness 1
+skinparam SequenceLifeLineBackgroundColor #FFFFFF
+
+skinparam SequenceGroupBackgroundColor #EBF2FA
+skinparam SequenceGroupBodyBackgroundColor #FFFFFF
+skinparam SequenceGroupBorderColor #B3C7DD
+skinparam SequenceGroupBorderThickness 1
+skinparam SequenceGroupHeaderFontColor #2B6094
+skinparam SequenceGroupFontColor #2B6094
+
+<style>
+root {
+  BackgroundColor #FFFFFF
+  FontName Arial
+  FontColor #1F2937
+  FontSize 12
+  Shadowing 0
+}
+sequenceDiagram {
+  participant {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    RoundCorner 6
+    Padding 8
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  actor {
+    BackgroundColor #EBF2FA
+    LineColor #8FB1D4
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  database {
+    BackgroundColor #E6E7F2
+    LineColor #9498B3
+    LineThickness 1
+    FontColor #1F2937
+    FontSize 12
+    FontStyle plain
+  }
+  lifeline {
+    LineColor #B3C7DD
+    LineThickness 1
+    LineStyle 4
+  }
+  arrow {
+    LineColor #2B6094
+    LineThickness 1.1
+    FontColor #1F2937
+    FontSize 11
+    FontStyle plain
+    HorizontalAlignment left
+  }
+  group {
+    BackgroundColor #FFFFFF
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle plain
+  }
+  groupHeader {
+    BackgroundColor #EBF2FA
+    LineColor #B3C7DD
+    LineThickness 1
+    FontColor #2B6094
+    FontSize 11
+    FontStyle bold
+  }
+}
+</style>
+
+participant "ModerationWorker\n(Spring Boot)" as Worker
+database "PostgreSQL 16" as DB
+participant "AI Service\n(FastAPI :8000)" as AI
+participant "Policy Engine\nv1.0" as Policy
+participant "SSE Broker" as SSE
+actor "Người dùng &\nModerator" as Client
+
+Worker ->> DB : Nhận job (SKIP LOCKED) & gom ngữ cảnh
+
+alt Ảnh trùng sha256 đang HIDDEN (Lớp 2)
+  Worker ->> DB : Đặt HIDDEN + NOT_REQUIRED, ghi audit_logs & đóng job
+  Worker ->> SSE : Phát moderation.updated (gỡ ảnh ngay)
+else Gọi AI ngoài DB Transaction
+  Worker ->> AI : POST /api/v1/moderate/text hoặc /multimodal
+  AI ->> AI : Phân tích Text, OCR & Visual Safety
+  AI -[#9EBAD6]>> Worker : Advisory score (hoặc Retry / UNKNOWN)
+  Worker ->> Policy : Chấm 5 mức rủi ro & priority_score
+  Worker ->> DB : Lưu ai_analyses, cập nhật trạng thái (Revision/Decision Guard) & audit
+  Worker ->> DB : Auto-Dispatch (SKIP LOCKED → moderation_claims, khi QUEUED)
+  Worker ->> SSE : Phát moderation.updated / queue.item_assigned
+end
+
+SSE ->> Client : Cập nhật UI realtime (Nhãn / Mờ cứng / Ẩn)
+
+@enduml
