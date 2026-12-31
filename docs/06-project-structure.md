@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`–`P3-05`)
+## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`–`P3-06`)
 
 ```text
 lamDoAnBanMoi/
@@ -257,6 +257,11 @@ lamDoAnBanMoi/
 │       │   │   │   ├── PostLikeRepository.java
 │       │   │   │   ├── PostRepository.java
 │       │   │   │   └── PostService.java
+│       │   │   ├── realtime/                   # Kênh Realtime SSE + One-time SSE Ticket, lọc 3 vai trò độc lập, giới hạn 5 kết nối/user & Heartbeat 25s (P3-06)
+│       │   │   │   ├── SseBroadcaster.java
+│       │   │   │   ├── SseController.java
+│       │   │   │   ├── SseDtos.java
+│       │   │   │   └── SseTicketService.java
 │       │   │   └── user/                       # Tài khoản & hồ sơ cá nhân 1–1 (profiles) (P2-04)
 │       │   │       ├── ProfileEntity.java
 │       │   │       ├── ProfileRepository.java
@@ -274,7 +279,7 @@ lamDoAnBanMoi/
 │       │           └── V3__social_interactions_and_chat.sql
 │       └── test/
 │           ├── java/com/vikids/social/
-│           │   ├── TestWorkerDefaultsEnvironmentPostProcessor.java # Tắt mặc định vikids.worker.polling-enabled & vikids.policy.priority-refresh-enabled trong test classpath (P3-03 / P3-05)
+│           │   ├── TestWorkerDefaultsEnvironmentPostProcessor.java # Tắt mặc định vikids.worker.polling-enabled, vikids.policy.priority-refresh-enabled & vikids.sse.heartbeat-enabled trong test classpath (P3-03 / P3-05 / P3-06)
 │           │   ├── ViKidsApplicationTests.java
 │           │   ├── auth/
 │           │   │   ├── AuthIntegrationTest.java
@@ -305,8 +310,11 @@ lamDoAnBanMoi/
 │           │   │   ├── PriorityScoreAndSpamUnitTest.java
 │           │   │   ├── PublishFirstTransactionIntegrationTest.java
 │           │   │   └── StaleAndHumanDecisionGuardIntegrationTest.java
-│           │   └── post/
-│           │       └── PostIntegrationTest.java
+│           │   ├── post/
+│           │   │   └── PostIntegrationTest.java
+│           │   └── realtime/
+│           │       ├── SseBroadcasterUnitTest.java
+│           │       └── SseRealtimeIntegrationTest.java
 │           └── resources/
 │               └── META-INF/
 │                   └── spring.factories
@@ -666,9 +674,10 @@ backend/
     │   │   │   ├── AdminService.java
     │   │   │   └── AdminDtos.java
     │   │   └── realtime/                       # Kênh SSE + One-time SSE Ticket
+    │   │       ├── SseBroadcaster.java
     │   │       ├── SseController.java
-    │   │       ├── SseTicketService.java
-    │   │       └── SseBroadcaster.java
+    │   │       ├── SseDtos.java
+    │   │       └── SseTicketService.java
     │   └── resources/
     │       ├── application.yml
     │       ├── application-local.yml
