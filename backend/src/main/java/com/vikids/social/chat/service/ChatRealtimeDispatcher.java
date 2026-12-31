@@ -42,26 +42,28 @@ public class ChatRealtimeDispatcher {
                 || event.recipientIds().isEmpty()) {
             return;
         }
-        try {
-            ChatMessageFanOutSink sink = fanOutSinkProvider.getIfAvailable();
-            if (sink != null) {
-                sink.fanOutMessageReceived(event.recipientIds(), event.payload());
-            } else {
-                // TODO(P3-06): Nối SseEmitterRegistry / SseBroadcaster triển khai ChatMessageFanOutSink để chỉ đẩy tới các userId đang mở SSE
-                log.debug(
-                        "Prepared dm.message_received async dispatch for conversationId={}, messageId={}, eligibleRecipients={}",
-                        event.payload().conversationId(),
-                        event.payload().id(),
-                        event.recipientIds().size()
-                );
-            }
-        } catch (Exception ex) {
-            log.warn(
-                    "Failed async realtime dispatch for conversationId={}, messageId={}",
+        List<ChatMessageFanOutSink> sinks = fanOutSinkProvider.orderedStream().toList();
+        if (sinks.isEmpty()) {
+            log.debug(
+                    "Prepared dm.message_received async dispatch for conversationId={}, messageId={}, eligibleRecipients={}",
                     event.payload().conversationId(),
                     event.payload().id(),
-                    ex
+                    event.recipientIds().size()
             );
+            return;
+        }
+        for (ChatMessageFanOutSink sink : sinks) {
+            try {
+                sink.fanOutMessageReceived(event.recipientIds(), event.payload());
+            } catch (Exception ex) {
+                log.warn(
+                        "Failed async realtime dispatch via {} for conversationId={}, messageId={}",
+                        sink.getClass().getSimpleName(),
+                        event.payload().conversationId(),
+                        event.payload().id(),
+                        ex
+                );
+            }
         }
     }
 }

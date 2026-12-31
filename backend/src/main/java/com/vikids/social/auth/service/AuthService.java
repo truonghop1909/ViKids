@@ -21,15 +21,19 @@ import com.vikids.social.common.exception.TooManyRequestsException;
 import com.vikids.social.common.exception.UnauthorizedException;
 import com.vikids.social.config.CacheConfig;
 import com.vikids.social.config.ViKidsProperties;
+import com.vikids.social.realtime.SseBroadcaster;
 import com.vikids.social.user.ProfileEntity;
 import com.vikids.social.user.ProfileRepository;
 import com.vikids.social.user.UserEntity;
 import com.vikids.social.user.UserRepository;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -56,6 +60,7 @@ public class AuthService {
     private final RbacPermissionService rbacPermissionService;
     private final CacheManager cacheManager;
     private final ViKidsProperties properties;
+    private final ObjectProvider<SseBroadcaster> sseBroadcasterProvider;
 
     public AuthService(
             UserRepository userRepository,
@@ -66,7 +71,8 @@ public class AuthService {
             TokenBlacklistService tokenBlacklistService,
             RbacPermissionService rbacPermissionService,
             CacheManager cacheManager,
-            ViKidsProperties properties
+            ViKidsProperties properties,
+            ObjectProvider<SseBroadcaster> sseBroadcasterProvider
     ) {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
@@ -77,6 +83,7 @@ public class AuthService {
         this.rbacPermissionService = rbacPermissionService;
         this.cacheManager = cacheManager;
         this.properties = properties;
+        this.sseBroadcasterProvider = sseBroadcasterProvider;
     }
 
     @Transactional
@@ -203,6 +210,19 @@ public class AuthService {
         tokenBlacklistService.blacklistToken(currentUser.jti(), currentUser.tokenExpiresAt());
         tokenBlacklistService.revokeAllUserTokensBefore(currentUser.userId(), Instant.now());
         rbacPermissionService.evictUserAuthState(currentUser.userId());
+
+        // Cắt ngay toàn bộ kết nối SSE đang mở trên các thiết bị cũ sau khi commit đổi mật khẩu (RULE-S04)
+        UUID userId = currentUser.userId();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    disconnectUserSseSessions(userId);
+                }
+            });
+        } else {
+            disconnectUserSseSessions(userId);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -300,6 +320,13 @@ public class AuthService {
         Cache cache = cacheManager.getCache(CacheConfig.CACHE_LOGIN_FAILURES);
         if (cache != null) {
             cache.evict(lockoutKey);
+        }
+    }
+
+    private void disconnectUserSseSessions(UUID userId) {
+        SseBroadcaster broadcaster = sseBroadcasterProvider.getIfAvailable();
+        if (broadcaster != null && userId != null) {
+            broadcaster.disconnectUser(userId);
         }
     }
 }

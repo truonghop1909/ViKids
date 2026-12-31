@@ -27,7 +27,8 @@ public class TestWorkerDefaultsEnvironmentPostProcessor implements EnvironmentPo
                 PROPERTY_SOURCE_NAME,
                 Map.of(
                         "vikids.worker.polling-enabled", false,
-                        "vikids.policy.priority-refresh-enabled", false
+                        "vikids.policy.priority-refresh-enabled", false,
+                        "vikids.sse.heartbeat-enabled", false
                 )
         );
         if (propertySources.contains(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME)) {

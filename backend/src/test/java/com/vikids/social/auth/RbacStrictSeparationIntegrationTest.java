@@ -160,11 +160,19 @@ class RbacStrictSeparationIntegrationTest {
                 .andExpect(jsonPath("$.interests.length()").value(0));
 
         for (String token : List.of(userToken, modToken, adminToken)) {
-            assertPassesSecurity(HttpMethod.POST, "/api/v1/events/ticket", token, null);
+            MvcResult ticketRes = mockMvc.perform(post("/api/v1/events/ticket")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.ticket").isNotEmpty())
+                    .andExpect(jsonPath("$.expiresInSeconds").value(60))
+                    .andReturn();
+            String ticket = objectMapper.readTree(ticketRes.getResponse().getContentAsString()).get("ticket").asText();
+            // GET /api/v1/events/stream mở ở tầng URL không cần Bearer header, xác thực one-time ticket tại SseController (RULE-S04)
+            assertPassesSecurity(HttpMethod.GET, "/api/v1/events/stream?ticket=" + ticket, null, null);
         }
 
-        // GET /api/v1/events/stream mở ở tầng URL để xác thực one-time ticket ở SseController (RULE-S04)
-        assertPassesSecurity(HttpMethod.GET, "/api/v1/events/stream?ticket=test-ticket", null, null);
+        // Ticket giả/không tồn tại phải bị SseController chặn fail-closed 401 UNAUTHORIZED
+        assertUnauthorized(HttpMethod.GET, "/api/v1/events/stream?ticket=test-ticket", null);
     }
 
     @Test

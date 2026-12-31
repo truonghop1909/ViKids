@@ -91,6 +91,12 @@ vikids:
     priority-refresh-enabled: ${PRIORITY_REFRESH_ENABLED:true}
     priority-refresh-delay-ms: ${PRIORITY_REFRESH_DELAY_MS:300000}
     priority-refresh-batch-size: ${PRIORITY_REFRESH_BATCH_SIZE:200}
+  sse:
+    ticket-ttl-seconds: ${SSE_TICKET_TTL_SECONDS:60}
+    max-connections-per-user: ${SSE_MAX_CONNECTIONS_PER_USER:5}
+    heartbeat-interval-ms: ${SSE_HEARTBEAT_INTERVAL_MS:25000}
+    heartbeat-enabled: ${SSE_HEARTBEAT_ENABLED:true}
+    emitter-timeout-ms: ${SSE_EMITTER_TIMEOUT_MS:1800000}
 
 springdoc:
   api-docs:

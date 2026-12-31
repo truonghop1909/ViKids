@@ -36,12 +36,17 @@ public class CacheConfig {
     // Chỉ cache ma trận 10 quyền tĩnh của Nhóm chat (conversation_role_permissions);
     // tuyệt đối KHÔNG cache danh sách hội thoại hay nội dung tin nhắn (RULE-S07 / RULE-P01)
     public static final String CACHE_CONVERSATION_ROLE_PERMISSIONS = "conversationRolePermissions";
+    // One-time SSE ticket ngắn hạn (TTL 60s) cho GET /api/v1/events/stream?ticket=... (RULE-S04)
+    public static final String CACHE_SSE_TICKETS = "sseTickets";
 
     @Bean
     public CacheManager cacheManager(ViKidsProperties properties) {
         int loginLockoutMinutes = Math.max(5, properties.security().loginLockoutMinutes());
         int duplicateTtlMinutes = Math.max(5, properties.rateLimit().duplicateTtlMinutes());
         long jwtTtlSeconds = Math.max(60L, properties.jwt().expirationSeconds());
+        long sseTicketTtlSeconds = properties.sse() != null
+                ? Math.max(10L, properties.sse().ticketTtlSeconds())
+                : 60L;
 
         SimpleCacheManager manager = new SimpleCacheManager();
         manager.setCaches(List.of(
@@ -61,7 +66,8 @@ public class CacheConfig {
                 buildCache(CACHE_FRIEND_IDS, 10_000, Duration.ofMinutes(5)),
                 buildCache(CACHE_BLOCKED_USER_IDS, 10_000, Duration.ofMinutes(5)),
                 buildCache(CACHE_GROUP_ROLE_PERMISSIONS, 100, Duration.ofMinutes(30)),
-                buildCache(CACHE_CONVERSATION_ROLE_PERMISSIONS, 100, Duration.ofMinutes(30))
+                buildCache(CACHE_CONVERSATION_ROLE_PERMISSIONS, 100, Duration.ofMinutes(30)),
+                buildCache(CACHE_SSE_TICKETS, 20_000, Duration.ofSeconds(sseTicketTtlSeconds))
         ));
         return manager;
     }
