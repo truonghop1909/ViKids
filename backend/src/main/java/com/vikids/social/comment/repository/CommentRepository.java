@@ -55,7 +55,8 @@ public interface CommentRepository extends JpaRepository<CommentEntity, UUID> {
         Instant getUpdatedAt();
     }
 
-    // Khóa hàng bình luận khi PATCH/DELETE để tuần tự hóa ghi đồng thời và đồng bộ thứ tự khóa với ModerationWorker (RULE-A03)
+    // Khóa hàng bình luận bằng FOR UPDATE để tuần tự hóa ghi đồng thời (PATCH/DELETE) và phối hợp an toàn với Stale Guard Pha 3 (RULE-A03 / RULE-C01);
+    // mọi luồng khóa thực thể đích trước tuyệt đối chỉ cập nhật moderation_jobs ở QUEUED/RETRY_WAIT, không chạm dòng PROCESSING
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM CommentEntity c WHERE c.id = :commentId")
     Optional<CommentEntity> findByIdForUpdate(@Param("commentId") UUID commentId);

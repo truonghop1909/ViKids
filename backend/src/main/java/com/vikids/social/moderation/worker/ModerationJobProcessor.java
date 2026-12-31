@@ -10,13 +10,17 @@ import com.vikids.social.common.enums.ModerationJobOutcome;
 import com.vikids.social.common.enums.ModerationJobStatus;
 import com.vikids.social.common.enums.ReviewStatus;
 import com.vikids.social.common.enums.RiskTier;
-import com.vikids.social.common.enums.VisibilityStatus;
 import com.vikids.social.config.ViKidsProperties;
 import com.vikids.social.moderation.ModerationDtos.AiAdvisoryResponse;
+import com.vikids.social.moderation.ModerationDtos.StaleReason;
 import com.vikids.social.moderation.entity.AiAnalysisEntity;
 import com.vikids.social.moderation.entity.ModerationJobEntity;
 import com.vikids.social.moderation.repository.AiAnalysisRepository;
 import com.vikids.social.moderation.repository.ModerationJobRepository;
+import com.vikids.social.moderation.worker.LockedModerationTarget.CommentTarget;
+import com.vikids.social.moderation.worker.LockedModerationTarget.DirectMessageTarget;
+import com.vikids.social.moderation.worker.LockedModerationTarget.PostTarget;
+import com.vikids.social.moderation.worker.StaleModerationGuard.StaleGuardResult;
 import com.vikids.social.post.PostCacheService;
 import com.vikids.social.post.PostEntity;
 import com.vikids.social.post.PostRepository;
@@ -33,6 +37,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +45,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // Tách riêng các Short Transaction (Pha 1 Claim, Pha 3 Persist & Thu hồi lease) khỏi ModerationWorker
-// để tuyệt đối không giữ DB connection khi gọi HTTP sang FastAPI và tránh lỗi proxy self-invocation (RULE-P01 / RULE-D04)
+// để tuyệt đối không giữ DB connection khi gọi HTTP sang FastAPI và tránh lỗi proxy self-invocation (RULE-P01 / RULE-D04).
+// Bất biến chống deadlock (RULE-C01): Pha 3 luôn khóa moderation_jobs (status = 'PROCESSING') trước rồi mới khóa thực thể đích
+// (FOR UPDATE), nên mọi luồng khóa thực thể đích trước (PATCH/DELETE/Moderator decision/SUSPEND_USER) tuyệt đối chỉ được
+// cập nhật moderation_jobs ở trạng thái QUEUED/RETRY_WAIT, cấm khóa hoặc cập nhật dòng PROCESSING.
 @Service
 public class ModerationJobProcessor {
 
@@ -62,11 +70,13 @@ public class ModerationJobProcessor {
     public enum FailureOutcome {
         RETRY_SCHEDULED,
         FAILED_PERMANENTLY,
+        STALE_IGNORED,
         CLAIM_LOST
     }
 
     private final ModerationJobRepository moderationJobRepository;
     private final AiAnalysisRepository aiAnalysisRepository;
+    private final StaleModerationGuard staleModerationGuard;
     private final PostRepository postRepository;
     private final PostCacheService postCacheService;
     private final CommentRepository commentRepository;
@@ -77,6 +87,7 @@ public class ModerationJobProcessor {
     public ModerationJobProcessor(
             ModerationJobRepository moderationJobRepository,
             AiAnalysisRepository aiAnalysisRepository,
+            StaleModerationGuard staleModerationGuard,
             PostRepository postRepository,
             PostCacheService postCacheService,
             CommentRepository commentRepository,
@@ -86,6 +97,7 @@ public class ModerationJobProcessor {
     ) {
         this.moderationJobRepository = moderationJobRepository;
         this.aiAnalysisRepository = aiAnalysisRepository;
+        this.staleModerationGuard = staleModerationGuard;
         this.postRepository = postRepository;
         this.postCacheService = postCacheService;
         this.commentRepository = commentRepository;
@@ -123,7 +135,8 @@ public class ModerationJobProcessor {
         return moderationJobRepository.saveAll(claimed);
     }
 
-    // Pha 3 (Short TX - Thành công): kiểm tra claim_token, lưu append-only ai_analyses, chừa điểm nối P3-04 & P3-05
+    // Pha 3 (Short TX - Thành công): kiểm tra claim_token, khóa thực thể đích FOR UPDATE theo RULE-A03,
+    // lưu append-only ai_analyses khi hợp lệ và truyền thẳng thực thể đã khóa cho P3-05
     @Transactional
     public CompletionOutcome completeSuccess(
             UUID jobId,
@@ -143,9 +156,20 @@ public class ModerationJobProcessor {
 
         ModerationJobEntity job = lockedJobOpt.get();
 
-        // Điểm nối sạch cho P3-04 (Stale Revision & Human Decision Guard - RULE-A03):
-        // khóa thực thể đích và kiểm tra trước khi ghi đè bất kỳ trạng thái nào
-        if (isEntityMissingOrStale(job)) {
+        // Chốt cứng Stale Revision & Human Decision Guard (RULE-A03):
+        // khóa thực thể đích đúng 1 lần bằng FOR UPDATE trước khi ghi ai_analyses hoặc gọi PolicyEngine
+        StaleGuardResult guardResult = staleModerationGuard.lockAndEvaluate(job);
+        if (guardResult.isStale()) {
+            log.info("Bỏ qua áp dụng kết quả AI cho job {} ({}:{}) do stale tại Pha 3 [{}]: expectedRev={}, currentRev={}, expectedDec={}, currentDec={}, visibility={}",
+                    job.getId(),
+                    job.getEntityType(),
+                    job.getEntityId(),
+                    guardResult.staleReason(),
+                    job.getContentRevision(),
+                    guardResult.currentContentRevision(),
+                    job.getExpectedDecisionVersion(),
+                    guardResult.currentDecisionVersion(),
+                    guardResult.currentVisibilityStatus());
             markJobStaleIgnoredInternal(job, effectiveNow);
             return CompletionOutcome.STALE_IGNORED;
         }
@@ -153,8 +177,8 @@ public class ModerationJobProcessor {
         AiAnalysisEntity savedAnalysis = persistAiAnalysisIdempotently(job, response, effectiveNow);
 
         // Điểm nối sạch cho P3-05 (PolicyEngine v1.0 & PriorityScoreService):
-        // P3-05 sẽ áp dụng 5 mức risk_tier, cập nhật visibility/review/priority_score, evict cache & bắn SSE tại đây
-        applyPolicyDecisionHook(job, savedAnalysis, response, effectiveNow);
+        // truyền trực tiếp thực thể đã khóa FOR UPDATE để tránh TOCTOU và tránh truy vấn lại DB
+        applyPolicyDecisionHook(job, guardResult.target(), savedAnalysis, response, effectiveNow);
 
         job.setStatus(ModerationJobStatus.SUCCEEDED.name());
         job.setOutcome(ModerationJobOutcome.APPLIED.name());
@@ -167,9 +191,19 @@ public class ModerationJobProcessor {
         return CompletionOutcome.APPLIED;
     }
 
-    // Pha 3 (Short TX - Stale/Deleted): chốt STALE_IGNORED khi thực thể đã bị DELETED_BY_AUTHOR hoặc lệch phiên bản
+    // Pha 3 (Short TX - Stale/Deleted): chốt STALE_IGNORED khi Pha 2 phát hiện thực thể đã bị xóa hoặc lệch phiên bản
     @Transactional
     public CompletionOutcome markStaleIgnored(UUID jobId, UUID claimToken, OffsetDateTime now) {
+        return markStaleIgnored(jobId, claimToken, StaleReason.DELETED_OR_MISSING, now);
+    }
+
+    @Transactional
+    public CompletionOutcome markStaleIgnored(
+            UUID jobId,
+            UUID claimToken,
+            StaleReason staleReason,
+            OffsetDateTime now
+    ) {
         OffsetDateTime effectiveNow = now != null ? now : OffsetDateTime.now(ZoneOffset.UTC);
         Optional<ModerationJobEntity> lockedJobOpt = moderationJobRepository.findProcessingByIdAndClaimTokenForUpdate(
                 jobId,
@@ -179,11 +213,14 @@ public class ModerationJobProcessor {
             log.warn("Bỏ qua đánh dấu STALE_IGNORED cho job {} vì claim_token không còn hợp lệ", jobId);
             return CompletionOutcome.CLAIM_LOST;
         }
-        markJobStaleIgnoredInternal(lockedJobOpt.get(), effectiveNow);
+        ModerationJobEntity job = lockedJobOpt.get();
+        log.info("Đánh dấu STALE_IGNORED cho job {} ({}:{}) [{}]",
+                job.getId(), job.getEntityType(), job.getEntityId(), staleReason);
+        markJobStaleIgnoredInternal(job, effectiveNow);
         return CompletionOutcome.STALE_IGNORED;
     }
 
-    // Pha 3 (Short TX - Lỗi AI / Timeout): tăng attempts, áp dụng Retry Backoff 5s -> 15s -> 30s hoặc FAILED_PERMANENTLY
+    // Pha 3 (Short TX - Lỗi AI / Timeout): kiểm tra Stale Guard trước, nếu còn hợp lệ mới tăng attempts / RETRY_WAIT / FAILED_PERMANENTLY
     @Transactional
     public FailureOutcome recordFailure(
             UUID jobId,
@@ -203,26 +240,29 @@ public class ModerationJobProcessor {
         return transitionJobAfterFailure(lockedJobOpt.get(), errorMessage, effectiveNow);
     }
 
-    // Thu hồi job PROCESSING bị kẹt quá lease_until bằng FOR UPDATE SKIP LOCKED và chuyển qua đúng vòng đời retry/fallback (RULE-D04)
+    // Thu hồi job PROCESSING bị kẹt quá lease_until bằng FOR UPDATE SKIP LOCKED và chuyển qua đúng vòng đời Stale Guard / retry / fallback (RULE-D04)
     @Transactional
     public int recoverExpiredLeases(int batchSize, OffsetDateTime now) {
         if (batchSize <= 0) {
             return 0;
         }
         OffsetDateTime effectiveNow = now != null ? now : OffsetDateTime.now(ZoneOffset.UTC);
-        List<ModerationJobEntity> expiredJobs = moderationJobRepository.findExpiredProcessingJobsForUpdateSkipLocked(
-                batchSize,
-                effectiveNow
+        List<ModerationJobEntity> expiredJobs = new ArrayList<>(
+                moderationJobRepository.findExpiredProcessingJobsForUpdateSkipLocked(batchSize, effectiveNow)
         );
+        // Sắp xếp theo (entityType, entityId) để mọi đợt thu hồi đồng thời luôn khóa thực thể theo cùng một thứ tự toàn phần, tránh deadlock chéo
+        expiredJobs.sort(Comparator.comparing(ModerationJobEntity::getEntityType)
+                .thenComparing(ModerationJobEntity::getEntityId));
         for (ModerationJobEntity job : expiredJobs) {
             transitionJobAfterFailure(job, "Moderation job lease expired before completion", effectiveNow);
         }
         return expiredJobs.size();
     }
 
-    // Hook mở rộng cho P3-05 (PolicyEngine v1.0 & PriorityScoreService)
+    // Hook mở rộng cho P3-05 (PolicyEngine v1.0 & PriorityScoreService), nhận trực tiếp thực thể đã khóa FOR UPDATE
     protected void applyPolicyDecisionHook(
             ModerationJobEntity job,
+            LockedModerationTarget lockedTarget,
             AiAnalysisEntity analysis,
             AiAdvisoryResponse response,
             OffsetDateTime now
@@ -235,6 +275,24 @@ public class ModerationJobProcessor {
             String errorMessage,
             OffsetDateTime now
     ) {
+        // Chốt cứng RULE-A03 TRƯỚC khi tăng attempts / đẩy RETRY_WAIT / chuyển FAILED_PERMANENTLY:
+        // job của phiên bản đã cũ hoặc đã bị Moderator quyết định phải kết thúc ngay STALE_IGNORED và không sinh AI_MODERATION_FAILED giả
+        StaleGuardResult guardResult = staleModerationGuard.lockAndEvaluate(job);
+        if (guardResult.isStale()) {
+            log.info("Bỏ qua retry/fallback cho job {} ({}:{}) do stale sau lỗi/hết lease [{}]: expectedRev={}, currentRev={}, expectedDec={}, currentDec={}, visibility={}",
+                    job.getId(),
+                    job.getEntityType(),
+                    job.getEntityId(),
+                    guardResult.staleReason(),
+                    job.getContentRevision(),
+                    guardResult.currentContentRevision(),
+                    job.getExpectedDecisionVersion(),
+                    guardResult.currentDecisionVersion(),
+                    guardResult.currentVisibilityStatus());
+            markJobStaleIgnoredInternal(job, now);
+            return FailureOutcome.STALE_IGNORED;
+        }
+
         int nextAttempts = job.getAttempts() + 1;
         String safeError = truncateError(errorMessage);
         int maxRetries = resolveMaxRetries();
@@ -258,45 +316,27 @@ public class ModerationJobProcessor {
         job.setNextRetryAt(null);
         moderationJobRepository.save(job);
 
-        applyFailedPermanentlyFallback(job, safeError, now);
+        applyFailedPermanentlyFallback(job, guardResult.target(), safeError, now);
         return FailureOutcome.FAILED_PERMANENTLY;
     }
 
-    // Fallback an toàn Publish-First khi AI hết retry: tuyệt đối KHÔNG ẩn oan (giữ nguyên visibility_status),
-    // đặt risk_tier = UNKNOWN, review_status = QUEUED cho POST/COMMENT & tuân thủ RULE-S07 cho DIRECT_MESSAGE
+    // Fallback an toàn Publish-First khi AI hết retry: tái sử dụng trực tiếp thực thể đã khóa FOR UPDATE từ StaleModerationGuard,
+    // tuyệt đối KHÔNG ẩn oan (giữ nguyên visibility_status), đặt risk_tier = UNKNOWN, review_status = QUEUED cho POST/COMMENT & tuân thủ RULE-S07 cho DIRECT_MESSAGE
     private void applyFailedPermanentlyFallback(
             ModerationJobEntity job,
+            LockedModerationTarget lockedTarget,
             String lastError,
             OffsetDateTime now
     ) {
-        EntityType entityType = parseEntityType(job.getEntityType());
-        if (entityType == null) {
-            return;
-        }
-
-        switch (entityType) {
-            case POST -> applyPostFallback(job, lastError, now);
-            case COMMENT -> applyCommentFallback(job, lastError, now);
-            case DIRECT_MESSAGE -> applyDirectMessageFallback(job, lastError, now);
-            default -> log.warn("Bỏ qua fallback FAILED_PERMANENTLY cho entity_type không hỗ trợ: {}", entityType);
+        switch (lockedTarget) {
+            case PostTarget(PostEntity post) -> applyPostFallback(job, post, lastError, now);
+            case CommentTarget(CommentEntity comment) -> applyCommentFallback(job, comment, lastError, now);
+            case DirectMessageTarget(DirectMessageEntity message) ->
+                    applyDirectMessageFallback(job, message, lastError, now);
         }
     }
 
-    private void applyPostFallback(ModerationJobEntity job, String lastError, OffsetDateTime now) {
-        Optional<PostEntity> postOpt = postRepository.findByIdForUpdate(job.getEntityId());
-        if (postOpt.isEmpty()) {
-            return;
-        }
-        PostEntity post = postOpt.get();
-        if (isEntityStaleOrDeleted(
-                post.getVisibilityStatus(),
-                post.getContentRevision(),
-                post.getDecisionVersion(),
-                job
-        )) {
-            return;
-        }
-
+    private void applyPostFallback(ModerationJobEntity job, PostEntity post, String lastError, OffsetDateTime now) {
         post.setRiskTier(RiskTier.UNKNOWN.name());
         if (shouldMoveToQueued(post.getReviewStatus())) {
             post.setReviewStatus(ReviewStatus.QUEUED.name());
@@ -326,21 +366,12 @@ public class ModerationJobProcessor {
         );
     }
 
-    private void applyCommentFallback(ModerationJobEntity job, String lastError, OffsetDateTime now) {
-        Optional<CommentEntity> commentOpt = commentRepository.findByIdForUpdate(job.getEntityId());
-        if (commentOpt.isEmpty()) {
-            return;
-        }
-        CommentEntity comment = commentOpt.get();
-        if (isEntityStaleOrDeleted(
-                comment.getVisibilityStatus(),
-                comment.getContentRevision(),
-                comment.getDecisionVersion(),
-                job
-        )) {
-            return;
-        }
-
+    private void applyCommentFallback(
+            ModerationJobEntity job,
+            CommentEntity comment,
+            String lastError,
+            OffsetDateTime now
+    ) {
         comment.setRiskTier(RiskTier.UNKNOWN.name());
         if (shouldMoveToQueued(comment.getReviewStatus())) {
             comment.setReviewStatus(ReviewStatus.QUEUED.name());
@@ -371,21 +402,12 @@ public class ModerationJobProcessor {
         );
     }
 
-    private void applyDirectMessageFallback(ModerationJobEntity job, String lastError, OffsetDateTime now) {
-        Optional<DirectMessageEntity> messageOpt = directMessageRepository.findByIdForUpdate(job.getEntityId());
-        if (messageOpt.isEmpty()) {
-            return;
-        }
-        DirectMessageEntity message = messageOpt.get();
-        if (isEntityStaleOrDeleted(
-                message.getVisibilityStatus(),
-                message.getContentRevision(),
-                message.getDecisionVersion(),
-                job
-        )) {
-            return;
-        }
-
+    private void applyDirectMessageFallback(
+            ModerationJobEntity job,
+            DirectMessageEntity message,
+            String lastError,
+            OffsetDateTime now
+    ) {
         message.setRiskTier(RiskTier.UNKNOWN.name());
 
         // Chốt cứng RULE-S07: ảnh chat tự quét chưa có Report/Appeal phải giữ review_status = NOT_REQUIRED (Zero-Human-Eyes);
@@ -501,42 +523,13 @@ public class ModerationJobProcessor {
         return aiAnalysisRepository.save(analysis);
     }
 
-    private boolean isEntityMissingOrStale(ModerationJobEntity job) {
-        EntityType entityType = parseEntityType(job.getEntityType());
-        if (entityType == null) {
-            return true;
-        }
-        return switch (entityType) {
-            case POST -> postRepository.findByIdForUpdate(job.getEntityId())
-                    .map(p -> isEntityStaleOrDeleted(p.getVisibilityStatus(), p.getContentRevision(), p.getDecisionVersion(), job))
-                    .orElse(true);
-            case COMMENT -> commentRepository.findByIdForUpdate(job.getEntityId())
-                    .map(c -> isEntityStaleOrDeleted(c.getVisibilityStatus(), c.getContentRevision(), c.getDecisionVersion(), job))
-                    .orElse(true);
-            case DIRECT_MESSAGE -> directMessageRepository.findByIdForUpdate(job.getEntityId())
-                    .map(dm -> isEntityStaleOrDeleted(dm.getVisibilityStatus(), dm.getContentRevision(), dm.getDecisionVersion(), job))
-                    .orElse(true);
-            default -> true;
-        };
-    }
-
-    private boolean isEntityStaleOrDeleted(
-            String visibilityStatus,
-            int currentRevision,
-            int currentDecisionVersion,
-            ModerationJobEntity job
-    ) {
-        return VisibilityStatus.DELETED_BY_AUTHOR.name().equals(visibilityStatus)
-                || currentRevision != job.getContentRevision()
-                || currentDecisionVersion != job.getExpectedDecisionVersion();
-    }
-
     private void markJobStaleIgnoredInternal(ModerationJobEntity job, OffsetDateTime now) {
         job.setStatus(ModerationJobStatus.SUCCEEDED.name());
         job.setOutcome(ModerationJobOutcome.STALE_IGNORED.name());
         job.setClaimToken(null);
         job.setLeaseUntil(null);
         job.setNextRetryAt(null);
+        job.setLastError(null);
         job.setUpdatedAt(now);
         moderationJobRepository.save(job);
     }
@@ -615,17 +608,6 @@ public class ModerationJobProcessor {
             } catch (DateTimeParseException ignored) {
                 return fallback;
             }
-        }
-    }
-
-    private static EntityType parseEntityType(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        try {
-            return EntityType.valueOf(raw);
-        } catch (IllegalArgumentException ex) {
-            return null;
         }
     }
 

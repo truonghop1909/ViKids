@@ -5,6 +5,7 @@ import com.vikids.social.config.RequestIdFilter;
 import com.vikids.social.config.ViKidsProperties;
 import com.vikids.social.moderation.ModerationDtos.AiAdvisoryResponse;
 import com.vikids.social.moderation.ModerationDtos.BuiltModerationContext;
+import com.vikids.social.moderation.ModerationDtos.StaleReason;
 import com.vikids.social.moderation.entity.ModerationJobEntity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -187,12 +188,37 @@ public class ModerationWorker {
         try {
             Optional<BuiltModerationContext> builtOpt = contextBuilderService.buildContext(claimedJob);
 
-            if (builtOpt.isEmpty() || builtOpt.get().isStale()) {
-                jobProcessor.markStaleIgnored(jobId, claimToken, resolvePhase3Time(baseTime));
+            if (builtOpt.isEmpty()) {
+                log.info("Bỏ qua gọi AI cho job {} ({}:{}) vì thực thể không tồn tại hoặc đã bị xóa [{}]",
+                        jobId, claimedJob.getEntityType(), claimedJob.getEntityId(), StaleReason.DELETED_OR_MISSING);
+                jobProcessor.markStaleIgnored(
+                        jobId,
+                        claimToken,
+                        StaleReason.DELETED_OR_MISSING,
+                        resolvePhase3Time(baseTime)
+                );
                 return;
             }
 
             BuiltModerationContext built = builtOpt.get();
+            if (built.isStale()) {
+                StaleReason reason = built.staleReason() != null
+                        ? built.staleReason()
+                        : (built.decisionVersionMismatch()
+                                ? StaleReason.HUMAN_DECISION_OVERRIDDEN
+                                : StaleReason.REVISION_MISMATCH);
+                log.info("Bỏ qua gọi AI cho job {} ({}:{}) do stale trước Pha 2 [{}]: expectedRev={}, currentRev={}, expectedDec={}, currentDec={}",
+                        jobId,
+                        claimedJob.getEntityType(),
+                        claimedJob.getEntityId(),
+                        reason,
+                        claimedJob.getContentRevision(),
+                        built.currentContentRevision(),
+                        claimedJob.getExpectedDecisionVersion(),
+                        built.currentDecisionVersion());
+                jobProcessor.markStaleIgnored(jobId, claimToken, reason, resolvePhase3Time(baseTime));
+                return;
+            }
             if (built.hasMediaResolutionError()) {
                 // Lỗi phân giải tệp ảnh cục bộ: không tính là lỗi AI Service nhưng vẫn retry/fallback an toàn
                 jobProcessor.recordFailure(
