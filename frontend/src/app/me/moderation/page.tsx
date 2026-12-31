@@ -20,6 +20,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { useSseEvents } from "@/hooks/useSseEvents";
 import { getFriendlyErrorMessage } from "@/lib/api-client";
 import { moderationApi } from "@/lib/endpoints";
 import {
@@ -28,10 +29,12 @@ import {
   formatReviewStatus,
   formatRiskTier,
 } from "@/lib/formatters";
+import { applyModerationEventToMyItem } from "@/lib/moderation-realtime";
 import type { PageResponse } from "@/lib/types/auth";
 import type {
   MyModerationItemResponse,
   RiskTier,
+  VisibilityStatus,
 } from "@/lib/types/content";
 
 type FilterKey =
@@ -175,6 +178,27 @@ function ModerationListSkeleton({ count = 4 }: { count?: number }) {
   );
 }
 
+function matchesModerationFilter(
+  filterKey: FilterKey,
+  status: VisibilityStatus
+): boolean {
+  switch (filterKey) {
+    case "DEFAULT_ATTENTION":
+      return (
+        status === "PUBLISHED_FLAGGED" ||
+        status === "HELD_FOR_REVIEW" ||
+        status === "HIDDEN"
+      );
+    case "PUBLISHED_FLAGGED":
+    case "HELD_FOR_REVIEW":
+    case "HIDDEN":
+    case "PUBLISHED":
+      return status === filterKey;
+    case "ALL":
+      return status !== "DELETED_BY_AUTHOR";
+  }
+}
+
 function MyModerationContent() {
   const [activeFilter, setActiveFilter] =
     useState<FilterKey>("DEFAULT_ATTENTION");
@@ -189,16 +213,24 @@ function MyModerationContent() {
     useState<MyModerationItemResponse | null>(null);
 
   const requestSeqRef = useRef(0);
+  const dataRef = useRef<PageResponse<MyModerationItemResponse> | null>(null);
+  dataRef.current = data;
 
   const selectedFilterMeta =
     MODERATION_FILTERS.find((f) => f.key === activeFilter) ??
     MODERATION_FILTERS[0];
 
   const loadItems = useCallback(
-    async (queryValue: string | undefined, pageNum: number) => {
+    async (
+      queryValue: string | undefined,
+      pageNum: number,
+      options: { silent?: boolean } = {}
+    ) => {
       const currentSeq = ++requestSeqRef.current;
-      setLoading(true);
-      setErrorMessage(null);
+      if (!options.silent) {
+        setLoading(true);
+        setErrorMessage(null);
+      }
       try {
         const res = await moderationApi.getMyModerationItems({
           visibilityStatus: queryValue,
@@ -213,14 +245,16 @@ function MyModerationContent() {
         if (currentSeq !== requestSeqRef.current) {
           return;
         }
-        setErrorMessage(
-          getFriendlyErrorMessage(
-            err,
-            "Không thể tải danh sách kiểm duyệt của bạn lúc này. Bạn thử lại nhé."
-          )
-        );
+        if (!options.silent) {
+          setErrorMessage(
+            getFriendlyErrorMessage(
+              err,
+              "Không thể tải danh sách kiểm duyệt của bạn lúc này. Bạn thử lại nhé."
+            )
+          );
+        }
       } finally {
-        if (currentSeq === requestSeqRef.current) {
+        if (currentSeq === requestSeqRef.current && !options.silent) {
           setLoading(false);
         }
       }
@@ -231,6 +265,60 @@ function MyModerationContent() {
   useEffect(() => {
     void loadItems(selectedFilterMeta.queryValue, page);
   }, [selectedFilterMeta.queryValue, page, loadItems]);
+
+  // Đồng bộ realtime danh sách kiểm duyệt cá nhân khi nhận SSE moderation.updated (P3-07)
+  useSseEvents({
+    onModerationUpdated: (event) => {
+      const matchesCurrentTab = matchesModerationFilter(
+        activeFilter,
+        event.visibilityStatus
+      );
+      const foundInCurrentPage = Boolean(
+        dataRef.current?.items.some(
+          (item) =>
+            item.entityType === event.entityType &&
+            item.entityId === event.entityId
+        )
+      );
+
+      setData((prev) => {
+        if (!prev) return prev;
+        let changed = false;
+        const nextItems: MyModerationItemResponse[] = [];
+
+        for (const item of prev.items) {
+          if (
+            item.entityType === event.entityType &&
+            item.entityId === event.entityId
+          ) {
+            changed = true;
+            if (matchesCurrentTab) {
+              nextItems.push(applyModerationEventToMyItem(item, event));
+            }
+            continue;
+          }
+          nextItems.push(item);
+        }
+
+        if (!changed) return prev;
+        return {
+          ...prev,
+          items: nextItems,
+          totalItems: matchesCurrentTab
+            ? prev.totalItems
+            : Math.max(0, prev.totalItems - 1),
+        };
+      });
+
+      // Nếu mục mới vừa rơi vào bộ lọc hiện tại (chưa có trên trang) hoặc cần đồng bộ lại phân trang -> tải nền không nhấp nháy
+      if (
+        (!foundInCurrentPage && matchesCurrentTab) ||
+        (foundInCurrentPage && !matchesCurrentTab)
+      ) {
+        void loadItems(selectedFilterMeta.queryValue, page, { silent: true });
+      }
+    },
+  });
 
   function handleSelectFilter(nextKey: FilterKey) {
     if (nextKey === activeFilter) return;

@@ -25,8 +25,10 @@ import {
 } from "lucide-react";
 import { PresetAvatar } from "@/components/ui/PresetVisual";
 import { useAuth } from "@/hooks/useAuth";
+import { useSseEvents } from "@/hooks/useSseEvents";
 import { chatApi } from "@/lib/endpoints";
 import {
+  getActiveChatConversationId,
   subscribeUnreadMessages,
   sumConversationUnreadCounts,
 } from "@/lib/unread-messages";
@@ -69,6 +71,7 @@ export function Navbar({ unreadMessagesCount }: NavbarProps) {
 
   const lastUnreadFetchAtRef = useRef<number>(0);
   const unreadFetchInFlightRef = useRef<boolean>(false);
+  const seenUnreadMessageIdsRef = useRef<Set<string>>(new Set());
 
   // Đóng menu mobile khi chuyển tuyến đường
   useEffect(() => {
@@ -108,6 +111,7 @@ export function Navbar({ unreadMessagesCount }: NavbarProps) {
     if (!isSocialUser) {
       setSyncedUnreadCount(0);
       lastUnreadFetchAtRef.current = 0;
+      seenUnreadMessageIdsRef.current.clear();
       return;
     }
 
@@ -140,6 +144,32 @@ export function Navbar({ unreadMessagesCount }: NavbarProps) {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [isSocialUser, unreadMessagesCount, fetchUnreadCountForSocialUser]);
+
+  // Tăng badge unreadCount trên Navbar tức thì khi nhận SSE dm.message_received ngoài phòng chat đang mở (P3-07)
+  useSseEvents({
+    onDmMessageReceived: (event) => {
+      if (typeof unreadMessagesCount === "number" || !isSocialUser || !user) {
+        return;
+      }
+      if (event.sender.id === user.id) {
+        return;
+      }
+      if (seenUnreadMessageIdsRef.current.has(event.id)) {
+        return;
+      }
+      seenUnreadMessageIdsRef.current.add(event.id);
+      if (seenUnreadMessageIdsRef.current.size > 200) {
+        const oldest = seenUnreadMessageIdsRef.current.values().next().value;
+        if (oldest) {
+          seenUnreadMessageIdsRef.current.delete(oldest);
+        }
+      }
+      if (getActiveChatConversationId() === event.conversationId) {
+        return;
+      }
+      setSyncedUnreadCount((prev) => prev + 1);
+    },
+  });
 
   const effectiveUnreadCount =
     typeof unreadMessagesCount === "number"

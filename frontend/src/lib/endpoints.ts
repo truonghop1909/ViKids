@@ -605,9 +605,23 @@ export const moderationApi = {
 // =============================================================================
 
 export const eventsApi = {
+  issueTicket(options?: {
+    signal?: AbortSignal;
+    token?: string | null;
+  }): Promise<SseTicketResponse> {
+    return apiClient.post<SseTicketResponse>("/events/ticket", undefined, {
+      signal: options?.signal,
+      token: options?.token,
+    });
+  },
+  getStreamUrl(ticket: string): string {
+    return `${API_V1_BASE}/events/stream?ticket=${encodeURIComponent(ticket)}`;
+  },
+  /** Alias tương thích ngược cho tên cũ ở Chặng 2. */
   createSseTicket(): Promise<SseTicketResponse> {
     return apiClient.post<SseTicketResponse>("/events/ticket");
   },
+  /** Alias tương thích ngược cho tên cũ ở Chặng 2. */
   buildSseStreamUrl(ticket: string): string {
     return `${API_V1_BASE}/events/stream?ticket=${encodeURIComponent(ticket)}`;
   },
