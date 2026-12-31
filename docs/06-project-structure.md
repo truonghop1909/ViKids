@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`–`P3-07`)
+## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 & Chặng 3 hoàn thành — `v0.3.0-phase3`)
 
 ```text
 lamDoAnBanMoi/
@@ -22,7 +22,7 @@ lamDoAnBanMoi/
 │       ├── ui-ux-pro-max/                      # [GITIGNORED] Skill thiết kế UI/UX (SKILL.md, data/, scripts/search.py)
 │       └── vikids-code-review/                 # [TRACKED IN GIT] Skill checklist review git diff độc lập (SKILL.md)
 ├── .github/
-│   ├── dependabot.yml                          # Tự động kiểm tra & mở PR cập nhật phiên bản/bảo mật dependencies hàng tuần vào nhánh dev
+│   ├── dependabot.yml                          # Tự động kiểm tra & mở PR cập nhật phiên bản/bảo mật dependencies hàng tháng (monthly) vào nhánh dev
 │   ├── pull_request_template.md                # Mẫu Pull Request kèm checklist DoD của ViKids
 │   └── workflows/
 │       └── ci.yml                              # GitHub Actions CI theo monorepo path-filter + ViKids Guardrails + CI Gate
@@ -290,6 +290,7 @@ lamDoAnBanMoi/
 │           │   ├── comment/
 │           │   │   └── CommentIntegrationTest.java
 │           │   ├── common/
+│           │   │   ├── GlobalExceptionHandlerTest.java
 │           │   │   └── ProfanityMaskerTest.java
 │           │   ├── friendship/
 │           │   │   └── FriendshipIntegrationTest.java
@@ -453,7 +454,7 @@ lamDoAnBanMoi/
 ├── .agents/
 │   └── skills/                                 # Skill nội bộ vikids-code-review (tracked in Git) + các skill RULE-W02 [GITIGNORED] (ui-ux-pro-max, postgres-best-practices, java-springboot, fastapi, expo, react-native-skills)
 ├── .github/
-│   ├── dependabot.yml                          # Tự động mở PR cập nhật phiên bản/bảo mật dependencies hàng tuần vào nhánh dev (Maven, npm, pip, Actions)
+│   ├── dependabot.yml                          # Tự động mở PR cập nhật phiên bản/bảo mật dependencies hàng tháng (monthly) vào nhánh dev (Maven, npm, pip, Actions)
 │   ├── pull_request_template.md
 │   └── workflows/
 │       ├── ci.yml                              # GitHub Actions CI (dựng sớm từ Chặng 2): paths-filter, Guardrails, PR title, Backend+PG16, Frontend, AI, Mobile & CI Gate
@@ -475,8 +476,11 @@ lamDoAnBanMoi/
 │   ├── 09-ml-evaluation-report.md              # (Chặng 4 & 8) Báo cáo thực nghiệm AI & Error Analysis
 │   ├── git-workflow.md                         # Quy trình Git, PR, Release & Backup/Rollback
 │   └── diagrams/                               # Sơ đồ PlantUML (.puml) & DBML: Architecture/, Database/, Sequences/, Use Case/
+├── certs/                                      # [GITIGNORED] Chứa ca.crt, *.crt, *.key, *.p12 sinh cục bộ cho mTLS (tuyệt đối không commit)
 ├── scripts/
 │   ├── dev-up.ps1                              # Khởi chạy nhanh toàn bộ stack trên Windows
+│   ├── generate-mtls-certs.ps1                 # (P4-00) Script tạo Internal CA & chứng chỉ mTLS cục bộ trên Windows (ca.crt, ai-service.*, backend-keystore.p12, truststore.p12)
+│   ├── generate-mtls-certs.sh                  # (P4-00) Script tương đương trên Linux/macOS
 │   └── smoke-test.ps1                          # Kiểm thử end-to-end nhanh 3 tầng
 ├── storage/                                    # [GITIGNORED] Lưu tệp ảnh upload cục bộ (IMAGE <= 5MB)
 │   └── uploads/
@@ -513,6 +517,7 @@ backend/
     │   │   │   ├── ProfilePresets.java         # Whitelist tĩnh an toàn cho avatarUrl, coverUrl, groupAvatars & 8 mã interests (GET /api/v1/presets)
     │   │   │   └── ProfanityMasker.java        # Che nhanh ~20–30 từ chửi tục nặng thành *** CHỈ ở tầng DTO (USER/GUEST & SSE dm.message_received), bật/tắt qua vikids.profanity-mask.enabled; không ghi đè DB/AI/Moderator
     │   │   ├── config/
+    │   │   │   ├── AiClientConfig.java         # (P4-00) Dựng SSLContext nạp backend-keystore.p12 + truststore.p12 cho RestClient (JdkClientHttpRequestFactory) gọi AI Service khi bật mTLS
     │   │   │   ├── SecurityConfig.java
     │   │   │   ├── OpenApiConfig.java          # Cấu hình OpenAPI 3 + JWT Bearer (bearerAuth), chỉ @Profile({"local", "dev"})
     │   │   │   ├── CacheConfig.java            # Spring Cache + Caffeine từ Chặng 2 (nâng cấp Redis 7 ở Chặng 8): cache hiệu năng + cache vai trò/ma trận permissions RBAC + toàn bộ bộ đếm Chống spam 5 lớp (Rate Limit phân tầng, dup:{userId}:{entityType}:{hash}, strike/cooldown:{userId}, false_report:{reporterId} — 0 bảng DB mới)
@@ -555,31 +560,45 @@ backend/
     │   │   │   ├── UserController.java
     │   │   │   ├── UserService.java
     │   │   │   └── UserDtos.java
-    │   │   ├── post/                           # UC-02 & UC-03: Bài viết, Feed, Share, Like bài viết
+    │   │   ├── post/                           # UC-02 & UC-03: Bài viết, Feed, Share, Like bài viết *(nợ kỹ thuật nhẹ: 9 file phẳng hiện tại — tách sub-packages ở PR refactor(backend) riêng)*
+    │   │   │   ├── PostCacheService.java
     │   │   │   ├── PostEntity.java
     │   │   │   ├── PostLikeEntity.java
+    │   │   │   ├── PostLikeId.java
     │   │   │   ├── PostRepository.java
     │   │   │   ├── PostLikeRepository.java
     │   │   │   ├── PostController.java
     │   │   │   ├── PostService.java
     │   │   │   └── PostDtos.java
-    │   │   ├── comment/                        # UC-03: Bình luận đa cấp (depth <= 32), Like bình luận
-    │   │   │   ├── CommentEntity.java
-    │   │   │   ├── CommentLikeEntity.java
-    │   │   │   ├── CommentRepository.java
-    │   │   │   ├── CommentLikeRepository.java
-    │   │   │   ├── CommentController.java
-    │   │   │   ├── CommentService.java
-    │   │   │   └── CommentDtos.java
-    │   │   ├── media/                          # UC-02, UC-04 & UC-08: Upload & phục vụ ảnh IMAGE (strip 100% EXIF/GPS + nén trung gian 20MB -> <=5MB, RBAC + nosniff + ETag) dùng chung Post & DM + dọn ảnh mồ côi 24h + OCR & Visual Safety metadata
-    │   │   │   ├── MediaFileEntity.java
-    │   │   │   ├── MediaFileRepository.java
-    │   │   │   ├── MediaController.java
-    │   │   │   ├── ImageCompressionService.java# Luôn chuẩn hóa hướng & xóa sạch EXIF/GPS cho 100% ảnh (kể cả <=5MB); nén/resize nếu >5MB (trần DoS 20MB) xuống <=5MB trước khi tính SHA-256
-    │   │   │   ├── MediaStorageService.java    # Interface lưu trữ tệp (sẵn sàng chuyển sang S3/MinIO)
-    │   │   │   ├── LocalMediaStorageService.java
-    │   │   │   ├── OrphanMediaCleanupJob.java  # @Scheduled dọn ảnh chưa gắn Post/DM quá 24h
-    │   │   │   └── MediaDtos.java
+    │   │   ├── comment/                        # UC-03: Bình luận đa cấp (depth <= 32), Like bình luận (Hybrid >= 8 file)
+    │   │   │   ├── controller/
+    │   │   │   │   └── CommentController.java
+    │   │   │   ├── dto/
+    │   │   │   │   └── CommentDtos.java
+    │   │   │   ├── entity/
+    │   │   │   │   ├── CommentEntity.java
+    │   │   │   │   ├── CommentLikeEntity.java
+    │   │   │   │   └── CommentLikeId.java
+    │   │   │   ├── repository/
+    │   │   │   │   ├── CommentLikeRepository.java
+    │   │   │   │   └── CommentRepository.java
+    │   │   │   └── service/
+    │   │   │       └── CommentService.java
+    │   │   ├── media/                          # UC-02, UC-04 & UC-08: Upload & phục vụ ảnh IMAGE (strip 100% EXIF/GPS + nén trung gian 20MB -> <=5MB, RBAC + nosniff + ETag) dùng chung Post & DM + dọn ảnh mồ côi 24h + OCR & Visual Safety metadata (Hybrid >= 8 file)
+    │   │   │   ├── controller/
+    │   │   │   │   └── MediaController.java
+    │   │   │   ├── dto/
+    │   │   │   │   └── MediaDtos.java
+    │   │   │   ├── entity/
+    │   │   │   │   └── MediaFileEntity.java
+    │   │   │   ├── repository/
+    │   │   │   │   └── MediaFileRepository.java
+    │   │   │   └── service/
+    │   │   │       ├── ImageCompressionService.java # Luôn chuẩn hóa hướng & xóa sạch EXIF/GPS cho 100% ảnh (kể cả <=5MB); nén/resize nếu >5MB (trần DoS 20MB) xuống <=5MB trước khi tính SHA-256
+    │   │   │       ├── LocalMediaStorageService.java
+    │   │   │       ├── MediaService.java
+    │   │   │       ├── MediaStorageService.java # Interface lưu trữ tệp (sẵn sàng chuyển sang S3/MinIO)
+    │   │   │       └── OrphanMediaCleanupJob.java # @Scheduled dọn ảnh chưa gắn Post/DM quá 24h
     │   │   ├── friendship/                     # UC-04: Kết bạn, lời mời & Chặn người dùng (Block)
     │   │   │   ├── FriendshipEntity.java       # Bảng friendships (PK (user_low_id, user_high_id), @EmbeddedId FriendshipId)
     │   │   │   ├── FriendshipId.java           # @Embeddable composite key (userLowId, userHighId) cho FriendshipEntity
@@ -612,51 +631,71 @@ backend/
     │   │   │       ├── ChatRealtimeDispatcher.java         # @Async("chatEventExecutor") + @TransactionalEventListener(AFTER_COMMIT)
     │   │   │       ├── ChatService.java
     │   │   │       └── ConversationPermissionService.java  # Nạp & cache CACHE_CONVERSATION_ROLE_PERMISSIONS trên Spring Cache
-    │   │   ├── group/                          # UC-04: Nhóm cộng đồng (PUBLIC / PRIVATE, không giới hạn thành viên, duyệt đơn, RBAC nhóm kín & phân quyền Lớp 3 qua group_roles/group_role_permissions)
-    │   │   │   ├── GroupEntity.java
-    │   │   │   ├── GroupRoleEntity.java                # Bảng group_roles (code VARCHAR(16) PK: OWNER, MEMBER)
-    │   │   │   ├── GroupRolePermissionEntity.java      # Bảng group_role_permissions (PK (role_code, function_code, command_code))
-    │   │   │   ├── GroupRolePermissionId.java          # @Embeddable composite key (roleCode, functionCode, commandCode)
-    │   │   │   ├── GroupMemberEntity.java              # Cột role_code FK -> group_roles(code)
-    │   │   │   ├── GroupRepository.java
-    │   │   │   ├── GroupRoleRepository.java
-    │   │   │   ├── GroupRolePermissionRepository.java
-    │   │   │   ├── GroupPermissionGuard.java           # Kiểm tra Lớp 3 fail-closed 403 đối chiếu group_role_permissions (nạp cache Spring Cache)
-    │   │   │   ├── GroupMemberRepository.java
-    │   │   │   ├── GroupController.java
-    │   │   │   ├── GroupService.java
-    │   │   │   └── GroupDtos.java
-    │   │   ├── moderation/                     # UC-06..UC-11: Hàng đợi, Worker, Policy Engine, Duyệt 24/7
+    │   │   ├── group/                          # UC-04: Nhóm cộng đồng (PUBLIC / PRIVATE, không giới hạn thành viên, duyệt đơn, RBAC nhóm kín & phân quyền Lớp 3 qua group_roles/group_role_permissions; Hybrid >= 8 file)
+    │   │   │   ├── controller/
+    │   │   │   │   └── GroupController.java
+    │   │   │   ├── dto/
+    │   │   │   │   └── GroupDtos.java
     │   │   │   ├── entity/
-    │   │   │   │   ├── ModerationJobEntity.java
-    │   │   │   │   ├── AiAnalysisEntity.java
-    │   │   │   │   ├── HarassmentEventEntity.java
-    │   │   │   │   ├── ModerationDecisionEntity.java
-    │   │   │   │   ├── ModerationClaimEntity.java
-    │   │   │   │   └── ModeratorDutySessionEntity.java
+    │   │   │   │   ├── GroupEntity.java
+    │   │   │   │   ├── GroupMemberEntity.java              # Cột role_code FK -> group_roles(code)
+    │   │   │   │   ├── GroupMemberId.java
+    │   │   │   │   ├── GroupRoleEntity.java                # Bảng group_roles (code VARCHAR(16) PK: OWNER, MEMBER)
+    │   │   │   │   ├── GroupRolePermissionEntity.java      # Bảng group_role_permissions (PK (role_code, function_code, command_code))
+    │   │   │   │   └── GroupRolePermissionId.java          # @Embeddable composite key (roleCode, functionCode, commandCode)
     │   │   │   ├── repository/
-    │   │   │   │   ├── ModerationJobRepository.java
-    │   │   │   │   ├── AiAnalysisRepository.java
-    │   │   │   │   ├── HarassmentEventRepository.java
-    │   │   │   │   ├── ModerationDecisionRepository.java
-    │   │   │   │   ├── ModerationClaimRepository.java
-    │   │   │   │   └── ModeratorDutySessionRepository.java
-    │   │   │   ├── worker/
-    │   │   │   │   ├── ModerationWorker.java
-    │   │   │   │   ├── ModerationJobProcessor.java
-    │   │   │   │   ├── StaleModerationGuard.java
-    │   │   │   │   ├── LockedModerationTarget.java
-    │   │   │   │   ├── ContextBuilderService.java
-    │   │   │   │   └── AiModerationClient.java
+    │   │   │   │   ├── GroupMemberRepository.java
+    │   │   │   │   ├── GroupRepository.java
+    │   │   │   │   ├── GroupRolePermissionRepository.java
+    │   │   │   │   └── GroupRoleRepository.java
+    │   │   │   ├── security/
+    │   │   │   │   └── GroupPermissionGuard.java           # Kiểm tra Lớp 3 fail-closed 403 đối chiếu group_role_permissions (nạp cache Spring Cache)
+    │   │   │   └── service/
+    │   │   │       ├── GroupPermissionService.java
+    │   │   │       └── GroupService.java
+    │   │   ├── moderation/                     # UC-06..UC-11: Hàng đợi, Worker, Policy Engine, Duyệt 24/7 *(nợ kỹ thuật nhẹ: ModerationDtos.java & ModerationPreviewController.java đang ở root — di chuyển vào dto/ & controller/ ở PR refactor(backend) riêng)*
+    │   │   │   ├── controller/
+    │   │   │   │   ├── ModerationQueueController.java      # (Chặng 5)
+    │   │   │   │   └── MyModerationController.java
+    │   │   │   ├── dto/
+    │   │   │   │   └── MyModerationDtos.java
+    │   │   │   ├── entity/
+    │   │   │   │   ├── AiAnalysisEntity.java
+    │   │   │   │   ├── HarassmentEventEntity.java          # (Chặng 4)
+    │   │   │   │   ├── ModerationClaimEntity.java
+    │   │   │   │   ├── ModerationClaimId.java
+    │   │   │   │   ├── ModerationDecisionEntity.java       # (Chặng 5)
+    │   │   │   │   ├── ModerationJobEntity.java
+    │   │   │   │   └── ModeratorDutySessionEntity.java     # (Chặng 5)
     │   │   │   ├── policy/
-    │   │   │   │   ├── PolicyEngine.java
     │   │   │   │   ├── PolicyConfig.java
-    │   │   │   │   └── PriorityScoreService.java   # Tính & cập nhật priority_score theo W_tier, trần report min(25*effective_report_count, 100), view_count & age_minutes + gom ca >=5 QUEUED về USER
-    │   │   │   ├── ModerationQueueController.java
-    │   │   │   ├── ModerationPreviewController.java
-    │   │   │   ├── ModerationWorkflowService.java
-    │   │   │   ├── ModerationAutoAssignService.java # (Chặng 5) Trạng thái ON_DUTY/OFF_DUTY 3 lớp, Auto-Dispatch theo priority_score DESC & SSE queue.item_assigned
-    │   │   │   └── ModerationDtos.java
+    │   │   │   │   ├── PolicyEngine.java
+    │   │   │   │   ├── PriorityScoreRefreshJob.java
+    │   │   │   │   ├── PriorityScoreService.java           # Tính & cập nhật priority_score theo W_tier, trần report min(25*effective_report_count, 100), view_count & age_minutes + gom ca >=5 QUEUED về USER
+    │   │   │   │   └── SpamStrikeAndAggregationService.java
+    │   │   │   ├── repository/
+    │   │   │   │   ├── AiAnalysisRepository.java
+    │   │   │   │   ├── HarassmentEventRepository.java      # (Chặng 4)
+    │   │   │   │   ├── ModerationClaimRepository.java
+    │   │   │   │   ├── ModerationDecisionRepository.java   # (Chặng 5)
+    │   │   │   │   ├── ModerationJobRepository.java
+    │   │   │   │   ├── ModeratorDutySessionRepository.java # (Chặng 5)
+    │   │   │   │   └── MyModerationRepository.java
+    │   │   │   ├── service/
+    │   │   │   │   ├── ModerationAutoAssignService.java    # Hook Chặng 3; triển khai thật ở Chặng 5 (P5-08)
+    │   │   │   │   ├── ModerationJobEnqueueService.java
+    │   │   │   │   ├── ModerationRealtimeEventPublisher.java
+    │   │   │   │   ├── ModerationWorkflowService.java      # (Chặng 5)
+    │   │   │   │   └── MyModerationService.java
+    │   │   │   ├── worker/
+    │   │   │   │   ├── AiModerationClient.java
+    │   │   │   │   ├── ContextBuilderService.java
+    │   │   │   │   ├── LockedModerationTarget.java
+    │   │   │   │   ├── ModerationJobProcessor.java
+    │   │   │   │   ├── ModerationWorker.java
+    │   │   │   │   └── StaleModerationGuard.java
+    │   │   │   ├── ModerationDtos.java
+    │   │   │   └── ModerationPreviewController.java
     │   │   ├── report/                         # UC-05: Báo cáo POST / COMMENT / DIRECT_MESSAGE / USER / GROUP (chỉ tăng priority_score có trần <= 100, không tự ẩn/khóa; False Report tracking)
     │   │   │   ├── ReportEntity.java
     │   │   │   ├── ReportRepository.java
@@ -694,16 +733,42 @@ backend/
     │           └── V5__moderator_duty_status.sql         # (Chặng 5) +1 bảng (moderator_duty_sessions) — đủ 29 bảng
     └── test/
         ├── java/com/vikids/social/
+        │   ├── TestWorkerDefaultsEnvironmentPostProcessor.java
         │   ├── ViKidsApplicationTests.java
-        │   ├── auth/AuthIntegrationTest.java
-        │   ├── post/PostIdempotencyAndVisibilityTest.java
-        │   ├── social/FriendshipAndChatPrivacyTest.java
+        │   ├── auth/
+        │   │   ├── AuthIntegrationTest.java
+        │   │   ├── NonDevProfileSecurityIntegrationTest.java
+        │   │   └── RbacStrictSeparationIntegrationTest.java
+        │   ├── chat/ChatIntegrationTest.java
+        │   ├── comment/CommentIntegrationTest.java
+        │   ├── common/
+        │   │   ├── GlobalExceptionHandlerTest.java
+        │   │   └── ProfanityMaskerTest.java
+        │   ├── friendship/FriendshipIntegrationTest.java
+        │   ├── group/GroupIntegrationTest.java
+        │   ├── media/
+        │   │   ├── ImageCompressionServiceTest.java
+        │   │   ├── LocalMediaStorageServiceTest.java
+        │   │   ├── MediaIntegrationTest.java
+        │   │   ├── MediaServiceTest.java
+        │   │   └── OrphanMediaCleanupJobTest.java
         │   ├── moderation/
-        │   │   ├── PolicyEngineUnitTest.java
+        │   │   ├── AiClientMtlsIntegrationTest.java    # (P4-00) Kiểm chứng bắt tay mTLS thật & từ chối chứng chỉ lạ/thiếu chứng chỉ
+        │   │   ├── AiModerationClientTest.java
+        │   │   ├── ContextBuilderServiceIntegrationTest.java
+        │   │   ├── ModerationClaimConflictTest.java    # (Chặng 5)
         │   │   ├── ModerationWorkerIntegrationTest.java
-        │   │   └── ModerationClaimConflictTest.java
-        │   └── report/ReportAndAppealTest.java
-        └── resources/application-test.yml
+        │   │   ├── PolicyAndPriorityIntegrationTest.java
+        │   │   ├── PolicyEngineUnitTest.java
+        │   │   ├── PriorityScoreAndSpamUnitTest.java
+        │   │   ├── PublishFirstTransactionIntegrationTest.java
+        │   │   └── StaleAndHumanDecisionGuardIntegrationTest.java
+        │   ├── post/PostIntegrationTest.java
+        │   ├── realtime/
+        │   │   ├── SseBroadcasterUnitTest.java
+        │   │   └── SseRealtimeIntegrationTest.java
+        │   └── report/ReportAndAppealTest.java         # (Chặng 5/8)
+        └── resources/META-INF/spring.factories
 ```
 
 ---
@@ -817,14 +882,15 @@ frontend/
     ├── components/
     │   ├── layout/{Navbar.tsx, RoleGuard.tsx}  # RoleGuard: khóa tuyệt đối truy cập chéo vai trò USER / MODERATOR / ADMIN (không kế thừa)
     │   ├── providers/{AuthProvider.tsx, SseProvider.tsx}
-    │   └── ui/{StatusBadge.tsx, HardBlurPlaceholder.tsx, Modal.tsx, EmptyState.tsx, Pagination.tsx} # HardBlurPlaceholder: khung mờ cứng dùng chung cho mọi ảnh HELD_FOR_REVIEW (dựng ở P3-07, hoàn thiện multimodal ở P6-05 — tuyệt đối không có nút "Nhấn để xem")
+    │   └── ui/{StatusBadge.tsx, HardBlurPlaceholder.tsx, PresetVisual.tsx, ProtectedMediaImage.tsx, Modal.tsx, EmptyState.tsx, Pagination.tsx} # HardBlurPlaceholder: khung mờ cứng dùng chung cho mọi ảnh HELD_FOR_REVIEW (dựng ở P3-07, hoàn thiện multimodal ở P6-05 — tuyệt đối không có nút "Nhấn để xem")
     ├── features/
     │   ├── auth/{LoginForm.tsx, RegisterForm.tsx}
     │   ├── feed/{PostComposer.tsx, PostCard.tsx, SharePostModal.tsx, FeedList.tsx} # PostComposer tự nén/resize ảnh >5MB (<=2048px, <=5MB) bằng Canvas/browser-image-compression; PostCard dùng HardBlurPlaceholder cho ảnh HELD_FOR_REVIEW (Visual Safety/OCR HIGH — không có nút nhấn xem) & thẻ ẩn + nút Kháng nghị khi HIDDEN
     │   ├── comments/{CommentTree.tsx, CommentForm.tsx}
     │   ├── friends/{FriendActionButtons.tsx, FriendList.tsx}
     │   ├── groups/{GroupCard.tsx, CreateGroupModal.tsx, EditGroupModal.tsx, GroupMemberPanel.tsx, GroupFeed.tsx}
-    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx} # Hỗ trợ chat 1–1 & Nhóm chat (tạo nhóm, phân trang thành viên, placeholder khi chặn), tự nén ảnh >5MB (Canvas/browser-image-compression -> <=5MB); dùng chung HardBlurPlaceholder ("Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra", không có nút nhấn xem) khi ảnh HIGH (Visual Safety/OCR -> HELD_FOR_REVIEW + QUEUED), thẻ ẩn + nút Kháng nghị khi HIDDEN (CRITICAL/Mod HIDE), người nhận giữ nút Báo cáo/Chặn nhanh
+    │   ├── profile/{ChangePasswordModal.tsx, EditProfileModal.tsx}
+    │   ├── chat/{ConversationList.tsx, ChatWindow.tsx, CreateGroupChatModal.tsx, GroupChatSettingsModal.tsx} # Hỗ trợ chat 1–1 & Nhóm chat (tạo nhóm, phân trang thành viên, placeholder khi chặn), tự nén ảnh >5MB (Canvas/browser-image-compression -> <=5MB); dùng chung HardBlurPlaceholder ("Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra", không có nút nhấn xem) khi ảnh HIGH (Visual Safety/OCR -> HELD_FOR_REVIEW + QUEUED), thẻ ẩn + nút Kháng nghị khi HIDDEN (CRITICAL/Mod HIDE), người nhận giữ nút Báo cáo/Chặn nhanh
     │   ├── reports/ReportModal.tsx             # Hỗ trợ POST / COMMENT / DIRECT_MESSAGE / USER / GROUP
     │   ├── appeals/AppealModal.tsx
     │   └── moderation/
@@ -836,13 +902,17 @@ frontend/
     │       └── AuditTimeline.tsx
     ├── hooks/
     │   ├── useAuth.ts
+    │   ├── useDebounce.ts
     │   ├── useSseEvents.ts                     # Gọi /events/ticket rồi mở EventSource
     │   └── useIdempotencyKey.ts
     └── lib/
         ├── api-client.ts                       # Wrapper fetch thống nhất (Bearer token, Idempotency-Key, error parsing)
         ├── endpoints.ts                        # Các hàm gọi API có định kiểu đầy đủ
+        ├── image-compression.ts                # Nén/resize ảnh client (>5MB -> <=5MB, <=2048px)
+        ├── moderation-realtime.ts              # Đồng bộ trạng thái moderation.updated realtime trên UI
         ├── presets.ts                          # Danh mục preset an toàn (avatarUrl, coverUrl, groupAvatars, interests) đồng bộ GET /api/v1/presets
         ├── formatters.ts                       # Format ngày giờ tiếng Việt, nhãn trạng thái
+        ├── unread-messages.ts                  # Đồng bộ badge số tin nhắn chưa đọc giữa Navbar & trang /messages
         └── types/                              # TypeScript interfaces khớp 100% docs/04-api-contracts.md
             ├── auth.ts
             ├── content.ts

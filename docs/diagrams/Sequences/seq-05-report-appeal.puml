@@ -115,26 +115,33 @@ database "PostgreSQL 16" as DB
 participant "SSE & Mod Web" as ModWeb
 actor "Moderator\n24/7" as Mod
 
+== Luồng Báo cáo (Report — Rate Limit 10/giờ, trần điểm báo cáo ≤ 100) ==
+
 User ->> App : Gửi báo cáo vi phạm (5 loại thực thể)
-App ->> BE : POST /api/v1/reports { entityType, id }
+App ->> BE : POST /api/v1/reports { entityType, entityId, reason }
 BE ->> DB : Lưu report, đẩy QUEUED & tăng priority_score (không tự ẩn)
-BE ->> ModWeb : SSE queue.item_assigned (Auto-Dispatch)
+opt Cổng 2 RULE-S07 (entityType = DIRECT_MESSAGE văn bản)
+  BE ->> DB : Tạo ModerationJob mới (quét AI kèm cửa sổ 10 tin ngữ cảnh)
+end
+BE ->> ModWeb : SSE queue.item_assigned (Auto-Dispatch; mở 10 tin nếu là DM)
 BE -[#9EBAD6]>> App : 201 Created
 
+== Luồng Kháng nghị (Appeal — Rate Limit 3/ngày) ==
+
 User ->> App : Gửi kháng nghị (nội dung ẩn / nhóm đình chỉ)
-App ->> BE : POST /api/v1/appeals { entityType, id }
+App ->> BE : POST /api/v1/appeals { entityType, entityId, reason }
 BE ->> DB : Lưu appeal (OPEN) & đẩy APPEALED (W=70)
-BE ->> ModWeb : SSE queue.item_assigned (ưu tiên cao)
+BE ->> ModWeb : SSE queue.item_assigned (ưu tiên cao; mở 10 tin nếu là DM ảnh CRITICAL)
 BE -[#9EBAD6]>> App : 201 Created
 ModWeb ->> Mod : Hiển thị hồ sơ kháng nghị
 
 Mod ->> ModWeb : Chọn UPHELD / REJECTED & nhập lý do
 ModWeb ->> BE : POST /api/v1/moderation/appeals/{id}/resolve
-BE ->> DB : Chốt UPHELD / REJECTED & ghi audit_logs
+BE ->> DB : Chốt status=RESOLVED (outcome=UPHELD/REJECTED) & ghi audit_logs
 BE -[#9EBAD6]>> ModWeb : 200 OK
 
 opt Kết quả UPHELD (Chấp nhận kháng nghị)
-  BE ->> App : SSE khôi phục hiển thị (PUBLISHED / ACTIVE)
+  BE ->> App : Nội dung: SSE moderation.updated (PUBLISHED) / Nhóm: REST & audit_logs (ACTIVE)
   App ->> User : Hiển thị lại nội dung / nhóm
 end
 

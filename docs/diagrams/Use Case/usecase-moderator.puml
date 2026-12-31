@@ -14,20 +14,20 @@ skinparam UsecaseBackgroundColor #EFF6FF
 
 actor "Kiểm duyệt viên\n24/7\n(MODERATOR)" as Mod
 
-rectangle {
-  usecase "Đăng nhập, đổi mật khẩu\n& đăng xuất" as M0
-  usecase "Bật / tắt trạng thái trực ca 24/7" as M1
-  usecase "Xem & lọc hàng chờ ưu tiên" as M2
-  usecase "Nhận bài tự động & kéo mục kế tiếp" as M3
-  usecase "Nhận / nhả khóa duyệt thủ công" as M4
-  usecase "Thẩm định & ra quyết định\nbài viết và bình luận" as M5
-  usecase "Thẩm định & ra quyết định\ntin nhắn bị gắn cờ hoặc báo cáo" as M6
-  usecase "Xử lý báo cáo tài khoản người dùng" as M7
-  usecase "Xử lý báo cáo nhóm cộng đồng" as M8
-  usecase "Giải quyết kháng nghị\nnội dung & nhóm cộng đồng" as M9
-  usecase "Nhập lý do & ghi nhật ký kiểm toán" as M_Log
-  usecase "Xem thống kê hàng chờ\n& danh sách kiểm duyệt viên đang trực" as M10
-  usecase "Xem lịch sử kiểm toán\n(phạm vi kiểm duyệt)" as M11
+rectangle "Hệ thống ViKids" {
+  usecase "Đăng nhập, đổi mật khẩu\n& đăng xuất (UC-01)" as M0
+  usecase "Bật / tắt trạng thái trực ca 24/7 (UC-10)" as M1
+  usecase "Xem & lọc hàng chờ ưu tiên (UC-10)" as M2
+  usecase "Nhận bài tự động & kéo mục kế tiếp (UC-10)" as M3
+  usecase "Nhận / nhả khóa duyệt thủ công (UC-10)" as M4
+  usecase "Thẩm định & ra quyết định\nbài viết và bình luận (UC-11)" as M5
+  usecase "Thẩm định & ra quyết định\ntin nhắn bị gắn cờ hoặc báo cáo (UC-11)" as M6
+  usecase "Xử lý tài khoản USER vào hàng chờ\n(báo cáo hoặc chống spam Lớp 3/4) (UC-11)" as M7
+  usecase "Xử lý báo cáo nhóm cộng đồng (UC-11)" as M8
+  usecase "Giải quyết kháng nghị\nnội dung & nhóm cộng đồng (UC-12)" as M9
+  usecase "Nhập lý do & ghi nhật ký kiểm toán (UC-11, UC-12)" as M_Log
+  usecase "Xem thống kê hàng chờ\n& danh sách kiểm duyệt viên đang trực (UC-10)" as M10
+  usecase "Xem lịch sử kiểm toán\n(phạm vi kiểm duyệt) (UC-10)" as M11
 }
 
 Mod -- M0

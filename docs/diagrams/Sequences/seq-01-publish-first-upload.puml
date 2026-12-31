@@ -118,15 +118,16 @@ database "PostgreSQL 16" as DB
 User ->> App : Chọn ảnh & nhập nội dung bài viết
 App ->> App : Nén ảnh client (≤ 5MB)
 App ->> API : POST /api/v1/media/upload
-API ->> API : Xóa EXIF/GPS, nén ≤ 5MB & tính sha256
+API ->> Cache : Kiểm tra Rate Limit / Strike Cooldown (Lớp 1 & 3 → 429)
+API ->> API : Kiểm tra trần DoS 20MB (413), magic bytes, xóa EXIF/GPS, nén ≤ 5MB & sha256
 API ->> Storage : Lưu file ảnh (<uuid>)
 API ->> DB : INSERT media_files (post_id = NULL)
 API -[#9EBAD6]>> App : 201 Created { mediaId }
 
-App ->> API : POST /api/v1/posts { body, mediaIds }
-API ->> Cache : Kiểm tra chống spam (Lớp 1–3)
-API ->> DB : INSERT posts (PUBLISHED) + moderation_jobs
-API -[#9EBAD6]>> App : 201 Created (Publish-First)
+App ->> API : POST /api/v1/posts [Idempotency-Key] { body, mediaIds }
+API ->> Cache : Kiểm tra chống spam (Lớp 1–3; Idempotency trước Lớp 2)
+API ->> DB : @Transactional: INSERT posts (PUBLISHED) + bind media_files.post_id\n+ moderation_jobs (QUEUED) + audit_logs (CREATE)
+API -[#9EBAD6]>> App : 201 Created (Publish-First, DTO qua ProfanityMasker)
 App ->> User : Hiển thị bài viết ngay trên Feed
 
 @enduml

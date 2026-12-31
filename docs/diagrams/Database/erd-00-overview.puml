@@ -60,7 +60,7 @@ package "Cụm 1: Social Core, RBAC & Media (10 bảng)" as PkgSocial {
     * username : varchar(30) <<UK>>
     * email : varchar(254) <<UK>>
     status
-    review_status, priority_score
+    review_status, priority_score, queued_at <<V5>>
   }
 
   entity "roles" as roles {
@@ -182,7 +182,8 @@ package "Cụm 2: Social Graph, Chat & Groups (10 bảng)" as PkgGraphChat {
     --
     * created_by : uuid <<FK>>
     privacy (PUBLIC|PRIVATE)
-    status, review_status, priority_score
+    status, review_status, decision_version <<V5>>
+    priority_score, queued_at <<V5>>
   }
 
   entity "group_roles" as group_roles {

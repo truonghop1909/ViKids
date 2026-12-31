@@ -14,20 +14,22 @@ skinparam UsecaseBackgroundColor #EFF6FF
 
 actor "Quản trị viên\n(ADMIN)" as Admin
 
-rectangle {
-  usecase "Đăng nhập, đổi mật khẩu\n& đăng xuất" as A0
-  usecase "Tìm kiếm & xem danh sách tài khoản" as A1
-  usecase "Tìm kiếm & xem danh sách\nnhóm cộng đồng" as A4_list
-  usecase "Tạo trực tiếp tài khoản\nkiểm duyệt viên mới" as A1_create
-  usecase "Cấp / thu hồi vai trò\n(không cộng dồn quyền)" as A2
-  usecase "Khóa / mở khóa mọi tài khoản" as A3
-  usecase "Đình chỉ / khôi phục\nnhóm cộng đồng" as A4_group
-  usecase "Tắt cưỡng bức trạng thái trực\ncủa kiểm duyệt viên" as A4
-  usecase "Cập nhật chính sách kiểm duyệt" as A5
-  usecase "Nhập lý do & ghi nhật ký kiểm toán" as A_Log
-  usecase "Xem cấu hình chính sách kiểm duyệt" as A6
-  usecase "Giám sát kiểm duyệt viên đang trực,\nsức khỏe hàng chờ & hệ thống AI" as A7
-  usecase "Tra cứu nhật ký kiểm toán hệ thống" as A8
+rectangle "Hệ thống ViKids" {
+  usecase "Đăng nhập, đổi mật khẩu\n& đăng xuất (UC-01)" as A0
+  usecase "Tìm kiếm & xem danh sách tài khoản (UC-13)" as A1
+  usecase "Tìm kiếm & xem danh sách\nnhóm cộng đồng (UC-13)" as A4_list
+  usecase "Tạo trực tiếp tài khoản\nkiểm duyệt viên mới (UC-13)" as A1_create
+  usecase "Cấp / thu hồi vai trò\n(không cộng dồn quyền) (UC-13)" as A2
+  usecase "Tra cứu danh sách vai trò &\nma trận permissions (UC-13)" as A2_roles
+  usecase "Cấp / thu hồi quyền (function, command)\ntrong ma trận permissions (UC-13)" as A2_perms
+  usecase "Khóa / mở khóa mọi tài khoản (UC-13)" as A3
+  usecase "Đình chỉ / khôi phục\nnhóm cộng đồng (UC-13)" as A4_group
+  usecase "Tắt cưỡng bức trạng thái trực\ncủa kiểm duyệt viên (UC-13)" as A4
+  usecase "Cập nhật chính sách kiểm duyệt (UC-13)" as A5
+  usecase "Nhập lý do & ghi nhật ký kiểm toán (UC-13)" as A_Log
+  usecase "Xem cấu hình chính sách kiểm duyệt (UC-13)" as A6
+  usecase "Giám sát kiểm duyệt viên đang trực,\nsức khỏe hàng chờ & hệ thống AI (UC-13)" as A7
+  usecase "Tra cứu nhật ký kiểm toán hệ thống (UC-13)" as A8
 }
 
 Admin -- A0
@@ -35,6 +37,8 @@ Admin -- A1
 Admin -- A4_list
 Admin -- A1_create
 Admin -- A2
+Admin -- A2_roles
+Admin -- A2_perms
 Admin -- A3
 Admin -- A4_group
 Admin -- A4
@@ -45,6 +49,7 @@ Admin -- A8
 
 A1_create ..> A_Log : <<include>>
 A2 ..> A_Log : <<include>>
+A2_perms ..> A_Log : <<include>>
 A3 ..> A_Log : <<include>>
 A4_group ..> A_Log : <<include>>
 A4 ..> A_Log : <<include>>

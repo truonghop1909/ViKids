@@ -117,28 +117,33 @@ participant "App B\n(Người nhận)" as AppB
 participant "Mod Web\n(Cổng 1)" as ModWeb
 
 Sender ->> AppA : Nhập tin nhắn / chọn ảnh & bấm Gửi
+opt Có đính kèm ảnh
+  AppA ->> BE : POST /api/v1/media/upload (xóa EXIF/GPS, nén ≤ 5MB)
+  BE -[#9EBAD6]>> AppA : 201 Created { mediaId }
+end
 AppA ->> AppA : Optimistic insert (status=SENDING)
-AppA ->> BE : POST /api/v1/conversations/{id}/messages
-BE ->> DB : Kiểm tra quyền & lưu direct_messages
+AppA ->> BE : POST /api/v1/conversations/{id}/messages [Idempotency-Key]
+BE ->> DB : Kiểm tra quyền, lưu direct_messages (+ moderation_jobs QUEUED nếu có ảnh)
 BE ->> AppB : @Async SSE dm.message_received
-BE -[#9EBAD6]>> AppA : 201 Created (văn bản dừng tại đây)
+BE -[#9EBAD6]>> AppA : 201 Created (văn bản thuần dừng tại đây)
 AppA ->> Sender : Cập nhật trạng thái đã gửi
 
-opt Tin nhắn có ảnh (Hậu kiểm RULE-S07)
-  BE ->> AI : POST /api/v1/moderate/multimodal (OCR + Visual)
+opt Tin nhắn có ảnh (Hậu kiểm tự động RULE-S07 — Cổng 1)
+  BE ->> AI : POST /api/v1/moderate/multimodal (chỉ OCR + Visual, không quét text DM)
   AI -[#9EBAD6]>> BE : Kết quả đánh giá (Advisory)
   alt HIGH (Visual 0.70–0.85 hoặc OCR 0.70–0.90)
     BE ->> DB : HELD_FOR_REVIEW + QUEUED & Auto-Dispatch
-    BE ->> AppA : SSE moderation.updated (khung mờ cứng)
-    BE ->> AppB : SSE moderation.updated (khung mờ cứng)
+    BE ->> AppA : SSE moderation.updated (khung mờ cứng, GET media → 403/404)
+    BE ->> AppB : SSE moderation.updated (khung mờ cứng, GET media → 403/404)
     BE ->> ModWeb : SSE queue.item_assigned (chỉ 1 ảnh, không 10 tin)
-  else CRITICAL (Visual ≥ 0.85 hoặc score ≥ 0.90)
-    BE ->> DB : HIDDEN + NOT_REQUIRED (Zero-Human-Eyes)
+  else CRITICAL (Visual ≥ 0.85 hoặc OCR ≥ 0.90)
+    BE ->> DB : HIDDEN + NOT_REQUIRED (Zero-Human-Eyes, GET media → 403/404)
     BE ->> AppA : SSE moderation.updated (ẩn ảnh)
     BE ->> AppB : SSE moderation.updated (ẩn ảnh)
   else LOW / REVIEW / UNKNOWN
     BE ->> DB : Giữ PUBLISHED + NOT_REQUIRED
   end
 end
+note over BE, ModWeb : Cổng 2 (Report tin văn bản / Appeal ảnh bị ẩn → mở 10 tin ngữ cảnh): xem seq-05-report-appeal.puml
 
 @enduml
