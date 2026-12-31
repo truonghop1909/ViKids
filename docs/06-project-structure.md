@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`–`P3-03`)
+## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`–`P3-04`)
 
 ```text
 lamDoAnBanMoi/
@@ -212,7 +212,7 @@ lamDoAnBanMoi/
 │       │   │   │       ├── MediaService.java
 │       │   │   │       ├── MediaStorageService.java
 │       │   │   │       └── OrphanMediaCleanupJob.java
-│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi, enqueue dùng chung, gom ngữ cảnh AI, Worker 3 pha, claim & theo dõi kiểm duyệt cá nhân (Hybrid >= 8 file, P2-06/P2-08/P3-01..P3-03)
+│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi, enqueue dùng chung, gom ngữ cảnh AI, Worker 3 pha, Stale & Human Decision Guard, claim & theo dõi kiểm duyệt cá nhân (Hybrid >= 8 file, P2-06/P2-08/P3-01..P3-04)
 │       │   │   │   ├── controller/
 │       │   │   │   │   └── MyModerationController.java
 │       │   │   │   ├── dto/
@@ -233,8 +233,10 @@ lamDoAnBanMoi/
 │       │   │   │   ├── worker/
 │       │   │   │   │   ├── AiModerationClient.java
 │       │   │   │   │   ├── ContextBuilderService.java
+│       │   │   │   │   ├── LockedModerationTarget.java
 │       │   │   │   │   ├── ModerationJobProcessor.java
-│       │   │   │   │   └── ModerationWorker.java
+│       │   │   │   │   ├── ModerationWorker.java
+│       │   │   │   │   └── StaleModerationGuard.java
 │       │   │   │   ├── ModerationDtos.java
 │       │   │   │   └── ModerationPreviewController.java
 │       │   │   ├── post/                       # Bài viết 100% Publish-First, Feed, Share, Like, View Count & Cache (P2-06)
@@ -290,7 +292,8 @@ lamDoAnBanMoi/
 │           │   │   ├── AiModerationClientTest.java
 │           │   │   ├── ContextBuilderServiceIntegrationTest.java
 │           │   │   ├── ModerationWorkerIntegrationTest.java
-│           │   │   └── PublishFirstTransactionIntegrationTest.java
+│           │   │   ├── PublishFirstTransactionIntegrationTest.java
+│           │   │   └── StaleAndHumanDecisionGuardIntegrationTest.java
 │           │   └── post/
 │           │       └── PostIntegrationTest.java
 │           └── resources/
@@ -617,6 +620,9 @@ backend/
     │   │   │   │   └── ModeratorDutySessionRepository.java
     │   │   │   ├── worker/
     │   │   │   │   ├── ModerationWorker.java
+    │   │   │   │   ├── ModerationJobProcessor.java
+    │   │   │   │   ├── StaleModerationGuard.java
+    │   │   │   │   ├── LockedModerationTarget.java
     │   │   │   │   ├── ContextBuilderService.java
     │   │   │   │   └── AiModerationClient.java
     │   │   │   ├── policy/

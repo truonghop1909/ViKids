@@ -26,6 +26,31 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-31 12:02] — `P3-04` (`BE`) — Hoàn thiện **Stale Revision & Human Decision Guard** 3 chốt (`StaleModerationGuard`, `LockedModerationTarget`, thứ tự khóa chống deadlock `RULE-C01`)
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Chuẩn hóa 3 chốt Stale Revision & Human Decision Guard (`RULE-A03` — KHÔNG sửa Flyway `V1`–`V3`):**
+    - **Chốt 1 (Enqueue / Supersede):** `ModerationJobRepository.supersedePendingJobsForOlderRevisions` và `supersedePendingJobsUpToRevision` đồng bộ làm sạch `j.lastError = NULL` cùng `claimToken`/`leaseUntil`/`nextRetryAt` khi chuyển các job `QUEUED`/`RETRY_WAIT` sang `SUCCEEDED`/`STALE_IGNORED`, đồng nhất với `ModerationJobProcessor.markJobStaleIgnoredInternal` và tuyệt đối không chạm dòng `PROCESSING`.
+    - **Chốt 2 (Pre-AI Guard ở Pha 2):** Tập trung logic đánh giá stale về nguồn chân lý duy nhất `StaleModerationGuard.evaluateStaleReason` theo thứ tự ưu tiên `DELETED_BY_AUTHOR` (`DELETED_OR_MISSING`) → lệch `expected_decision_version` (`HUMAN_DECISION_OVERRIDDEN`) → lệch `content_revision` (`REVISION_MISMATCH`); mở rộng `ModerationDtos` (`StaleReason` + `BuiltModerationContext.staleReason`), `ContextBuilderService` và `ModerationWorker` để chốt ngay `SUCCEEDED`/`STALE_IGNORED` mà không gọi HTTP sang AI Service (`0` lời gọi AI, `0` bản ghi `ai_analyses`).
+    - **Chốt 3 (Phase 3 Guard nguyên tử có khóa `FOR UPDATE`):** `ModerationJobProcessor` khóa xác nhận `moderation_jobs (PROCESSING, claim_token)` rồi gọi `StaleModerationGuard.lockAndEvaluate(job)` khóa thực thể đích (`POST`, `COMMENT`, `DIRECT_MESSAGE`) đúng 1 lần bằng `FOR UPDATE` trước khi ghi `ai_analyses`, chạy hook chính sách hay xử lý lỗi/thu hồi lease (`completeSuccess`, `recordFailure`, `recoverExpiredLeases`); mọi job stale sau lỗi hoặc quá lease kết thúc ngay `SUCCEEDED`/`STALE_IGNORED` (`last_error = NULL`), không tăng `attempts`, không đẩy `RETRY_WAIT`/`FAILED_PERMANENTLY`, không sinh `AI_MODERATION_FAILED` giả và bảo toàn 100% quyết định của Moderator.
+  - **`LockedModerationTarget` & điểm nối sạch cho `P3-05`:** Tạo sealed interface `LockedModerationTarget` (`PostTarget`, `CommentTarget`, `DirectMessageTarget`) và hook `ModerationJobProcessor.applyPolicyDecisionHook(job, lockedTarget, analysis, response, now)` truyền thẳng thực thể đã khóa `FOR UPDATE` sang `P3-05` (`PolicyEngine v1.0` & `PriorityScoreService`), loại bỏ TOCTOU và tránh truy vấn lặp DB.
+  - **Chốt bất biến thứ tự khóa chống deadlock (`RULE-C01`):** Ghi rõ ràng buộc trên `ModerationJobProcessor`, `StaleModerationGuard`, `PostRepository` và `CommentRepository` (Pha 3 luôn khóa `moderation_jobs (status = 'PROCESSING')` trước rồi mới khóa thực thể đích `FOR UPDATE`, nên mọi luồng khóa thực thể đích trước như `PATCH`/`DELETE`/Moderator `decision`/`SUSPEND_USER` tuyệt đối chỉ cập nhật `moderation_jobs` ở `QUEUED`/`RETRY_WAIT`, cấm khóa hoặc cập nhật dòng `PROCESSING`); `recoverExpiredLeases` sắp xếp danh sách job quá lease theo `(entityType, entityId)` để các luồng thu hồi đồng thời luôn khóa thực thể đích theo cùng một thứ tự toàn phần.
+  - **Bổ sung bộ kiểm thử tích hợp `StaleAndHumanDecisionGuardIntegrationTest` (`11` test trên PostgreSQL 16 thật):** Phủ đầy đủ Pre-AI Guard (`POST`, `COMMENT`, `DIRECT_MESSAGE`), In-Flight `PATCH` thật nâng `content_revision` 1 → 2 (`POST` & `COMMENT`), In-Flight Human Decision (`decision_version`) & `DELETED_BY_AUTHOR` trên cả 3 loại thực thể, In-Flight lỗi AI (`recordFailure`) & thu hồi lease quá hạn (`recoverExpiredLeases`) không đẩy retry/fallback hay sinh `AI_MODERATION_FAILED` giả, bảo vệ `claim_token` lệch (`CLAIM_LOST`), và kiểm thử đa luồng (`CyclicBarrier`) không deadlock & nhất quán dữ liệu giữa `PostService.updatePost`/`CommentService.updateComment`/`PostService.deletePost` với `completeSuccess`/`recordFailure` cùng 2 luồng `recoverExpiredLeases` chạy song song trên các thực thể đích giao nhau.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/java/com/vikids/social/moderation/worker/LockedModerationTarget.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/moderation/worker/StaleModerationGuard.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/moderation/worker/ModerationJobProcessor.java`, `ModerationWorker.java`, `ContextBuilderService.java`
+  - `backend/src/main/java/com/vikids/social/moderation/ModerationDtos.java`
+  - `backend/src/main/java/com/vikids/social/moderation/repository/ModerationJobRepository.java`
+  - `backend/src/main/java/com/vikids/social/post/PostRepository.java`
+  - `backend/src/main/java/com/vikids/social/comment/repository/CommentRepository.java`
+  - `backend/src/test/java/com/vikids/social/moderation/StaleAndHumanDecisionGuardIntegrationTest.java` *(mới)*
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **PASS (`162/162` tests, 0 failures, 0 errors, 0 skipped — tăng +11 test tích hợp mới từ `StaleAndHumanDecisionGuardIntegrationTest`)**.
+- **Bước tiếp theo:**
+  - `P3-05` `[BE]` — Xây dựng `PolicyEngine` (`policy_version = "v1.0"`, 5 mức `risk_tier`) và `PriorityScoreService` tại `moderation/policy/`, nối vào `ModerationJobProcessor.applyPolicyDecisionHook` & `POST /api/v1/posts/{postId}/view`.
+
 ### [2026-12-30 16:04] — `P3-03` (`BE`) — Xây dựng `ModerationWorker` 3 pha tách biệt Transaction, `ModerationJobProcessor`, HTTP Keep-Alive Pool, `AiAnalysisEntity`, Retry Backoff `5s → 15s → 30s`, Lease Recovery & Circuit-Breaker nhẹ
 - **Phạm vi / Tầng:** `BE` / `DOC`
 - **Đã hoàn thành:**
