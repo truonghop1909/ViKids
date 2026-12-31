@@ -25,7 +25,10 @@ public class TestWorkerDefaultsEnvironmentPostProcessor implements EnvironmentPo
         }
         MapPropertySource source = new MapPropertySource(
                 PROPERTY_SOURCE_NAME,
-                Map.of("vikids.worker.polling-enabled", false)
+                Map.of(
+                        "vikids.worker.polling-enabled", false,
+                        "vikids.policy.priority-refresh-enabled", false
+                )
         );
         if (propertySources.contains(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME)) {
             propertySources.addAfter(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, source);

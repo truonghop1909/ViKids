@@ -1,6 +1,7 @@
 package com.vikids.social.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 import java.util.List;
 
@@ -13,8 +14,27 @@ public record ViKidsProperties(
         Security security,
         RateLimit rateLimit,
         ProfanityMask profanityMask,
-        Media media
+        Media media,
+        Policy policy
 ) {
+    @ConstructorBinding
+    public ViKidsProperties {
+    }
+
+    // Constructor tương thích ngược cho các unit test khởi tạo trực tiếp ViKidsProperties ở Chặng 2–3
+    public ViKidsProperties(
+            Cors cors,
+            Ai ai,
+            Worker worker,
+            Jwt jwt,
+            Security security,
+            RateLimit rateLimit,
+            ProfanityMask profanityMask,
+            Media media
+    ) {
+        this(cors, ai, worker, jwt, security, rateLimit, profanityMask, media, new Policy(false, 300_000L, 200));
+    }
+
     public record Cors(List<String> allowedOrigins) {}
 
     public record Ai(
@@ -64,5 +84,11 @@ public record ViKidsProperties(
             long maxImagePixels,
             int orphanRetentionHours,
             String orphanCleanupCron
+    ) {}
+
+    public record Policy(
+            boolean priorityRefreshEnabled,
+            long priorityRefreshDelayMs,
+            int priorityRefreshBatchSize
     ) {}
 }
