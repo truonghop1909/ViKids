@@ -26,6 +26,111 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-31 16:05] — `P3-ACCEPTANCE` (`BE` / `AI` / `FE` / `DB` / `DOC`) — Nghiệm thu Chặng 3 (PASS)
+- **Phạm vi / Tầng:** `BE` / `AI` / `FE` / `DB` / `DOC`
+- **Đã hoàn thành:**
+  - **Phiên 1, Vá lỗi (`P3-QA-FIX`) & Code Review độc lập (`P3-CR-FIX`) — PASS 100%:**
+    - Đã hoàn thành toàn bộ `P3-01` → `P3-07` (`100% Publish-First`, `ContextBuilderService`, `ModerationWorker` `FOR UPDATE SKIP LOCKED` + retry backoff `5s → 15s → 30s` + fallback `FAILED_PERMANENTLY`/`UNKNOWN`, Stale Revision & Human Decision Guard, `PolicyEngine v1.0` 5 mức + `PriorityScoreService` + Chống spam Lớp 3–5, kênh Realtime SSE one-time ticket phân luồng 3 vai trò + Heartbeat `25s` + trần `5` kết nối/user, và Frontend `SseProvider` / `useSseEvents` / `HardBlurPlaceholder.tsx`).
+    - 2 lỗi thực chất ở Phiên 1 đã được vá dứt điểm trong `P3-QA-FIX` (`POST /api/v1/moderate/text` + schema `AiModerationPayload` tại `ai-service` và xử lý êm `AsyncRequestNotUsableException` tại `GlobalExceptionHandler`) kèm kiểm chứng live Tiêu chí 3a (`:8080` + `:8000` + PostgreSQL 16 Docker + SSE thật 3 vai trò `user1`, `mod1`, `admin`) đạt PASS 100%; toàn bộ 9 hạng mục Code Review độc lập cho `P3-QA-FIX` & `P3-07` đã được vá sạch trong `P3-CR-FIX`.
+  - **Phiên 3 — Xác minh Build/Test toàn stack, Dọn sạch môi trường dev & Chốt Chặng 3:**
+    - Chạy lại đầy đủ kiểm thử tự động cả 3 tầng sau `P3-CR-FIX`: toàn bộ PASS 100%, không còn lỗi tồn đọng.
+    - Dọn sạch toàn bộ dữ liệu test phát sinh trong PostgreSQL dev (`0` dòng trên toàn bộ 18 bảng nghiệp vụ) và chạy lại `DevDataSeeder` khôi phục sạch 5 tài khoản mẫu (`admin` `ADMIN`, `mod1` `MODERATOR`, `mod2` `MODERATOR`, `user1` `USER`, `user2` `USER`) cùng đầy đủ bảng tham chiếu (`roles`, `permissions`, `conversation_roles`, `conversation_role_permissions`, `group_roles`, `group_role_permissions`).
+    - Xác nhận `storage/uploads/` trống hoàn toàn (`0` tệp), không còn tiến trình dev treo trên cổng `3000`/`8000`/`8080`, và kiểm tra `git status --short` đảm bảo không có file rác hay file cấm commit.
+    - Cập nhật trạng thái **Chặng 3** sang `✅ Hoàn thành` trong bảng Tổng quan của `docs/07-implementation-tasks.md`.
+- **Tệp thay đổi chính:**
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Backend (`backend/`): `.\mvnw.cmd test` trên PostgreSQL 16 Docker — **PASS (`255/255` tests, 0 failures, 0 errors, 0 skipped)**.
+  - AI Service (`ai-service/`): `ruff check app tests` (`0` lỗi) & `pytest -v` — **PASS (`11/11` tests)**.
+  - Frontend (`frontend/`): `npx tsc --noEmit` & `npm run build` — **PASS (`0` lỗi, `0` cảnh báo, `14/14` routes)**.
+  - Môi trường dev & Git: PostgreSQL dev sạch (`0` dòng dữ liệu test, giữ sạch 5 tài khoản mẫu `DevDataSeeder`), `storage/uploads/` trống (`0` tệp), `git status --short` sạch file rác/file cấm commit.
+- **Bước tiếp theo:**
+  - Khởi động **Chặng 4 (`P4-01` `[ML]`)** — Thu thập và chuẩn hóa tập dữ liệu văn bản độc hại mạng xã hội tiếng Việt (ViHSD + mẫu bổ sung tiếng lóng/teencode/mỉa mai), xây dựng `normalizer.py` và từ điển `lexicons/vi_toxic_lexicon_v1.json`.
+
+### [2026-12-31 15:57] — `P3-CR-FIX` (`AI` / `FE` / `BE` / `DOC`) — Vá toàn bộ 9 hạng mục Code Review độc lập cho `P3-QA-FIX` & `P3-07`
+- **Phạm vi / Tầng:** `AI` / `FE` / `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Blocker (`AI`):** Bổ sung route stub `POST /api/v1/moderate/multimodal` dùng `verify_internal_token` + `evaluate_content` tại `ai-service/app/main.py`, xuống dòng biểu thức `hmac.compare_digest(...)` dứt điểm lỗi `ruff E501`, và thêm 3 unit test mới (`401` token thiếu/sai, payload có `media_items` với `text` rỗng/whitespace/`None` và `text` độc hại) tại `ai-service/tests/test_main.py`.
+  - **Major (`AI` / `FE` / `DOC`):**
+    - Đồng bộ `ModerationResponse` (`ai-service/app/schemas.py`, `service.py`) theo `docs/04-api-contracts.md` Mục 9.4: bổ sung `lexicon_version = "vi-lexicon-base-stub"`, `source_scores` (`caption_or_text`, `ocr: None`, `visual_nsfw: None`, `visual_violence: None`) và chuẩn hóa `suggested_action` từ `"APPROVE"` → `"ALLOW"`.
+    - Sửa lỗi mất vĩnh viễn `canEdit` sau `HELD_FOR_REVIEW` → `PUBLISHED` qua SSE tại `frontend/src/lib/moderation-realtime.ts` (`canEdit: editable && isAuthor` cho cả bài viết và bình luận).
+    - Không kẹp `Retry-After` > `30s` trên `429` xuống `MAX_BACKOFF_MS` tại `SseProvider.tsx` (truyền thẳng `Retry-After` vào `scheduleReconnect` với trần an toàn `5` phút `MAX_RETRY_AFTER_MS`).
+    - Tách helper `redactSharedPostOnModerationEvent` dùng chung tại `moderation-realtime.ts` và áp dụng đồng nhất cho `FeedList.tsx`, `GroupFeed.tsx`, `app/profile/[username]/page.tsx` và `app/posts/[postId]/page.tsx`; cập nhật tiêu đề Mục 1 tại `docs/06-project-structure.md` thành `P3-01`–`P3-07`.
+  - **Minor (`FE` / `BE`):** Reset `lastConnectedAt`/`lastHeartbeatAt` khi `!canConnect` trong `SseProvider.tsx`; chỉ tự động gọi `chatApi.markConversationRead` trên SSE `dm.message_received` khi tab đang hiển thị (`document.visibilityState === "visible"`) tại `ChatWindow.tsx`; bổ sung comment tiếng Việt (`RULE-C01`) cho `handleAsyncRequestNotUsable` tại `GlobalExceptionHandler.java`.
+- **Tệp thay đổi chính:**
+  - `ai-service/app/main.py`, `ai-service/app/schemas.py`, `ai-service/app/service.py`, `ai-service/tests/test_main.py`
+  - `frontend/src/lib/moderation-realtime.ts`, `frontend/src/components/providers/SseProvider.tsx`, `frontend/src/features/feed/FeedList.tsx`, `frontend/src/features/groups/GroupFeed.tsx`, `frontend/src/app/profile/[username]/page.tsx`, `frontend/src/app/posts/[postId]/page.tsx`, `frontend/src/features/chat/ChatWindow.tsx`
+  - `backend/src/main/java/com/vikids/social/common/GlobalExceptionHandler.java`
+  - `docs/06-project-structure.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `ruff check app tests` tại `ai-service/`: **PASS (`0` lỗi)**.
+  - `pytest -v` tại `ai-service/`: **PASS (`11/11` tests)**.
+  - `mvnw.cmd test "-Dtest=GlobalExceptionHandlerTest"` & `"-Dtest=AiModerationClientTest"` tại `backend/`: **PASS (`2/2` & `8/8` tests)**.
+  - `npx tsc --noEmit` & `npm run build` tại `frontend/`: **PASS (`0` lỗi, `0` cảnh báo, `14/14` routes)**.
+- **Bước tiếp theo:**
+  - Rà soát tổng diff trên nhánh `feat/fe-p3-07-sse-hard-blur`, commit & mở PR merge vào `dev` để khép lại Chặng 3.
+
+### [2026-12-31 15:43] — `P3-07` (`FE`) — Tích hợp kênh Realtime SSE (`SseProvider` + `useSseEvents`, 1 kết nối/tab, Exponential Backoff), khởi tạo `HardBlurPlaceholder.tsx` và đồng bộ trạng thái kiểm duyệt & tin nhắn không cần F5
+- **Phạm vi / Tầng:** `FE` / `DOC`
+- **Đã hoàn thành:**
+  - **Tách nhánh công việc:** Tách nhánh `feat/fe-p3-07-sse-hard-blur` từ `dev` theo `docs/git-workflow.md`.
+  - **Hạ tầng Realtime SSE dùng chung (`SseProvider.tsx`, `useSseEvents.ts`, `endpoints.ts`, `types/events.ts`, `layout.tsx`):**
+    - Mở rộng `eventsApi.issueTicket()` (`POST /api/v1/events/ticket`, hỗ trợ `AbortSignal`) và `eventsApi.getStreamUrl(ticket)` (`GET /api/v1/events/stream?ticket=...` — tuyệt đối không gắn JWT trên URL theo `RULE-S04`, giữ alias cũ tương thích ngược).
+    - Xây dựng `SseProvider` (bọc bên trong `AuthProvider` tại `app/layout.tsx`) đảm bảo **mỗi tab trình duyệt chỉ giữ tối đa 1 kết nối `EventSource`** (tránh vượt trần `5` kết nối/user); chỉ kết nối khi phiên đăng nhập hợp lệ (`token` tồn tại & `user.status === "ACTIVE"`); lắng nghe đủ 6 sự kiện `connected`, `heartbeat`, `moderation.updated`, `dm.message_received`, `queue.item_updated`, `queue.item_assigned`.
+    - Cài đặt **Auto-Reconnect theo Exponential Backoff** (`1s → 2s → 4s → 8s → 16s → 30s` + jitter nhẹ `±15%`), đóng ngay `EventSource` cũ trong `onerror` để trình duyệt không retry lại one-time ticket đã tiêu thụ, luôn xin one-time ticket mới mỗi lần nối lại, tôn trọng `Retry-After` khi gặp `429`, tự nối lại nhanh khi sự kiện mạng `online` bật lại, và dừng reconnect + đóng sạch `EventSource`/`AbortController`/`setTimeout` ngay khi logout, đổi phiên, gặp `401`/`403` hoặc unmount.
+    - Xây dựng hook `useSseEvents(handlers)` lưu callback qua `useRef` để cập nhật handler mà không tạo lại kết nối SSE.
+  - **Khởi tạo component `HardBlurPlaceholder.tsx` dùng chung cho Bài viết & Chat (sẵn sàng mở rộng ở `P6-05`):**
+    - Trạng thái `HELD_FOR_REVIEW`: hiển thị khung mờ cứng thuần CSS với thông điệp *"Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra"* (hoặc biến thể thuần văn bản), **tuyệt đối không render thẻ `<img>` trỏ tới `/api/v1/media/{id}` và tuyệt đối không có nút "Nhấn để xem"** (`RULE-A05`, `RULE-S02`).
+    - Trạng thái `HIDDEN`: hiển thị thẻ *"Ảnh đã bị ẩn do vi phạm tiêu chuẩn an toàn"* (hoặc biến thể văn bản/tin nhắn) kèm nút/lối vào **Gửi kháng nghị** (`/me/moderation` hoặc callback `onAppealClick` cho `AppealModal` Chặng 5/6), đồng thời giữ nguyên cụm hành động cho người nhận (`recipientActions`: **Báo cáo** & **Chặn** trong chat).
+  - **Cập nhật Realtime không cần F5 trên toàn bộ bề mặt Social & Chat (`moderation-realtime.ts`):**
+    - `PostCard.tsx`: sử dụng `HardBlurPlaceholder` cho `HELD_FOR_REVIEW`/`HIDDEN` và tự động đóng ngay `lightbox`, form sửa bài và modal chia sẻ nếu bài vừa bị chuyển sang `HELD_FOR_REVIEW`/`HIDDEN` qua SSE.
+    - `FeedList.tsx` (`/`), `GroupFeed.tsx` (`/groups/[groupId]`), `app/profile/[username]/page.tsx`, `app/posts/[postId]/page.tsx` và `app/me/moderation/page.tsx`: nhận `moderation.updated` cập nhật tức thì badge `PUBLISHED_FLAGGED` (*Đã đăng (Có cảnh báo)*), chuyển ảnh bài `HIGH` sang `HardBlurPlaceholder` cho tác giả, gỡ ngay bài `HELD_FOR_REVIEW`/`HIDDEN`/`DELETED_BY_AUTHOR` (và vô hiệu hóa khung `sharedPost` nhúng bài gốc bị ẩn) khỏi Feed/Nhóm/Hồ sơ của người xem khác, đồng bộ bình luận trên trang Chi tiết và tự làm mới nền danh sách `/me/moderation` khi có mục mới lọt/rời bộ lọc đang chọn.
+    - `app/messages/page.tsx`, `ChatWindow.tsx`, `ConversationList.tsx`, `Navbar.tsx` & `unread-messages.ts`: nhận `dm.message_received` chèn tin nhắn mới tức thì có khử trùng theo `messageId`, tự đánh dấu đã đọc khi đang mở đúng phòng chat (`isChatVisible`), cập nhật `lastMessagePreview` + đưa phòng lên đầu + tăng `unreadCount` trên `ConversationList` & `Navbar` (đồng bộ `activeChatConversationId` tránh cộng đúp khi đang xem đúng phòng đó); nhận `moderation.updated` (`entityType === "DIRECT_MESSAGE"`) chuyển ảnh chat sang `HardBlurPlaceholder` / thẻ `HIDDEN` (đóng ngay lightbox nếu đang mở ảnh đó) hoặc tự khôi phục ảnh gốc khi `PUBLISHED` (kể cả khi phòng được mở lúc ảnh đang `HELD_FOR_REVIEW`).
+- **Tệp thay đổi chính:**
+  - `frontend/src/components/providers/SseProvider.tsx` *(mới)*
+  - `frontend/src/hooks/useSseEvents.ts` *(mới)*
+  - `frontend/src/components/ui/HardBlurPlaceholder.tsx` *(mới)*
+  - `frontend/src/lib/moderation-realtime.ts` *(mới)*
+  - `frontend/src/app/layout.tsx`, `frontend/src/lib/endpoints.ts`, `frontend/src/lib/types/events.ts`, `frontend/src/lib/unread-messages.ts`
+  - `frontend/src/features/feed/PostCard.tsx`, `frontend/src/features/feed/FeedList.tsx`, `frontend/src/features/groups/GroupFeed.tsx`
+  - `frontend/src/app/posts/[postId]/page.tsx`, `frontend/src/app/profile/[username]/page.tsx`, `frontend/src/app/me/moderation/page.tsx`
+  - `frontend/src/app/messages/page.tsx`, `frontend/src/features/chat/ChatWindow.tsx`, `frontend/src/features/chat/ConversationList.tsx`, `frontend/src/components/layout/Navbar.tsx`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `npx tsc --noEmit` tại `frontend/`: **PASS (`0` lỗi)**.
+  - `npm run build` tại `frontend/` (Next.js 15.2.4 — compile + ESLint + typecheck + 14 routes): **PASS (`0` lỗi, `0` cảnh báo)**.
+  - Quét guardrail trong `frontend/src/`: **`0` `any`**, **`0` `:8000`**, **`0` `:5432`**, **`0` `AI_SERVICE_TOKEN`**, duy nhất 1 `EventSource` tại `SseProvider.tsx` được đóng sạch trên mọi nhánh lỗi/logout/unmount, mọi `createObjectURL` đều ghép cặp `revokeObjectURL`, `HardBlurPlaceholder.tsx` không có thẻ `<img>` hay nút "Nhấn để xem".
+- **Bước tiếp theo:**
+  - Nghiệm thu toàn bộ Chặng 3 (Backend + AI Service + Frontend SSE/HardBlur), merge về `dev`, và chuẩn bị chuyển sang **Chặng 4 (`P4-01`)** — Chuẩn bị dữ liệu & huấn luyện mô hình NLP tiếng Việt (`ViSoBERT` vs `PhoBERT` vs `TF-IDF+SVM`).
+
+### [2026-12-31 15:36] — `P3-QA-FIX` (`AI` / `BE`) — Vá 2 lỗi Phiên 1 Nghiệm thu Chặng 3 (route `/api/v1/moderate/text` + schema `AiModerationPayload` tại `ai-service` và xử lý êm `AsyncRequestNotUsableException` cho SSE tại `GlobalExceptionHandler`) & Kiểm chứng live Tiêu chí 3a
+- **Phạm vi / Tầng:** `AI` / `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Lỗi #1 — AI Service (`ai-service/`):**
+    - Bổ sung route `POST /api/v1/moderate/text` tại `ai-service/app/main.py` dùng chung `verify_internal_token` và `evaluate_content`, giữ nguyên `POST /api/v1/moderate` làm alias tương thích ngược theo `docs/04-api-contracts.md` Mục 9.2 (dứt điểm lỗi HTTP 404 khi `ModerationWorker` gọi live).
+    - Mở rộng `ModerationRequest` tại `ai-service/app/schemas.py` (`ConfigDict(extra="ignore")`) tiếp nhận đầy đủ payload `AiModerationPayload` từ Spring Boot (`schema_version`, `entity_type`, `content_revision`, `parent_id`, `mentioned_user_ids`, `timestamp`, `context`, `media_items`) và cập nhật `ai-service/app/service.py` xử lý an toàn khi `text` rỗng/whitespace/`None` (bài chỉ ảnh).
+    - Cài `requirements-dev.txt` (`pytest`, `httpx`, `ruff`) vào `ai-service/.venv` và bổ sung 4 test mới trong `ai-service/tests/test_main.py` cho `POST /api/v1/moderate/text` (401 token thiếu/sai, payload Spring Boot `CLEAN` & `TOXIC`, và bài chỉ ảnh `text` rỗng/whitespace/`None`).
+  - **Lỗi #2 — Backend (`backend/`):**
+    - Bổ sung `@ExceptionHandler(AsyncRequestNotUsableException.class)` tại `GlobalExceptionHandler.java` (log mức `DEBUG`, trả `null` — không ghi JSON lên stream `text/event-stream`, loại bỏ hoàn toàn spam `ERROR Unhandled server exception` và `HttpMessageNotWritableException` khi client SSE ngắt kết nối đột ngột trên Tomcat).
+    - Bổ sung 2 unit/regression test mới trong `GlobalExceptionHandlerTest.java` (kiểm chứng trực tiếp handler và qua MockMvc với `Content-Type: text/event-stream`, xác nhận log ở mức `DEBUG`, 0 log `WARN`/`ERROR` và body rỗng).
+  - **Kiểm chứng live Tiêu chí 3a (Backend `:8080` profile `local`, `vikids.worker.polling-enabled=true` + AI Service `:8000` chạy đồng thời trên PostgreSQL 16 Docker):**
+    - Mở SSE thật cho `user1`, `mod1`, `admin`; đăng 1 bài lành mạnh (`LOW`) và 1 bài độc hại mức `HIGH` (`"Bạn thật là đồ ngu và ngu ngốc!"`, score `0.85`).
+    - Xác nhận AI Service trả `200 OK` cho cả 2 yêu cầu `POST /api/v1/moderate/text`, cả 2 `moderation_jobs` chốt `SUCCEEDED / APPLIED`, bài `LOW` giữ `PUBLISHED / NOT_REQUIRED`, bài `HIGH` chuyển `PUBLISHED_FLAGGED / QUEUED` (`priority_score = 60.00`), SSE phát đúng vai trò (`moderation.updated` cho `user1`, `queue.item_updated` đầy đủ cho `mod1`, tóm tắt không lộ `entityId`/`priorityScore` cho `admin`).
+    - Ngắt kết nối SSE đột ngột bằng TCP RST trong lúc Tomcat đẩy heartbeat → log Tomcat chỉ ghi `DEBUG` tại `GlobalExceptionHandler`, 0 `ERROR Unhandled server exception` và 0 `HttpMessageNotWritableException`.
+    - Tắt sạch server tạm và dọn sạch dữ liệu test trong PostgreSQL dev (giữ nguyên 5 tài khoản mẫu `DevDataSeeder`).
+- **Tệp thay đổi chính:**
+  - `ai-service/app/main.py`, `ai-service/app/schemas.py`, `ai-service/app/service.py`, `ai-service/tests/test_main.py`
+  - `backend/src/main/java/com/vikids/social/common/GlobalExceptionHandler.java`
+  - `backend/src/test/java/com/vikids/social/common/GlobalExceptionHandlerTest.java` *(mới)*
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\.venv\Scripts\python.exe -m pytest -v` tại `ai-service/`: **PASS (`8/8` tests — tăng +4 test mới)**.
+  - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **PASS (`255/255` tests, 0 failures, 0 errors, 0 skipped — tăng +2 test mới từ `GlobalExceptionHandlerTest`)**.
+  - Kiểm chứng live Tiêu chí 3a (`:8080` + `:8000` + PostgreSQL 16 Docker + SSE thật): **PASS 100%**.
+- **Bước tiếp theo:**
+  - `P3-07` `[FE]` — Tích hợp `useSseEvents` (Auto-Reconnect Exponential Backoff + xin one-time ticket mới) và khởi tạo `HardBlurPlaceholder.tsx` cập nhật realtime badge/khung mờ cứng trên Feed, Nhóm, `/me/moderation` và nhận tin nhắn chat mới.
+
 ### [2026-12-31 14:35] — `P3-06` (`BE`) — Triển khai kênh Realtime SSE với **One-time SSE Ticket nguyên tử**, lọc sự kiện tách biệt 3 vai trò độc lập (`USER`/`MODERATOR`/`ADMIN`), giới hạn `5` kết nối/user, Heartbeat `25s` & nối hoàn chỉnh `ChatRealtimeDispatcher` + `ModerationRealtimeEventPublisher`
 - **Phạm vi / Tầng:** `BE` / `DOC`
 - **Đã hoàn thành:**
