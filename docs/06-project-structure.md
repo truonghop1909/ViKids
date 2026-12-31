@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`–`P3-06`)
+## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`–`P3-07`)
 
 ```text
 lamDoAnBanMoi/
@@ -373,16 +373,18 @@ lamDoAnBanMoi/
         │   ├── apple-icon.png
         │   ├── globals.css
         │   ├── icon.png
-        │   ├── layout.tsx                      # Root layout bọc AuthProvider + Navbar (P2-11)
+        │   ├── layout.tsx                      # Root layout bọc AuthProvider + SseProvider + Navbar (P2-11, P3-07)
         │   └── page.tsx                        # Social Feed (Tất cả / Bạn bè, tìm kiếm ?q= Debounce) bọc RoleGuard(["USER"], allowGuest) (P2-12)
         ├── components/
         │   ├── layout/
         │   │   ├── Navbar.tsx                  # Thanh điều hướng tách biệt tuyệt đối 3 vai trò & đồng bộ badge unreadCount (P2-11, P2-13)
         │   │   └── RoleGuard.tsx               # Khóa truy cập chéo vai trò không kế thừa (P2-11)
         │   ├── providers/
-        │   │   └── AuthProvider.tsx            # Quản lý phiên JWT, /auth/me, auto-logout 401 & đồng bộ đa tab (P2-11)
+        │   │   ├── AuthProvider.tsx            # Quản lý phiên JWT, /auth/me, auto-logout 401 & đồng bộ đa tab (P2-11)
+        │   │   └── SseProvider.tsx             # Quản lý 1 kết nối SSE (EventSource) duy nhất/tab dùng one-time ticket, Exponential Backoff 1s–30s & tự dọn sạch khi logout/401 (P3-07)
         │   └── ui/
         │       ├── EmptyState.tsx
+        │       ├── HardBlurPlaceholder.tsx     # Khung mờ cứng HELD_FOR_REVIEW (tuyệt đối không nút nhấn xem, không <img>) & thẻ HIDDEN + Gửi kháng nghị dùng chung cho Bài viết & Chat (P3-07)
         │       ├── Modal.tsx
         │       ├── Pagination.tsx
         │       ├── PresetVisual.tsx            # Ánh xạ preset avatars/covers/groupAvatars thành huy hiệu pastel + icon Lucide (P2-13)
@@ -420,14 +422,16 @@ lamDoAnBanMoi/
         ├── hooks/
         │   ├── useAuth.ts
         │   ├── useDebounce.ts                  # Hook debounce tìm kiếm (mặc định 350ms) dùng chung cho Feed / Users / Groups (P2-12)
-        │   └── useIdempotencyKey.ts
+        │   ├── useIdempotencyKey.ts
+        │   └── useSseEvents.ts                 # Hook lắng nghe sự kiện Realtime SSE dùng chung từ SseProvider qua ref ổn định (P3-07)
         └── lib/
             ├── api-client.ts                   # Wrapper fetch thống nhất, ApiError, Retry-After & Việt hóa lỗi (P2-11)
             ├── endpoints.ts                    # Toàn bộ hàm gọi REST API có định kiểu đầy đủ (P2-11)
             ├── formatters.ts                   # Format ngày giờ tiếng Việt, trạng thái & Retry-After (P2-11)
             ├── image-compression.ts            # Nén/resize ảnh > 5MB hoặc > 2048px xuống <= 5MB bằng Canvas API thuần (P2-12)
+            ├── moderation-realtime.ts          # Helper thuần ánh xạ sự kiện SSE moderation.updated sang Post/Comment/DirectMessage/MyModerationItem (P3-07)
             ├── presets.ts                      # Danh mục preset & nhãn tiếng Việt đồng bộ ProfilePresets (P2-11)
-            ├── unread-messages.ts              # Đồng bộ nhẹ tổng unreadCount giữa /messages và Navbar qua event vikids:unread-updated (P2-13)
+            ├── unread-messages.ts              # Đồng bộ nhẹ tổng unreadCount & activeChatConversationId giữa /messages và Navbar qua event vikids:unread-updated (P2-13, P3-07)
             └── types/
                 ├── auth.ts
                 ├── content.ts

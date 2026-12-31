@@ -19,7 +19,10 @@ def verify_internal_token(
 ) -> None:
     if not credentials or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Invalid internal AI service token")
-    if not hmac.compare_digest(credentials.credentials.encode(), settings.ai_service_token.encode()):
+    if not hmac.compare_digest(
+        credentials.credentials.encode(),
+        settings.ai_service_token.encode(),
+    ):
         raise HTTPException(status_code=401, detail="Invalid internal AI service token")
 
 
@@ -31,6 +34,24 @@ def health() -> HealthResponse:
         model_version=settings.ai_model_name,
         threshold=settings.ai_toxic_threshold,
     )
+
+
+@app.post(
+    "/api/v1/moderate/text",
+    response_model=ModerationResponse,
+    dependencies=[Depends(verify_internal_token)],
+)
+def moderate_text(payload: ModerationRequest) -> ModerationResponse:
+    return evaluate_content(payload)
+
+
+@app.post(
+    "/api/v1/moderate/multimodal",
+    response_model=ModerationResponse,
+    dependencies=[Depends(verify_internal_token)],
+)
+def moderate_multimodal(payload: ModerationRequest) -> ModerationResponse:
+    return evaluate_content(payload)
 
 
 @app.post(

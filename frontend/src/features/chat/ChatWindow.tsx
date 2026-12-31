@@ -16,7 +16,6 @@ import {
   Ban,
   Check,
   CheckCheck,
-  EyeOff,
   Flag,
   ImagePlus,
   Loader2,
@@ -29,10 +28,12 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { HardBlurPlaceholder } from "@/components/ui/HardBlurPlaceholder";
 import { Modal } from "@/components/ui/Modal";
 import { PresetAvatar } from "@/components/ui/PresetVisual";
 import { ProtectedMediaImage } from "@/components/ui/ProtectedMediaImage";
 import { useAuth } from "@/hooks/useAuth";
+import { useSseEvents } from "@/hooks/useSseEvents";
 import { generateUuidV4, getFriendlyErrorMessage } from "@/lib/api-client";
 import { chatApi, mediaApi } from "@/lib/endpoints";
 import { formatDateTime, formatRelativeTime } from "@/lib/formatters";
@@ -42,6 +43,7 @@ import {
   formatFileSize,
   ImageValidationError,
 } from "@/lib/image-compression";
+import { applyModerationEventToDirectMessage } from "@/lib/moderation-realtime";
 import type {
   ChatMediaDto,
   ConversationResponse,
@@ -76,6 +78,8 @@ interface PendingComposerImage {
 
 export interface ChatWindowProps {
   conversation: ConversationResponse;
+  /** Cửa sổ chat có đang thực sự hiển thị trước mắt người dùng hay không (tránh tự markRead khi đang ẩn trên Mobile). */
+  isChatVisible?: boolean;
   onBackMobile?: () => void;
   onConversationMarkedRead?: (conversationId: string) => void;
   onMessageSent?: (message: DirectMessageResponse) => void;
@@ -117,6 +121,7 @@ function ChatHistorySkeleton() {
  */
 export function ChatWindow({
   conversation,
+  isChatVisible = true,
   onBackMobile,
   onConversationMarkedRead,
   onMessageSent,
@@ -166,6 +171,13 @@ export function ChatWindow({
   const isMountedRef = useRef<boolean>(true);
   const activeConversationIdRef = useRef<string>(conversation.id);
   activeConversationIdRef.current = conversation.id;
+  const messagesRef = useRef<DirectMessageResponse[]>(messages);
+  messagesRef.current = messages;
+  const lightboxMediaRef = useRef<{
+    media: ChatMediaDto;
+    senderName: string;
+  } | null>(null);
+  lightboxMediaRef.current = lightboxMedia;
 
   const pendingImageRef = useRef<PendingComposerImage | null>(null);
   const inFlightLocalIdsRef = useRef<Set<string>>(new Set());
@@ -261,9 +273,9 @@ export function ChatWindow({
     void loadInitialMessages();
   }, [conversation.id, loadInitialMessages, updatePendingImage]);
 
-  // Tự động đánh dấu đã đọc khi mở phòng chat có unreadCount > 0
+  // Tự động đánh dấu đã đọc khi mở phòng chat có unreadCount > 0 và đang hiển thị trước mắt người dùng
   useEffect(() => {
-    if (conversation.unreadCount <= 0) {
+    if (!isChatVisible || conversation.unreadCount <= 0) {
       return;
     }
     const targetConvId = conversation.id;
@@ -291,7 +303,127 @@ export function ChatWindow({
     return () => {
       cancelled = true;
     };
-  }, [conversation.id, conversation.unreadCount, onConversationMarkedRead]);
+  }, [
+    isChatVisible,
+    conversation.id,
+    conversation.unreadCount,
+    onConversationMarkedRead,
+  ]);
+
+  // Lắng nghe SSE dm.message_received & moderation.updated cho phòng chat đang mở (P3-07)
+  useSseEvents({
+    onDmMessageReceived: (event) => {
+      if (event.conversationId !== conversation.id) {
+        return;
+      }
+
+      const incoming: DirectMessageResponse = {
+        id: event.id,
+        conversationId: event.conversationId,
+        senderId: event.sender.id,
+        sender: event.sender,
+        body: event.body,
+        media: event.media,
+        visibilityStatus: event.visibilityStatus,
+        riskTier: null,
+        canAppeal: false,
+        createdAt: event.createdAt,
+      };
+
+      // Chỉ cuộn xuống cuối nếu người dùng đang đọc gần đáy khung chat
+      const el = scrollContainerRef.current;
+      const isNearBottom =
+        !el || el.scrollHeight - el.scrollTop - el.clientHeight < 180;
+
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === incoming.id)) {
+          return prev;
+        }
+        return [...prev, incoming];
+      });
+
+      if (isNearBottom) {
+        window.requestAnimationFrame(() => scrollToBottom("smooth"));
+      }
+
+      const isDocumentVisible =
+        typeof document === "undefined" ||
+        document.visibilityState === "visible";
+
+      if (isChatVisible && isDocumentVisible && incoming.senderId !== user?.id) {
+        void chatApi
+          .markConversationRead(conversation.id)
+          .then(() => {
+            if (
+              isMountedRef.current &&
+              activeConversationIdRef.current === conversation.id
+            ) {
+              onConversationMarkedRead?.(conversation.id);
+            }
+          })
+          .catch(() => {
+            // Bỏ qua lỗi mạng thoáng qua khi đánh dấu đã đọc tin mới
+          });
+      }
+    },
+    onModerationUpdated: (event) => {
+      if (
+        event.entityType !== "DIRECT_MESSAGE" ||
+        event.conversationId !== conversation.id
+      ) {
+        return;
+      }
+
+      const existing = messagesRef.current.find((m) => m.id === event.entityId);
+
+      // Đóng ngay Lightbox nếu ảnh đang phóng to vừa bị chuyển HELD_FOR_REVIEW hoặc HIDDEN (RULE-A05, RULE-S02)
+      if (
+        existing?.media &&
+        lightboxMediaRef.current?.media.id === existing.media.id &&
+        (event.visibilityStatus === "HELD_FOR_REVIEW" ||
+          event.visibilityStatus === "HIDDEN")
+      ) {
+        setLightboxMedia(null);
+      }
+
+      setMessages((prev) => {
+        let changed = false;
+        const next = prev.map((m) => {
+          if (m.id !== event.entityId) return m;
+          changed = true;
+          return applyModerationEventToDirectMessage(m, event, user?.id);
+        });
+        return changed ? next : prev;
+      });
+
+      // Nếu tin nhắn được mở phòng lúc đang HELD_FOR_REVIEW (Backend ẩn media = null) rồi được Moderator APPROVE -> PUBLISHED,
+      // tải nhẹ lại trang 1 để nạp lại URL ảnh gốc đã khôi phục mà không cần F5.
+      if (
+        existing &&
+        existing.media === null &&
+        event.visibilityStatus === "PUBLISHED"
+      ) {
+        const targetConvId = conversation.id;
+        void chatApi
+          .listMessages(targetConvId, { page: 1, size: MESSAGES_PAGE_SIZE })
+          .then((res) => {
+            if (
+              !isMountedRef.current ||
+              activeConversationIdRef.current !== targetConvId
+            ) {
+              return;
+            }
+            const freshById = new Map(res.items.map((item) => [item.id, item]));
+            setMessages((prev) =>
+              prev.map((m) => freshById.get(m.id) ?? m)
+            );
+          })
+          .catch(() => {
+            // Giữ trạng thái hiện có nếu tải lại lỗi thoáng qua
+          });
+      }
+    },
+  });
 
   async function handleLoadOlderMessages() {
     if (loadingOlder || !hasOlderMessages) return;
@@ -803,59 +935,43 @@ export function ChatWindow({
                     )}
 
                     <div className="group flex items-center gap-1.5">
-                      {/* Thẻ tin nhắn theo trạng thái kiểm duyệt */}
-                      {isHeldForReview ? (
-                        // RULE-A05 & RULE-S07: khung mờ cứng chờ kiểm duyệt ưu tiên — tuyệt đối KHÔNG có nút "Nhấn để xem"
-                        <div className="rounded-2xl border border-orange-200 bg-orange-50/90 px-3.5 py-3 text-left text-orange-950 shadow-xs">
-                          <div className="flex items-start gap-2.5">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-700">
-                              <ShieldAlert
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                            </span>
-                            <div className="space-y-1">
-                              <p className="text-xs font-bold sm:text-sm">
-                                Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra
-                              </p>
-                              <p className="text-[11px] leading-relaxed text-orange-900/90">
-                                Nội dung được làm mờ cứng để bảo vệ an toàn cho
-                                đến khi kiểm duyệt viên người Việt xác nhận.
-                              </p>
-                              {isMine && (
-                                <Link
-                                  href="/me/moderation"
-                                  className="inline-flex items-center gap-1 pt-0.5 text-[11px] font-bold text-orange-900 underline hover:text-orange-700"
+                      {/* Thẻ tin nhắn theo trạng thái kiểm duyệt (HardBlurPlaceholder dùng chung RULE-A05, RULE-S07) */}
+                      {isHeldForReview || isHidden ? (
+                        <HardBlurPlaceholder
+                          status={isHeldForReview ? "HELD_FOR_REVIEW" : "HIDDEN"}
+                          context="DIRECT_MESSAGE"
+                          hasMedia={
+                            message.media !== null ||
+                            !message.body ||
+                            message.body.trim().length === 0
+                          }
+                          canAppeal={isMine && message.canAppeal}
+                          isOwner={isMine}
+                          compact
+                          recipientActions={
+                            !isMine ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setReportTargetMessage(message)}
+                                  className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 transition-colors hover:bg-amber-50"
                                 >
-                                  Theo dõi tại Kiểm duyệt của tôi
-                                </Link>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      ) : isHidden ? (
-                        <div className="rounded-2xl border border-rose-200 bg-rose-50/90 px-3.5 py-3 text-left text-rose-950 shadow-xs">
-                          <div className="flex items-start gap-2.5">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
-                              <EyeOff className="h-4 w-4" aria-hidden="true" />
-                            </span>
-                            <div className="space-y-1">
-                              <p className="text-xs font-bold sm:text-sm">
-                                Tin nhắn đã bị ẩn do vi phạm tiêu chuẩn an toàn
-                              </p>
-                              {message.canAppeal && (
-                                <div className="pt-1">
+                                  <Flag className="h-3 w-3" aria-hidden="true" />
+                                  <span>Báo cáo</span>
+                                </button>
+                                {message.sender?.username && (
                                   <Link
-                                    href="/me/moderation"
-                                    className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-900 transition-colors hover:bg-rose-100"
+                                    href={`/profile/${encodeURIComponent(message.sender.username)}`}
+                                    className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-900 transition-colors hover:bg-rose-50"
                                   >
-                                    Gửi kháng nghị tại Kiểm duyệt của tôi
+                                    <Ban className="h-3 w-3" aria-hidden="true" />
+                                    <span>Chặn</span>
                                   </Link>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
+                                )}
+                              </>
+                            ) : undefined
+                          }
+                        />
                       ) : isPendingModeration ? (
                         <div className="inline-flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs font-medium text-amber-950 shadow-xs">
                           <ShieldAlert
@@ -913,8 +1029,11 @@ export function ChatWindow({
                         </div>
                       )}
 
-                      {/* Nút nhỏ Báo cáo tin nhắn cho tin của người khác (hook Chặng 5 ReportModal) */}
-                      {!isMine && !isDeletedByAuthor && (
+                      {/* Nút nhỏ Báo cáo tin nhắn cho tin thường của người khác (HELD_FOR_REVIEW/HIDDEN đã có sẵn Báo cáo & Chặn trong HardBlurPlaceholder) */}
+                      {!isMine &&
+                        !isDeletedByAuthor &&
+                        !isHeldForReview &&
+                        !isHidden && (
                         <button
                           type="button"
                           onClick={() => setReportTargetMessage(message)}

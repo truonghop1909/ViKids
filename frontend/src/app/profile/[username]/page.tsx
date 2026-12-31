@@ -29,8 +29,14 @@ import {
 import { ChangePasswordModal } from "@/features/profile/ChangePasswordModal";
 import { EditProfileModal } from "@/features/profile/EditProfileModal";
 import { useAuth } from "@/hooks/useAuth";
+import { useSseEvents } from "@/hooks/useSseEvents";
 import { getFriendlyErrorMessage, isApiError } from "@/lib/api-client";
 import { userApi } from "@/lib/endpoints";
+import {
+  applyModerationEventToPost,
+  isVisibilityRestrictedForOthers,
+  redactSharedPostOnModerationEvent,
+} from "@/lib/moderation-realtime";
 import {
   GENDER_LABELS,
   getInterestLabel,
@@ -205,6 +211,64 @@ function ProfileContent() {
     if (notFound) return;
     void loadPosts(postsPage);
   }, [username, postsPage, notFound, loadPosts]);
+
+  // Đồng bộ realtime trạng thái kiểm duyệt cho bài viết đang hiển thị trên trang Hồ sơ (P3-07)
+  useSseEvents({
+    onModerationUpdated: (event) => {
+      if (event.entityType !== "POST") return;
+      const currentUserId = user?.id;
+      const restrictedForOthers = isVisibilityRestrictedForOthers(
+        event.visibilityStatus
+      );
+
+      setPostsData((prev) => {
+        if (!prev) return prev;
+        let removedCount = 0;
+        let changed = false;
+        const nextItems: PostResponse[] = [];
+
+        for (const item of prev.items) {
+          if (item.id === event.entityId) {
+            const isAuthor = Boolean(
+              currentUserId && item.author.id === currentUserId
+            );
+            if (!isAuthor && restrictedForOthers) {
+              removedCount += 1;
+              changed = true;
+              continue;
+            }
+            const updated = applyModerationEventToPost(
+              item,
+              event,
+              currentUserId
+            );
+            if (updated !== item) {
+              changed = true;
+            }
+            nextItems.push(updated);
+            continue;
+          }
+
+          // Nếu bài chia sẻ trên Hồ sơ đang nhúng bài gốc vừa bị tạm giữ/ẩn/xóa -> ẩn khung nhúng ngay (RULE-S02)
+          const redacted = redactSharedPostOnModerationEvent(item, event);
+          if (redacted !== item) {
+            changed = true;
+            nextItems.push(redacted);
+            continue;
+          }
+
+          nextItems.push(item);
+        }
+
+        if (!changed) return prev;
+        return {
+          ...prev,
+          items: nextItems,
+          totalItems: Math.max(0, prev.totalItems - removedCount),
+        };
+      });
+    },
+  });
 
   function handlePostUpdated(postId: string, update: PostUpdateArg) {
     setPostsData((prev) => {

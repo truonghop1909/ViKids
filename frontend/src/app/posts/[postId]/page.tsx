@@ -20,9 +20,16 @@ import {
 } from "@/features/comments/CommentTree";
 import { PostCard, type PostUpdateArg } from "@/features/feed/PostCard";
 import { useAuth } from "@/hooks/useAuth";
+import { useSseEvents } from "@/hooks/useSseEvents";
 import { getFriendlyErrorMessage, isApiError } from "@/lib/api-client";
 import { commentApi, postApi } from "@/lib/endpoints";
 import { formatNumber } from "@/lib/formatters";
+import {
+  applyModerationEventToComment,
+  applyModerationEventToPost,
+  isVisibilityRestrictedForOthers,
+  redactSharedPostOnModerationEvent,
+} from "@/lib/moderation-realtime";
 import type { PageResponse } from "@/lib/types/auth";
 import type { CommentResponse, PostResponse } from "@/lib/types/content";
 
@@ -112,6 +119,8 @@ function PostDetailContent({ postId }: { postId: string }) {
   const isMountedRef = useRef(true);
   const postRequestSeqRef = useRef(0);
   const commentRequestSeqRef = useRef(0);
+  const postRef = useRef<PostResponse | null>(null);
+  postRef.current = post;
   const commentsDataRef = useRef<PageResponse<CommentResponse> | null>(null);
   commentsDataRef.current = commentsData;
 
@@ -239,6 +248,125 @@ function PostDetailContent({ postId }: { postId: string }) {
     }
     void loadComments(currentPostId, commentPage);
   }, [authLoading, currentPostId, commentPage, reloadNonce, loadComments]);
+
+  // Cập nhật realtime trạng thái kiểm duyệt của bài viết hiện tại & bình luận trong trang Chi tiết bài viết (P3-07)
+  useSseEvents({
+    onModerationUpdated: (event) => {
+      const currentUserId = user?.id;
+
+      if (event.entityType === "POST" && event.entityId === postId) {
+        if (event.visibilityStatus === "DELETED_BY_AUTHOR") {
+          setPost(null);
+          setPostError({
+            status: 404,
+            message: "Bài viết này không còn tồn tại hoặc đã bị tác giả xóa.",
+          });
+          return;
+        }
+
+        const currentPost = postRef.current;
+        const shouldRefetchPost = Boolean(
+          currentPost &&
+            currentPost.id === event.entityId &&
+            isVisibilityRestrictedForOthers(currentPost.visibilityStatus) &&
+            event.visibilityStatus === "PUBLISHED"
+        );
+
+        setPost((prev) => {
+          if (!prev || prev.id !== event.entityId) return prev;
+          return applyModerationEventToPost(prev, event, currentUserId);
+        });
+
+        if (shouldRefetchPost) {
+          void postApi
+            .getPostById(postId)
+            .then((fresh) => {
+              if (isMountedRef.current) {
+                setPost(fresh);
+              }
+            })
+            .catch(() => {
+              // Giữ nguyên trạng thái đã cập nhật từ SSE nếu gọi lại API lỗi tạm thời
+            });
+        }
+        return;
+      }
+
+      // Nếu bài viết hiện tại đang chia sẻ bài gốc vừa bị tạm giữ/ẩn/xóa -> ẩn khung nhúng ngay (RULE-S02)
+      if (event.entityType === "POST") {
+        setPost((prev) => {
+          if (!prev) return prev;
+          return redactSharedPostOnModerationEvent(prev, event);
+        });
+        return;
+      }
+
+      if (event.entityType === "COMMENT") {
+        const restrictedForOthers = isVisibilityRestrictedForOthers(
+          event.visibilityStatus
+        );
+        const existingComment = commentsDataRef.current?.items.find(
+          (item) => item.id === event.entityId
+        );
+        if (!existingComment) {
+          return;
+        }
+        const isExistingAuthor = Boolean(
+          currentUserId && existingComment.author.id === currentUserId
+        );
+        const willRemoveFromVisible = !isExistingAuthor && restrictedForOthers;
+
+        setCommentsData((prev) => {
+          if (!prev) return prev;
+          let removedCount = 0;
+          let changed = false;
+          const nextItems: CommentResponse[] = [];
+
+          for (const item of prev.items) {
+            if (item.id === event.entityId) {
+              const isAuthor = Boolean(
+                currentUserId && item.author.id === currentUserId
+              );
+              if (!isAuthor && restrictedForOthers) {
+                removedCount += 1;
+                changed = true;
+                continue;
+              }
+              const updated = applyModerationEventToComment(
+                item,
+                event,
+                currentUserId
+              );
+              if (updated !== item) {
+                changed = true;
+              }
+              nextItems.push(updated);
+              continue;
+            }
+            nextItems.push(item);
+          }
+
+          if (!changed) return prev;
+          return {
+            ...prev,
+            items: nextItems,
+            totalItems: Math.max(0, prev.totalItems - removedCount),
+          };
+        });
+
+        if (willRemoveFromVisible) {
+          setPost((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  commentCount: Math.max(0, prev.commentCount - 1),
+                }
+              : prev
+          );
+        }
+      }
+    },
+  });
 
   function handleFocusCommentForm() {
     commentInputRef.current?.focus();

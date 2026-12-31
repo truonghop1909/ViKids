@@ -5,6 +5,22 @@
 
 export const UNREAD_MESSAGES_EVENT = "vikids:unread-updated";
 
+let activeChatConversationId: string | null = null;
+
+/**
+ * Ghi nhận phòng chat đang thực sự hiển thị trước mắt người dùng (desktop hoặc mobile chat pane đang mở)
+ * để Navbar không cộng nhầm unreadCount khi nhận SSE dm.message_received của chính phòng đang xem.
+ */
+export function setActiveChatConversationId(
+  conversationId: string | null
+): void {
+  activeChatConversationId = conversationId;
+}
+
+export function getActiveChatConversationId(): string | null {
+  return activeChatConversationId;
+}
+
 export type UnreadMessagesEventDetail =
   | { type: "set"; count: number }
   | { type: "delta"; delta: number }

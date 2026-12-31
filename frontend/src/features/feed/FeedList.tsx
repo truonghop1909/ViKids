@@ -17,8 +17,14 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
 import { useAuth } from "@/hooks/useAuth";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useSseEvents } from "@/hooks/useSseEvents";
 import { getFriendlyErrorMessage } from "@/lib/api-client";
 import { feedApi } from "@/lib/endpoints";
+import {
+  applyModerationEventToPost,
+  isVisibilityRestrictedForOthers,
+  redactSharedPostOnModerationEvent,
+} from "@/lib/moderation-realtime";
 import type { PageResponse } from "@/lib/types/auth";
 import type { PostResponse } from "@/lib/types/content";
 import { PostCard, type PostUpdateArg } from "./PostCard";
@@ -93,6 +99,64 @@ export function FeedList() {
       setPage(1);
     }
   }, [isUserRole, tab]);
+
+  // Cập nhật realtime trạng thái kiểm duyệt bài viết trên Social Feed không cần F5 (P3-07)
+  useSseEvents({
+    onModerationUpdated: (event) => {
+      if (event.entityType !== "POST") return;
+      const currentUserId = user?.id;
+      const restrictedForOthers = isVisibilityRestrictedForOthers(
+        event.visibilityStatus
+      );
+
+      setPageData((prev) => {
+        if (!prev) return prev;
+        let removedCount = 0;
+        let changed = false;
+        const nextItems: PostResponse[] = [];
+
+        for (const item of prev.items) {
+          if (item.id === event.entityId) {
+            const isAuthor = Boolean(
+              currentUserId && item.author.id === currentUserId
+            );
+            if (!isAuthor && restrictedForOthers) {
+              removedCount += 1;
+              changed = true;
+              continue;
+            }
+            const updated = applyModerationEventToPost(
+              item,
+              event,
+              currentUserId
+            );
+            if (updated !== item) {
+              changed = true;
+            }
+            nextItems.push(updated);
+            continue;
+          }
+
+          // Nếu bài chia sẻ trên Feed đang nhúng bài gốc vừa bị tạm giữ/ẩn/xóa -> ẩn khung nhúng ngay (RULE-S02)
+          const redacted = redactSharedPostOnModerationEvent(item, event);
+          if (redacted !== item) {
+            changed = true;
+            nextItems.push(redacted);
+            continue;
+          }
+
+          nextItems.push(item);
+        }
+
+        if (!changed) return prev;
+        return {
+          ...prev,
+          items: nextItems,
+          totalItems: Math.max(0, prev.totalItems - removedCount),
+        };
+      });
+    },
+  });
 
   const fetchFeed = useCallback(
     async (targetTab: FeedTab, targetQuery: string, targetPage: number) => {

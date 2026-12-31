@@ -12,10 +12,17 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
 import { PostCard, type PostUpdateArg } from "@/features/feed/PostCard";
 import { PostComposer } from "@/features/feed/PostComposer";
+import { useAuth } from "@/hooks/useAuth";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useSseEvents } from "@/hooks/useSseEvents";
 import { getFriendlyErrorMessage } from "@/lib/api-client";
 import { groupApi } from "@/lib/endpoints";
 import { formatNumber } from "@/lib/formatters";
+import {
+  applyModerationEventToPost,
+  isVisibilityRestrictedForOthers,
+  redactSharedPostOnModerationEvent,
+} from "@/lib/moderation-realtime";
 import type { PageResponse } from "@/lib/types/auth";
 import type { PostResponse } from "@/lib/types/content";
 import type { GroupResponse } from "@/lib/types/group";
@@ -67,6 +74,7 @@ export function GroupFeed({
   isApprovedMember,
   className = "",
 }: GroupFeedProps) {
+  const { user } = useAuth();
   const [searchInput, setSearchInput] = useState("");
   const trimmedSearch = searchInput.trim();
   const debouncedQuery = useDebounce(trimmedSearch, 350);
@@ -148,6 +156,63 @@ export function GroupFeed({
 
     void fetchPosts(group.id, debouncedQuery, page);
   }, [group.id, debouncedQuery, page, reloadNonce, fetchPosts]);
+
+  // Cập nhật realtime trạng thái kiểm duyệt bài viết trong Nhóm cộng đồng không cần F5 (P3-07)
+  useSseEvents({
+    onModerationUpdated: (event) => {
+      if (event.entityType !== "POST") return;
+      const currentUserId = user?.id;
+      const restrictedForOthers = isVisibilityRestrictedForOthers(
+        event.visibilityStatus
+      );
+
+      setPageData((prev) => {
+        if (!prev) return prev;
+        let removedCount = 0;
+        let changed = false;
+        const nextItems: PostResponse[] = [];
+
+        for (const item of prev.items) {
+          if (item.id === event.entityId) {
+            const isAuthor = Boolean(
+              currentUserId && item.author.id === currentUserId
+            );
+            if (!isAuthor && restrictedForOthers) {
+              removedCount += 1;
+              changed = true;
+              continue;
+            }
+            const updated = applyModerationEventToPost(
+              item,
+              event,
+              currentUserId
+            );
+            if (updated !== item) {
+              changed = true;
+            }
+            nextItems.push(updated);
+            continue;
+          }
+
+          const redacted = redactSharedPostOnModerationEvent(item, event);
+          if (redacted !== item) {
+            changed = true;
+            nextItems.push(redacted);
+            continue;
+          }
+
+          nextItems.push(item);
+        }
+
+        if (!changed) return prev;
+        return {
+          ...prev,
+          items: nextItems,
+          totalItems: Math.max(0, prev.totalItems - removedCount),
+        };
+      });
+    },
+  });
 
   function handlePostCreated(newPost: PostResponse) {
     // 100% Publish-First: chèn ngay bài viết mới lên đầu bảng tin nhóm khi ở trang 1 không lọc ?q=
