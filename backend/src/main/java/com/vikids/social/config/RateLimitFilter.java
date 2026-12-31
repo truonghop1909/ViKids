@@ -87,12 +87,28 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    @SuppressWarnings("unchecked")
     public void setUserCooldown(UUID userId, Duration duration) {
         Cache cache = cacheManager.getCache(CacheConfig.CACHE_SPAM_COOLDOWNS);
-        if (cache != null && userId != null && duration != null && !duration.isNegative()) {
-            long untilEpochSeconds = Instant.now().plus(duration).getEpochSecond();
-            cache.put(userId.toString(), untilEpochSeconds);
+        if (cache == null || userId == null || duration == null || duration.isNegative()) {
+            return;
         }
+        String key = userId.toString();
+        long proposedUntil = Instant.now().plus(duration).getEpochSecond();
+
+        // Chỉ gia hạn thêm cooldown, tuyệt đối không rút ngắn cooldown dài hơn đang có hiệu lực (vd: 2h -> 15m)
+        Object nativeCache = cache.getNativeCache();
+        if (nativeCache instanceof com.github.benmanes.caffeine.cache.Cache<?, ?> caffeineCache) {
+            ((com.github.benmanes.caffeine.cache.Cache<Object, Object>) caffeineCache).asMap().compute(key, (k, existing) -> {
+                long currentUntil = existing instanceof Long l ? l : 0L;
+                return Math.max(currentUntil, proposedUntil);
+            });
+            return;
+        }
+
+        Long existing = cache.get(key, Long.class);
+        long currentUntil = existing != null ? existing : 0L;
+        cache.put(key, Math.max(currentUntil, proposedUntil));
     }
 
     public void clearUserCooldown(UUID userId) {

@@ -26,6 +26,7 @@ import com.vikids.social.group.repository.GroupRepository;
 import com.vikids.social.group.security.GroupPermissionGuard;
 import com.vikids.social.media.entity.MediaFileEntity;
 import com.vikids.social.media.repository.MediaFileRepository;
+import com.vikids.social.moderation.policy.PriorityScoreService;
 import com.vikids.social.moderation.repository.ModerationClaimRepository;
 import com.vikids.social.moderation.service.ModerationJobEnqueueService;
 import com.vikids.social.post.PostCacheService.PublicPostSnapshot;
@@ -98,6 +99,7 @@ public class PostService {
     private final UserRoleRepository userRoleRepository;
     private final ModerationJobEnqueueService moderationJobEnqueueService;
     private final ModerationClaimRepository moderationClaimRepository;
+    private final PriorityScoreService priorityScoreService;
     private final AuditService auditService;
     private final ProfanityMasker profanityMasker;
     private final CacheManager cacheManager;
@@ -117,6 +119,7 @@ public class PostService {
             UserRoleRepository userRoleRepository,
             ModerationJobEnqueueService moderationJobEnqueueService,
             ModerationClaimRepository moderationClaimRepository,
+            PriorityScoreService priorityScoreService,
             AuditService auditService,
             ProfanityMasker profanityMasker,
             CacheManager cacheManager,
@@ -134,6 +137,7 @@ public class PostService {
         this.userRoleRepository = userRoleRepository;
         this.moderationJobEnqueueService = moderationJobEnqueueService;
         this.moderationClaimRepository = moderationClaimRepository;
+        this.priorityScoreService = priorityScoreService;
         this.auditService = auditService;
         this.profanityMasker = profanityMasker;
         this.cacheManager = cacheManager;
@@ -321,9 +325,10 @@ public class PostService {
         }
 
         postRepository.incrementViewCount(postId);
-        // TODO(P3-05): nối PriorityScoreService để tự động tính lại priority_score khi tăng view_count
+        // Cập nhật lại priority_score cho bài viết (và bình luận con nếu đang trong hàng chờ) và tái sử dụng view_count mới nhất (P3-05)
+        long updatedViewCount = priorityScoreService.recalculateForPostId(postId)
+                .orElse(snapshot.viewCount() + 1);
         evictPostDetailsAfterCommit(postId);
-        long updatedViewCount = postRepository.findViewCountById(postId).orElse(snapshot.viewCount() + 1);
         return new PostViewResponse(postId, updatedViewCount);
     }
 

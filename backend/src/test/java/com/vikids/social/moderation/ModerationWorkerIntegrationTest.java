@@ -279,7 +279,19 @@ class ModerationWorkerIntegrationTest {
     void aiErrors_follow5s15s30sBackoffThenFailedPermanently_preservesPublishedAndQueuesForMod() {
         OffsetDateTime t0 = OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS);
         PostEntity post = createPost(user1Id, "Bài viết gặp lỗi AI tạm thời", t0);
+        // Tạo reporter đủ tuổi tài khoản (> 24h) và bản ghi reports OPEN thật khớp Lớp 5 trong PriorityScoreService (P3-05)
+        jdbcTemplate.update("UPDATE users SET created_at = ? WHERE id = ?", t0.minusDays(3), user2Id);
         jdbcTemplate.update("UPDATE posts SET view_count = 7, report_count = 1 WHERE id = ?", post.getId());
+        jdbcTemplate.update(
+                """
+                INSERT INTO reports (id, entity_type, entity_id, content_revision, reporter_id, reason, status, created_at)
+                VALUES (?, 'POST', ?, 1, ?, 'Báo cáo thử nghiệm fallback', 'OPEN', ?)
+                """,
+                UUID.randomUUID(),
+                post.getId(),
+                user2Id,
+                t0
+        );
         ModerationJobEntity job = enqueuePostJob(post, t0);
 
         when(aiModerationClient.moderate(any(AiModerationPayload.class), anyBoolean()))
@@ -369,6 +381,7 @@ class ModerationWorkerIntegrationTest {
         jdbcTemplate.update("UPDATE moderation_jobs SET attempts = 3 WHERE id = ?", autoDmJob.getId());
 
         // 2c. DIRECT_MESSAGE đã bị Report -> phải giữ PUBLISHED + QUEUED + priority_score >= 40 (W_tier=15 + 25*1)
+        jdbcTemplate.update("UPDATE users SET created_at = ? WHERE id = ?", t0.minusDays(3), user1Id);
         DirectMessageEntity reportedDm = createDirectMessage(conv.getId(), user2Id, null, "Tin nhắn bị báo cáo", t0);
         jdbcTemplate.update("UPDATE direct_messages SET report_count = 1, review_status = 'QUEUED' WHERE id = ?", reportedDm.getId());
         jdbcTemplate.update(

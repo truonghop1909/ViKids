@@ -21,6 +21,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 public class AsyncSchedulingConfig {
 
     public static final String CHAT_EVENT_EXECUTOR = "chatEventExecutor";
+    public static final String MODERATION_EVENT_EXECUTOR = "moderationEventExecutor";
     public static final String MODERATION_WORKER_EXECUTOR = "moderationWorkerExecutor";
 
     // Thread pool giới hạn luồng riêng cho fan-out sự kiện realtime chat (@Async ngoài @Transactional - RULE-P01)
@@ -30,6 +31,23 @@ public class AsyncSchedulingConfig {
         executor.setThreadNamePrefix("chat-event-");
         executor.setCorePoolSize(2);
         executor.setMaxPoolSize(8);
+        executor.setQueueCapacity(512);
+        executor.setKeepAliveSeconds(60);
+        executor.setTaskDecorator(mdcPropagatingTaskDecorator());
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(10);
+        executor.initialize();
+        return executor;
+    }
+
+    // Thread pool riêng cho fan-out sự kiện realtime kiểm duyệt (@Async + AFTER_COMMIT - P3-05 / P3-06)
+    @Bean(name = MODERATION_EVENT_EXECUTOR)
+    public Executor moderationEventExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setThreadNamePrefix("mod-event-");
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(6);
         executor.setQueueCapacity(512);
         executor.setKeepAliveSeconds(60);
         executor.setTaskDecorator(mdcPropagatingTaskDecorator());

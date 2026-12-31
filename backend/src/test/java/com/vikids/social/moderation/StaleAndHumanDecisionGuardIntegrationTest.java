@@ -34,9 +34,15 @@ import com.vikids.social.moderation.ModerationDtos.BuiltModerationContext;
 import com.vikids.social.moderation.ModerationDtos.StaleReason;
 import com.vikids.social.moderation.entity.AiAnalysisEntity;
 import com.vikids.social.moderation.entity.ModerationJobEntity;
+import com.vikids.social.moderation.policy.PolicyEngine;
+import com.vikids.social.moderation.policy.PriorityScoreService;
+import com.vikids.social.moderation.policy.SpamStrikeAndAggregationService;
 import com.vikids.social.moderation.repository.AiAnalysisRepository;
+import com.vikids.social.moderation.repository.ModerationClaimRepository;
 import com.vikids.social.moderation.repository.ModerationJobRepository;
+import com.vikids.social.moderation.service.ModerationAutoAssignService;
 import com.vikids.social.moderation.service.ModerationJobEnqueueService;
+import com.vikids.social.moderation.service.ModerationRealtimeEventPublisher;
 import com.vikids.social.moderation.worker.AiModerationClient;
 import com.vikids.social.moderation.worker.AiModerationClient.AiModerationException;
 import com.vikids.social.moderation.worker.ContextBuilderService;
@@ -125,24 +131,40 @@ class StaleAndHumanDecisionGuardIntegrationTest {
 
         RecordingModerationJobProcessor(
                 ModerationJobRepository moderationJobRepository,
+                ModerationClaimRepository moderationClaimRepository,
                 AiAnalysisRepository aiAnalysisRepository,
                 StaleModerationGuard staleModerationGuard,
                 PostRepository postRepository,
                 PostCacheService postCacheService,
                 CommentRepository commentRepository,
                 DirectMessageRepository directMessageRepository,
+                MediaFileRepository mediaFileRepository,
+                PolicyEngine policyEngine,
+                PriorityScoreService priorityScoreService,
+                SpamStrikeAndAggregationService spamStrikeAndAggregationService,
+                ModerationAutoAssignService moderationAutoAssignService,
+                ModerationRealtimeEventPublisher realtimeEventPublisher,
                 AuditService auditService,
+                JdbcTemplate jdbcTemplate,
                 ViKidsProperties properties
         ) {
             super(
                     moderationJobRepository,
+                    moderationClaimRepository,
                     aiAnalysisRepository,
                     staleModerationGuard,
                     postRepository,
                     postCacheService,
                     commentRepository,
                     directMessageRepository,
+                    mediaFileRepository,
+                    policyEngine,
+                    priorityScoreService,
+                    spamStrikeAndAggregationService,
+                    moderationAutoAssignService,
+                    realtimeEventPublisher,
                     auditService,
+                    jdbcTemplate,
                     properties
             );
         }
@@ -181,24 +203,40 @@ class StaleAndHumanDecisionGuardIntegrationTest {
         @Primary
         RecordingModerationJobProcessor recordingModerationJobProcessor(
                 ModerationJobRepository moderationJobRepository,
+                ModerationClaimRepository moderationClaimRepository,
                 AiAnalysisRepository aiAnalysisRepository,
                 StaleModerationGuard staleModerationGuard,
                 PostRepository postRepository,
                 PostCacheService postCacheService,
                 CommentRepository commentRepository,
                 DirectMessageRepository directMessageRepository,
+                MediaFileRepository mediaFileRepository,
+                PolicyEngine policyEngine,
+                PriorityScoreService priorityScoreService,
+                SpamStrikeAndAggregationService spamStrikeAndAggregationService,
+                ModerationAutoAssignService moderationAutoAssignService,
+                ModerationRealtimeEventPublisher realtimeEventPublisher,
                 AuditService auditService,
+                JdbcTemplate jdbcTemplate,
                 ViKidsProperties properties
         ) {
             return new RecordingModerationJobProcessor(
                     moderationJobRepository,
+                    moderationClaimRepository,
                     aiAnalysisRepository,
                     staleModerationGuard,
                     postRepository,
                     postCacheService,
                     commentRepository,
                     directMessageRepository,
+                    mediaFileRepository,
+                    policyEngine,
+                    priorityScoreService,
+                    spamStrikeAndAggregationService,
+                    moderationAutoAssignService,
+                    realtimeEventPublisher,
                     auditService,
+                    jdbcTemplate,
                     properties
             );
         }

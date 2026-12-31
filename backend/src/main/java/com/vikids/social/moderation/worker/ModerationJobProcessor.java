@@ -10,13 +10,25 @@ import com.vikids.social.common.enums.ModerationJobOutcome;
 import com.vikids.social.common.enums.ModerationJobStatus;
 import com.vikids.social.common.enums.ReviewStatus;
 import com.vikids.social.common.enums.RiskTier;
+import com.vikids.social.common.enums.VisibilityStatus;
 import com.vikids.social.config.ViKidsProperties;
+import com.vikids.social.media.repository.MediaFileRepository;
 import com.vikids.social.moderation.ModerationDtos.AiAdvisoryResponse;
 import com.vikids.social.moderation.ModerationDtos.StaleReason;
 import com.vikids.social.moderation.entity.AiAnalysisEntity;
 import com.vikids.social.moderation.entity.ModerationJobEntity;
+import com.vikids.social.moderation.policy.PolicyEngine;
+import com.vikids.social.moderation.policy.PolicyEngine.PolicyDecision;
+import com.vikids.social.moderation.policy.PolicyEngine.PolicyEvaluationInput;
+import com.vikids.social.moderation.policy.PriorityScoreService;
+import com.vikids.social.moderation.policy.SpamStrikeAndAggregationService;
 import com.vikids.social.moderation.repository.AiAnalysisRepository;
+import com.vikids.social.moderation.repository.ModerationClaimRepository;
 import com.vikids.social.moderation.repository.ModerationJobRepository;
+import com.vikids.social.moderation.service.ModerationAutoAssignService;
+import com.vikids.social.moderation.service.ModerationRealtimeEventPublisher;
+import com.vikids.social.moderation.service.ModerationRealtimeEventPublisher.ModerationUpdatedSsePayload;
+import com.vikids.social.moderation.service.ModerationRealtimeEventPublisher.QueueItemUpdatedSsePayload;
 import com.vikids.social.moderation.worker.LockedModerationTarget.CommentTarget;
 import com.vikids.social.moderation.worker.LockedModerationTarget.DirectMessageTarget;
 import com.vikids.social.moderation.worker.LockedModerationTarget.PostTarget;
@@ -26,12 +38,12 @@ import com.vikids.social.post.PostEntity;
 import com.vikids.social.post.PostRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -41,6 +53,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -55,11 +68,34 @@ public class ModerationJobProcessor {
     private static final Logger log = LoggerFactory.getLogger(ModerationJobProcessor.class);
 
     public static final int[] RETRY_BACKOFF_SECONDS = {5, 15, 30};
-    public static final double UNKNOWN_TIER_WEIGHT = 15.0;
-    public static final double APPEALED_TIER_WEIGHT = 70.0;
     private static final int MAX_LAST_ERROR_LENGTH = 255;
     private static final String SYSTEM_ACTOR_ROLE = "SYSTEM";
+    private static final String EVENT_AI_POLICY_APPLIED = "AI_POLICY_APPLIED";
     private static final String EVENT_AI_MODERATION_FAILED = "AI_MODERATION_FAILED";
+
+    private static final String SQL_HAS_OPEN_REPORT_OR_APPEAL = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM reports r
+                WHERE r.entity_type = ?
+                  AND r.entity_id = ?
+                  AND r.status = 'OPEN'
+            ) OR EXISTS (
+                SELECT 1
+                FROM appeals a
+                WHERE a.entity_type = ?
+                  AND a.entity_id = ?
+                  AND a.status = 'OPEN'
+            )
+            """;
+
+    private static final String SQL_RESOLVE_OPEN_REPORTS = """
+            UPDATE reports
+            SET status = 'RESOLVED'
+            WHERE entity_type = ?
+              AND entity_id = ?
+              AND status = 'OPEN'
+            """;
 
     public enum CompletionOutcome {
         APPLIED,
@@ -75,34 +111,58 @@ public class ModerationJobProcessor {
     }
 
     private final ModerationJobRepository moderationJobRepository;
+    private final ModerationClaimRepository moderationClaimRepository;
     private final AiAnalysisRepository aiAnalysisRepository;
     private final StaleModerationGuard staleModerationGuard;
     private final PostRepository postRepository;
     private final PostCacheService postCacheService;
     private final CommentRepository commentRepository;
     private final DirectMessageRepository directMessageRepository;
+    private final MediaFileRepository mediaFileRepository;
+    private final PolicyEngine policyEngine;
+    private final PriorityScoreService priorityScoreService;
+    private final SpamStrikeAndAggregationService spamStrikeAndAggregationService;
+    private final ModerationAutoAssignService moderationAutoAssignService;
+    private final ModerationRealtimeEventPublisher realtimeEventPublisher;
     private final AuditService auditService;
+    private final JdbcTemplate jdbcTemplate;
     private final ViKidsProperties properties;
 
     public ModerationJobProcessor(
             ModerationJobRepository moderationJobRepository,
+            ModerationClaimRepository moderationClaimRepository,
             AiAnalysisRepository aiAnalysisRepository,
             StaleModerationGuard staleModerationGuard,
             PostRepository postRepository,
             PostCacheService postCacheService,
             CommentRepository commentRepository,
             DirectMessageRepository directMessageRepository,
+            MediaFileRepository mediaFileRepository,
+            PolicyEngine policyEngine,
+            PriorityScoreService priorityScoreService,
+            SpamStrikeAndAggregationService spamStrikeAndAggregationService,
+            ModerationAutoAssignService moderationAutoAssignService,
+            ModerationRealtimeEventPublisher realtimeEventPublisher,
             AuditService auditService,
+            JdbcTemplate jdbcTemplate,
             ViKidsProperties properties
     ) {
         this.moderationJobRepository = moderationJobRepository;
+        this.moderationClaimRepository = moderationClaimRepository;
         this.aiAnalysisRepository = aiAnalysisRepository;
         this.staleModerationGuard = staleModerationGuard;
         this.postRepository = postRepository;
         this.postCacheService = postCacheService;
         this.commentRepository = commentRepository;
         this.directMessageRepository = directMessageRepository;
+        this.mediaFileRepository = mediaFileRepository;
+        this.policyEngine = policyEngine;
+        this.priorityScoreService = priorityScoreService;
+        this.spamStrikeAndAggregationService = spamStrikeAndAggregationService;
+        this.moderationAutoAssignService = moderationAutoAssignService;
+        this.realtimeEventPublisher = realtimeEventPublisher;
         this.auditService = auditService;
+        this.jdbcTemplate = jdbcTemplate;
         this.properties = properties;
     }
 
@@ -136,7 +196,7 @@ public class ModerationJobProcessor {
     }
 
     // Pha 3 (Short TX - Thành công): kiểm tra claim_token, khóa thực thể đích FOR UPDATE theo RULE-A03,
-    // lưu append-only ai_analyses khi hợp lệ và truyền thẳng thực thể đã khóa cho P3-05
+    // lưu append-only ai_analyses khi hợp lệ và áp dụng PolicyEngine v1.0 + PriorityScoreService + Audit + Realtime
     @Transactional
     public CompletionOutcome completeSuccess(
             UUID jobId,
@@ -176,8 +236,7 @@ public class ModerationJobProcessor {
 
         AiAnalysisEntity savedAnalysis = persistAiAnalysisIdempotently(job, response, effectiveNow);
 
-        // Điểm nối sạch cho P3-05 (PolicyEngine v1.0 & PriorityScoreService):
-        // truyền trực tiếp thực thể đã khóa FOR UPDATE để tránh TOCTOU và tránh truy vấn lại DB
+        // Áp dụng PolicyEngine v1.0, PriorityScoreService, Audit, Cache Evict, Lớp 3–4, Auto-Assign & SSE trên đúng thực thể đã khóa FOR UPDATE
         applyPolicyDecisionHook(job, guardResult.target(), savedAnalysis, response, effectiveNow);
 
         job.setStatus(ModerationJobStatus.SUCCEEDED.name());
@@ -259,7 +318,7 @@ public class ModerationJobProcessor {
         return expiredJobs.size();
     }
 
-    // Hook mở rộng cho P3-05 (PolicyEngine v1.0 & PriorityScoreService), nhận trực tiếp thực thể đã khóa FOR UPDATE
+    // Áp dụng đầy đủ PolicyEngine v1.0, PriorityScoreService, AuditLog, Evict Cache, Lớp 3-4, Auto-Dispatch & SSE (P3-05)
     protected void applyPolicyDecisionHook(
             ModerationJobEntity job,
             LockedModerationTarget lockedTarget,
@@ -267,7 +326,310 @@ public class ModerationJobProcessor {
             AiAdvisoryResponse response,
             OffsetDateTime now
     ) {
-        // Sẽ được nối vào PolicyEngine (v1.0) & PriorityScoreService tại task P3-05
+        switch (lockedTarget) {
+            case PostTarget(PostEntity post) -> applyPostPolicyDecision(job, post, analysis, response, now);
+            case CommentTarget(CommentEntity comment) -> applyCommentPolicyDecision(job, comment, analysis, response, now);
+            case DirectMessageTarget(DirectMessageEntity message) ->
+                    applyDirectMessagePolicyDecision(job, message, analysis, response, now);
+        }
+    }
+
+    private void applyPostPolicyDecision(
+            ModerationJobEntity job,
+            PostEntity post,
+            AiAnalysisEntity analysis,
+            AiAdvisoryResponse response,
+            OffsetDateTime now
+    ) {
+        boolean hasMedia = mediaFileRepository.existsByPostId(post.getId());
+        boolean hasReportOrAppeal = hasOpenReportOrAppeal(EntityType.POST, post.getId(), post.getReviewStatus());
+
+        PolicyDecision decision = policyEngine.evaluate(new PolicyEvaluationInput(
+                EntityType.POST,
+                post.getVisibilityStatus(),
+                post.getReviewStatus(),
+                hasMedia,
+                hasReportOrAppeal,
+                response
+        ));
+
+        String beforeVisibility = post.getVisibilityStatus();
+        String beforeReviewStatus = post.getReviewStatus();
+        String beforeRiskTier = post.getRiskTier();
+
+        String afterVisibility = decision.targetVisibilityStatus().name();
+        String afterReviewStatus = decision.targetReviewStatus().name();
+        String afterRiskTier = decision.riskTier().name();
+
+        post.setVisibilityStatus(afterVisibility);
+        post.setReviewStatus(afterReviewStatus);
+        post.setRiskTier(afterRiskTier);
+        post.setPolicyVersion(decision.policyVersion());
+        double priorityScore = priorityScoreService.recalculateForPost(post, now);
+        post.setUpdatedAt(now);
+        postRepository.save(post);
+        cleanupOrphanClaimsAndReportsOnAutoHide(EntityType.POST, post.getId(), decision);
+        job.setPolicyVersion(decision.policyVersion());
+
+        boolean stateChanged = !Objects.equals(beforeVisibility, afterVisibility)
+                || !Objects.equals(beforeReviewStatus, afterReviewStatus)
+                || !Objects.equals(beforeRiskTier, afterRiskTier);
+        if (stateChanged) {
+            evictPostDetailsAfterCommit(post.getId());
+        }
+
+        recordPolicyAppliedAudit(
+                EntityType.POST,
+                post.getId(),
+                post.getContentRevision(),
+                post.getDecisionVersion(),
+                beforeVisibility,
+                afterVisibility,
+                beforeReviewStatus,
+                afterReviewStatus,
+                decision,
+                priorityScore,
+                job,
+                analysis
+        );
+
+        dispatchPolicySideEffects(
+                EntityType.POST,
+                post.getId(),
+                post.getAuthorId(),
+                null,
+                post.getContentRevision(),
+                afterVisibility,
+                beforeReviewStatus,
+                afterReviewStatus,
+                afterRiskTier,
+                priorityScore,
+                decision,
+                now
+        );
+    }
+
+    private void applyCommentPolicyDecision(
+            ModerationJobEntity job,
+            CommentEntity comment,
+            AiAnalysisEntity analysis,
+            AiAdvisoryResponse response,
+            OffsetDateTime now
+    ) {
+        boolean hasReportOrAppeal = hasOpenReportOrAppeal(EntityType.COMMENT, comment.getId(), comment.getReviewStatus());
+
+        PolicyDecision decision = policyEngine.evaluate(new PolicyEvaluationInput(
+                EntityType.COMMENT,
+                comment.getVisibilityStatus(),
+                comment.getReviewStatus(),
+                false,
+                hasReportOrAppeal,
+                response
+        ));
+
+        String beforeVisibility = comment.getVisibilityStatus();
+        String beforeReviewStatus = comment.getReviewStatus();
+
+        String afterVisibility = decision.targetVisibilityStatus().name();
+        String afterReviewStatus = decision.targetReviewStatus().name();
+        String afterRiskTier = decision.riskTier().name();
+
+        comment.setVisibilityStatus(afterVisibility);
+        comment.setReviewStatus(afterReviewStatus);
+        comment.setRiskTier(afterRiskTier);
+        comment.setPolicyVersion(decision.policyVersion());
+        double priorityScore = priorityScoreService.recalculateForComment(comment, now);
+        comment.setUpdatedAt(now);
+        commentRepository.save(comment);
+        job.setPolicyVersion(decision.policyVersion());
+
+        if (!Objects.equals(beforeVisibility, afterVisibility)) {
+            // Bình luận bị rút/ẩn làm thay đổi commentCount hiển thị trên snapshot bài viết cha
+            evictPostDetailsAfterCommit(comment.getPostId());
+        }
+
+        recordPolicyAppliedAudit(
+                EntityType.COMMENT,
+                comment.getId(),
+                comment.getContentRevision(),
+                comment.getDecisionVersion(),
+                beforeVisibility,
+                afterVisibility,
+                beforeReviewStatus,
+                afterReviewStatus,
+                decision,
+                priorityScore,
+                job,
+                analysis
+        );
+
+        dispatchPolicySideEffects(
+                EntityType.COMMENT,
+                comment.getId(),
+                comment.getAuthorId(),
+                null,
+                comment.getContentRevision(),
+                afterVisibility,
+                beforeReviewStatus,
+                afterReviewStatus,
+                afterRiskTier,
+                priorityScore,
+                decision,
+                now
+        );
+    }
+
+    private void applyDirectMessagePolicyDecision(
+            ModerationJobEntity job,
+            DirectMessageEntity message,
+            AiAnalysisEntity analysis,
+            AiAdvisoryResponse response,
+            OffsetDateTime now
+    ) {
+        boolean hasMedia = message.getMediaId() != null;
+        boolean hasReportOrAppeal = hasOpenReportOrAppeal(
+                EntityType.DIRECT_MESSAGE,
+                message.getId(),
+                message.getReviewStatus()
+        );
+
+        PolicyDecision decision = policyEngine.evaluate(new PolicyEvaluationInput(
+                EntityType.DIRECT_MESSAGE,
+                message.getVisibilityStatus(),
+                message.getReviewStatus(),
+                hasMedia,
+                hasReportOrAppeal,
+                response
+        ));
+
+        String beforeVisibility = message.getVisibilityStatus();
+        String beforeReviewStatus = message.getReviewStatus();
+
+        String afterVisibility = decision.targetVisibilityStatus().name();
+        String afterReviewStatus = decision.targetReviewStatus().name();
+        String afterRiskTier = decision.riskTier().name();
+
+        message.setVisibilityStatus(afterVisibility);
+        message.setReviewStatus(afterReviewStatus);
+        message.setRiskTier(afterRiskTier);
+        message.setPolicyVersion(decision.policyVersion());
+        double priorityScore = priorityScoreService.recalculateForDirectMessage(message, now);
+        directMessageRepository.save(message);
+        cleanupOrphanClaimsAndReportsOnAutoHide(EntityType.DIRECT_MESSAGE, message.getId(), decision);
+        job.setPolicyVersion(decision.policyVersion());
+
+        recordPolicyAppliedAudit(
+                EntityType.DIRECT_MESSAGE,
+                message.getId(),
+                message.getContentRevision(),
+                message.getDecisionVersion(),
+                beforeVisibility,
+                afterVisibility,
+                beforeReviewStatus,
+                afterReviewStatus,
+                decision,
+                priorityScore,
+                job,
+                analysis
+        );
+
+        dispatchPolicySideEffects(
+                EntityType.DIRECT_MESSAGE,
+                message.getId(),
+                message.getSenderId(),
+                message.getConversationId(),
+                message.getContentRevision(),
+                afterVisibility,
+                beforeReviewStatus,
+                afterReviewStatus,
+                afterRiskTier,
+                priorityScore,
+                decision,
+                now
+        );
+    }
+
+    private void dispatchPolicySideEffects(
+            EntityType entityType,
+            UUID entityId,
+            UUID ownerUserId,
+            UUID conversationId,
+            int contentRevision,
+            String afterVisibility,
+            String beforeReviewStatus,
+            String afterReviewStatus,
+            String afterRiskTier,
+            double priorityScore,
+            PolicyDecision decision,
+            OffsetDateTime now
+    ) {
+        if (decision.shouldNotifyModerationUpdated()) {
+            realtimeEventPublisher.publishModerationUpdated(
+                    ownerUserId,
+                    conversationId,
+                    new ModerationUpdatedSsePayload(
+                            entityType.name(),
+                            entityId,
+                            conversationId,
+                            contentRevision,
+                            afterVisibility,
+                            afterReviewStatus,
+                            afterRiskTier,
+                            now
+                    )
+            );
+        }
+
+        boolean isQueuedNow = ReviewStatus.QUEUED.name().equals(afterReviewStatus);
+        if (isQueuedNow || decision.shouldNotifyQueueUpdated()) {
+            realtimeEventPublisher.publishQueueItemUpdated(
+                    new QueueItemUpdatedSsePayload(
+                            entityType.name(),
+                            entityId,
+                            afterReviewStatus,
+                            afterRiskTier,
+                            priorityScore,
+                            null,
+                            now
+                    )
+            );
+        }
+
+        // Chạy Lớp 3 (Strike Cooldown), Lớp 4 (Gom ca spam USER) & Auto-Assign SAU KHI COMMIT Pha 3:
+        // vừa bảo đảm không tạo strike ảo khi TX rollback, vừa tránh đảo thứ tự khóa users <-> content với SUSPEND_USER (RULE-C01)
+        boolean newlyEnteredQueued = isQueuedNow && !ReviewStatus.QUEUED.name().equals(beforeReviewStatus);
+        boolean shouldRecordStrike = decision.shouldRecordStrike();
+        boolean shouldCheckSpamQueue = newlyEnteredQueued;
+        boolean shouldAutoAssign = decision.shouldAutoAssign();
+
+        if (shouldRecordStrike || shouldCheckSpamQueue || shouldAutoAssign) {
+            runAfterCommit(() -> {
+                if (shouldRecordStrike) {
+                    try {
+                        spamStrikeAndAggregationService.recordStrike(ownerUserId, now);
+                    } catch (Exception ex) {
+                        log.warn("Lỗi sau commit khi ghi nhận strike Lớp 3 cho user {} ({}:{})",
+                                ownerUserId, entityType, entityId, ex);
+                    }
+                }
+                if (shouldCheckSpamQueue) {
+                    try {
+                        spamStrikeAndAggregationService.checkAndAggregateSpamUser(ownerUserId, now);
+                    } catch (Exception ex) {
+                        log.warn("Lỗi sau commit khi kiểm tra gom ca spam Lớp 4 cho user {} ({}:{})",
+                                ownerUserId, entityType, entityId, ex);
+                    }
+                }
+                if (shouldAutoAssign) {
+                    try {
+                        moderationAutoAssignService.tryAutoAssign(entityType, entityId, priorityScore);
+                    } catch (Exception ex) {
+                        log.warn("Lỗi sau commit khi kích hoạt auto-assign cho {}:{}",
+                                entityType, entityId, ex);
+                    }
+                }
+            });
+        }
     }
 
     private FailureOutcome transitionJobAfterFailure(
@@ -321,7 +683,7 @@ public class ModerationJobProcessor {
     }
 
     // Fallback an toàn Publish-First khi AI hết retry: tái sử dụng trực tiếp thực thể đã khóa FOR UPDATE từ StaleModerationGuard,
-    // tuyệt đối KHÔNG ẩn oan (giữ nguyên visibility_status), đặt risk_tier = UNKNOWN, review_status = QUEUED cho POST/COMMENT & tuân thủ RULE-S07 cho DIRECT_MESSAGE
+    // tuyệt đối KHÔNG ẩn oan (giữ nguyên visibility_status), đặt risk_tier = UNKNOWN và tính priority_score qua PriorityScoreService
     private void applyFailedPermanentlyFallback(
             ModerationJobEntity job,
             LockedModerationTarget lockedTarget,
@@ -341,14 +703,7 @@ public class ModerationJobProcessor {
         if (shouldMoveToQueued(post.getReviewStatus())) {
             post.setReviewStatus(ReviewStatus.QUEUED.name());
         }
-        double priorityScore = computeUnknownPriorityScore(
-                post.getReviewStatus(),
-                post.getReportCount(),
-                post.getViewCount(),
-                post.getCreatedAt(),
-                now
-        );
-        post.setPriorityScore(priorityScore);
+        double priorityScore = priorityScoreService.recalculateForPost(post, now);
         post.setUpdatedAt(now);
         postRepository.save(post);
         evictPostDetailsAfterCommit(post.getId());
@@ -364,6 +719,8 @@ public class ModerationJobProcessor {
                 job,
                 lastError
         );
+
+        dispatchFallbackQueueSideEffects(EntityType.POST, post.getId(), post.getAuthorId(), post.getReviewStatus(), priorityScore, now);
     }
 
     private void applyCommentFallback(
@@ -376,16 +733,8 @@ public class ModerationJobProcessor {
         if (shouldMoveToQueued(comment.getReviewStatus())) {
             comment.setReviewStatus(ReviewStatus.QUEUED.name());
         }
-        // Bình luận kế thừa posts.view_count khi tính priority_score theo docs/02 Mục 5.2
-        long parentViewCount = postRepository.findViewCountById(comment.getPostId()).orElse(0L);
-        double priorityScore = computeUnknownPriorityScore(
-                comment.getReviewStatus(),
-                comment.getReportCount(),
-                parentViewCount,
-                comment.getCreatedAt(),
-                now
-        );
-        comment.setPriorityScore(priorityScore);
+        // Bình luận kế thừa posts.view_count qua PriorityScoreService thống nhất (docs/02 Mục 5.2)
+        double priorityScore = priorityScoreService.recalculateForComment(comment, now);
         comment.setUpdatedAt(now);
         commentRepository.save(comment);
 
@@ -400,6 +749,8 @@ public class ModerationJobProcessor {
                 job,
                 lastError
         );
+
+        dispatchFallbackQueueSideEffects(EntityType.COMMENT, comment.getId(), comment.getAuthorId(), comment.getReviewStatus(), priorityScore, now);
     }
 
     private void applyDirectMessageFallback(
@@ -410,32 +761,21 @@ public class ModerationJobProcessor {
     ) {
         message.setRiskTier(RiskTier.UNKNOWN.name());
 
-        // Chốt cứng RULE-S07: ảnh chat tự quét chưa có Report/Appeal phải giữ review_status = NOT_REQUIRED (Zero-Human-Eyes);
-        // chỉ giữ/đẩy QUEUED và tính priority_score (W_tier = 70 nếu APPEALED, ngược lại 15, view_count = 0) khi đã có Report hoặc Appeal
-        boolean hasReportOrAppeal = message.getReportCount() > 0
-                || ReviewStatus.APPEALED.name().equals(message.getReviewStatus())
-                || directMessageRepository.existsReportOrAppealForDirectMessage(message.getId());
-        double priorityScore = message.getPriorityScore();
+        // Chốt cứng RULE-S07: ảnh chat tự quét chưa có Report/Appeal đang OPEN phải giữ review_status = NOT_REQUIRED (Zero-Human-Eyes);
+        // chỉ giữ/đẩy QUEUED và tính priority_score khi đã có Report hoặc Appeal đang OPEN
+        boolean hasReportOrAppeal = hasOpenReportOrAppeal(
+                EntityType.DIRECT_MESSAGE,
+                message.getId(),
+                message.getReviewStatus()
+        );
         if (hasReportOrAppeal) {
             if (shouldMoveToQueued(message.getReviewStatus())) {
                 message.setReviewStatus(ReviewStatus.QUEUED.name());
             }
-            OffsetDateTime ageBase = directMessageRepository.findEarliestOpenReportCreatedAt(message.getId())
-                    .map(instant -> instant.atOffset(ZoneOffset.UTC))
-                    .orElse(message.getCreatedAt());
-            priorityScore = computeUnknownPriorityScore(
-                    message.getReviewStatus(),
-                    message.getReportCount(),
-                    0L,
-                    ageBase,
-                    now
-            );
-            message.setPriorityScore(priorityScore);
         } else {
             message.setReviewStatus(ReviewStatus.NOT_REQUIRED.name());
-            priorityScore = 0.0;
-            message.setPriorityScore(priorityScore);
         }
+        double priorityScore = priorityScoreService.recalculateForDirectMessage(message, now);
         directMessageRepository.save(message);
 
         recordFailedAudit(
@@ -448,6 +788,100 @@ public class ModerationJobProcessor {
                 priorityScore,
                 job,
                 lastError
+        );
+
+        if (hasReportOrAppeal) {
+            dispatchFallbackQueueSideEffects(
+                    EntityType.DIRECT_MESSAGE,
+                    message.getId(),
+                    message.getSenderId(),
+                    message.getReviewStatus(),
+                    priorityScore,
+                    now
+            );
+        }
+    }
+
+    private void dispatchFallbackQueueSideEffects(
+            EntityType entityType,
+            UUID entityId,
+            UUID ownerUserId,
+            String reviewStatus,
+            double priorityScore,
+            OffsetDateTime now
+    ) {
+        boolean isQueued = ReviewStatus.QUEUED.name().equals(reviewStatus);
+        boolean isAssignable = isQueued || ReviewStatus.APPEALED.name().equals(reviewStatus);
+        if (isAssignable) {
+            realtimeEventPublisher.publishQueueItemUpdated(
+                    new QueueItemUpdatedSsePayload(
+                            entityType.name(),
+                            entityId,
+                            reviewStatus,
+                            RiskTier.UNKNOWN.name(),
+                            priorityScore,
+                            null,
+                            now
+                    )
+            );
+            runAfterCommit(() -> {
+                if (isQueued) {
+                    try {
+                        spamStrikeAndAggregationService.checkAndAggregateSpamUser(ownerUserId, now);
+                    } catch (Exception ex) {
+                        log.warn("Lỗi sau commit (fallback) khi kiểm tra gom ca spam Lớp 4 cho user {} ({}:{})",
+                                ownerUserId, entityType, entityId, ex);
+                    }
+                }
+                try {
+                    moderationAutoAssignService.tryAutoAssign(entityType, entityId, priorityScore);
+                } catch (Exception ex) {
+                    log.warn("Lỗi sau commit (fallback) khi kích hoạt auto-assign cho {}:{}",
+                            entityType, entityId, ex);
+                }
+            });
+        }
+    }
+
+    private void recordPolicyAppliedAudit(
+            EntityType entityType,
+            UUID entityId,
+            int contentRevision,
+            int decisionVersion,
+            String beforeVisibility,
+            String afterVisibility,
+            String beforeReviewStatus,
+            String afterReviewStatus,
+            PolicyDecision decision,
+            double priorityScore,
+            ModerationJobEntity job,
+            AiAnalysisEntity analysis
+    ) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("jobId", job.getId().toString());
+        details.put("analysisId", analysis.getId().toString());
+        details.put("requestId", job.getRequestId() != null ? job.getRequestId().toString() : null);
+        details.put("riskTier", decision.riskTier().name());
+        details.put("beforeReviewStatus", beforeReviewStatus);
+        details.put("reviewStatus", afterReviewStatus);
+        details.put("priorityScore", priorityScore);
+        details.put("triggeredByImageBranch", decision.triggeredByImageBranch());
+        details.put("toxicityScore", analysis.getToxicityScore());
+        details.put("aiLabel", analysis.getAiLabel());
+
+        auditService.record(
+                entityType.name(),
+                entityId,
+                contentRevision,
+                decisionVersion,
+                null,
+                SYSTEM_ACTOR_ROLE,
+                EVENT_AI_POLICY_APPLIED,
+                decision.reason(),
+                beforeVisibility,
+                afterVisibility,
+                decision.policyVersion(),
+                details
         );
     }
 
@@ -523,6 +957,21 @@ public class ModerationJobProcessor {
         return aiAnalysisRepository.save(analysis);
     }
 
+    private boolean hasOpenReportOrAppeal(EntityType entityType, UUID entityId, String currentReviewStatus) {
+        if (ReviewStatus.APPEALED.name().equals(currentReviewStatus)) {
+            return true;
+        }
+        Boolean exists = jdbcTemplate.queryForObject(
+                SQL_HAS_OPEN_REPORT_OR_APPEAL,
+                Boolean.class,
+                entityType.name(),
+                entityId,
+                entityType.name(),
+                entityId
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
     private void markJobStaleIgnoredInternal(ModerationJobEntity job, OffsetDateTime now) {
         job.setStatus(ModerationJobStatus.SUCCEEDED.name());
         job.setOutcome(ModerationJobOutcome.STALE_IGNORED.name());
@@ -540,42 +989,43 @@ public class ModerationJobProcessor {
                 && !ReviewStatus.RESOLVED.name().equals(currentReviewStatus);
     }
 
-    // Công thức priority_score (docs/02 Mục 5.2): giữ W_tier = 70 (APPEALED) nếu đang kháng nghị,
-    // ngược lại W_tier = 15 (UNKNOWN); sẽ nối vào PriorityScoreService tại P3-05
-    static double computeUnknownPriorityScore(
-            String reviewStatus,
-            int reportCount,
-            long viewCount,
-            OffsetDateTime createdAt,
-            OffsetDateTime now
+    // Ảnh CRITICAL tự xóa mềm (HIDDEN + NOT_REQUIRED): dọn mọi moderation_claims & đóng reports OPEN ngay trong Pha 3
+    // để bảo toàn Zero-Human-Eyes và không để lại claim/report mồ côi
+    private void cleanupOrphanClaimsAndReportsOnAutoHide(
+            EntityType entityType,
+            UUID entityId,
+            PolicyDecision decision
     ) {
-        double tierWeight = ReviewStatus.APPEALED.name().equals(reviewStatus)
-                ? Math.max(APPEALED_TIER_WEIGHT, UNKNOWN_TIER_WEIGHT)
-                : UNKNOWN_TIER_WEIGHT;
-        double reportComponent = Math.min(25.0 * Math.max(reportCount, 0), 100.0);
-        double viewComponent = 10.0 * (Math.log(Math.max(viewCount, 0L) + 1.0) / Math.log(2.0));
-        double ageMinutes = 0.0;
-        if (createdAt != null && now != null && now.isAfter(createdAt)) {
-            ageMinutes = Duration.between(createdAt, now).toMillis() / 60_000.0;
+        if (decision.targetVisibilityStatus() == VisibilityStatus.HIDDEN
+                && decision.targetReviewStatus() == ReviewStatus.NOT_REQUIRED) {
+            moderationClaimRepository.deleteByEntityTypeAndEntityId(entityType.name(), entityId);
+            jdbcTemplate.update(SQL_RESOLVE_OPEN_REPORTS, entityType.name(), entityId);
         }
-        double ageComponent = Math.min(ageMinutes * 0.2, 20.0);
-        return tierWeight + reportComponent + viewComponent + ageComponent;
     }
 
     private void evictPostDetailsAfterCommit(UUID postId) {
         if (postId == null) {
             return;
         }
-        Runnable evictAction = () -> postCacheService.evictPostDetails(postId);
+        runAfterCommit(() -> {
+            try {
+                postCacheService.evictPostDetails(postId);
+            } catch (Exception ex) {
+                log.warn("Lỗi sau commit khi evict CACHE_POST_DETAILS cho post {}", postId, ex);
+            }
+        });
+    }
+
+    private static void runAfterCommit(Runnable action) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    evictAction.run();
+                    action.run();
                 }
             });
         } else {
-            evictAction.run();
+            action.run();
         }
     }
 
