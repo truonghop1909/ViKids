@@ -42,6 +42,7 @@ public interface ModerationJobRepository extends JpaRepository<ModerationJobEnti
                 j.claimToken = NULL,
                 j.leaseUntil = NULL,
                 j.nextRetryAt = NULL,
+                j.lastError = NULL,
                 j.updatedAt = :now
             WHERE j.entityType = :entityType
               AND j.entityId = :entityId
@@ -65,6 +66,7 @@ public interface ModerationJobRepository extends JpaRepository<ModerationJobEnti
                 j.claimToken = NULL,
                 j.leaseUntil = NULL,
                 j.nextRetryAt = NULL,
+                j.lastError = NULL,
                 j.updatedAt = :now
             WHERE j.entityType = :entityType
               AND j.entityId = :entityId

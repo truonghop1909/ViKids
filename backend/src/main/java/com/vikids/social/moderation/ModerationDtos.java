@@ -164,6 +164,13 @@ public final class ModerationDtos {
             @JsonProperty("analyzed_at") String analyzedAt
     ) {}
 
+    // Lý do job bị bỏ qua STALE_IGNORED theo chốt cứng RULE-A03 (dùng chung cho Pha 2 và Pha 3)
+    public enum StaleReason {
+        DELETED_OR_MISSING,
+        REVISION_MISMATCH,
+        HUMAN_DECISION_OVERRIDDEN
+    }
+
     // Kết quả gom ngữ cảnh có cấu trúc phục vụ ModerationWorker (P3-03), Stale Guard (P3-04) và PolicyEngine (P3-05)
     public record BuiltModerationContext(
             AiModerationPayload payload,
@@ -171,13 +178,14 @@ public final class ModerationDtos {
             boolean hasMediaResolutionError,
             boolean revisionMismatch,
             boolean decisionVersionMismatch,
+            StaleReason staleReason,
             int currentContentRevision,
             int currentDecisionVersion,
             String currentVisibilityStatus,
             boolean hasReportOrAppeal
     ) {
         public boolean isStale() {
-            return revisionMismatch || decisionVersionMismatch;
+            return staleReason != null || revisionMismatch || decisionVersionMismatch;
         }
     }
 }

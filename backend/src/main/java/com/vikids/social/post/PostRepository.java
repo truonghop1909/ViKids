@@ -94,7 +94,8 @@ public interface PostRepository extends JpaRepository<PostEntity, UUID> {
     )
     Optional<PostContextProjection> findContextById(@Param("postId") UUID postId);
 
-    // Khóa hàng bài viết khi PATCH/DELETE để tuần tự hóa ghi đồng thời và đồng bộ thứ tự khóa với ModerationWorker (RULE-A03)
+    // Khóa hàng bài viết bằng FOR UPDATE để tuần tự hóa ghi đồng thời (PATCH/DELETE) và phối hợp an toàn với Stale Guard Pha 3 (RULE-A03 / RULE-C01);
+    // mọi luồng khóa thực thể đích trước tuyệt đối chỉ cập nhật moderation_jobs ở QUEUED/RETRY_WAIT, không chạm dòng PROCESSING
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM PostEntity p WHERE p.id = :postId")
     Optional<PostEntity> findByIdForUpdate(@Param("postId") UUID postId);

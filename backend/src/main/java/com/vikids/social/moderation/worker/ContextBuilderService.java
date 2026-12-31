@@ -18,6 +18,7 @@ import com.vikids.social.moderation.ModerationDtos.AiContextMessageDto;
 import com.vikids.social.moderation.ModerationDtos.AiMediaItemDto;
 import com.vikids.social.moderation.ModerationDtos.AiModerationPayload;
 import com.vikids.social.moderation.ModerationDtos.BuiltModerationContext;
+import com.vikids.social.moderation.ModerationDtos.StaleReason;
 import com.vikids.social.moderation.entity.ModerationJobEntity;
 import com.vikids.social.post.PostEntity;
 import com.vikids.social.post.PostRepository;
@@ -194,6 +195,7 @@ public class ContextBuilderService {
                 hasMediaResolutionError,
                 false,
                 false,
+                null,
                 post.getContentRevision(),
                 post.getDecisionVersion(),
                 post.getVisibilityStatus(),
@@ -306,6 +308,7 @@ public class ContextBuilderService {
                 false,
                 false,
                 false,
+                null,
                 comment.getContentRevision(),
                 comment.getDecisionVersion(),
                 comment.getVisibilityStatus(),
@@ -420,6 +423,7 @@ public class ContextBuilderService {
                 hasMediaResolutionError,
                 false,
                 false,
+                null,
                 message.getContentRevision(),
                 message.getDecisionVersion(),
                 message.getVisibilityStatus(),
@@ -435,7 +439,13 @@ public class ContextBuilderService {
     ) {
         boolean revisionMismatch = currentContentRevision != job.getContentRevision();
         boolean decisionVersionMismatch = currentDecisionVersion != job.getExpectedDecisionVersion();
-        if (!revisionMismatch && !decisionVersionMismatch) {
+        StaleReason staleReason = StaleModerationGuard.evaluateStaleReason(
+                currentVisibilityStatus,
+                currentContentRevision,
+                currentDecisionVersion,
+                job
+        );
+        if (staleReason == null) {
             return Optional.empty();
         }
         // Dừng sớm không tốn query ngữ cảnh khi job đã cũ (Stale Revision / Human Decision Guard - RULE-A03)
@@ -445,6 +455,7 @@ public class ContextBuilderService {
                 false,
                 revisionMismatch,
                 decisionVersionMismatch,
+                staleReason,
                 currentContentRevision,
                 currentDecisionVersion,
                 currentVisibilityStatus,
