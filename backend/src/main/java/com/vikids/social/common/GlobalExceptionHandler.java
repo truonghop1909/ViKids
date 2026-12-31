@@ -23,6 +23,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -161,6 +162,13 @@ public class GlobalExceptionHandler {
                 "AI_SERVICE_UNAVAILABLE",
                 "Không thể kết nối tới Python AI Service. Hãy kiểm tra dịch vụ ở cổng 8000."
         );
+    }
+
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public ResponseEntity<Void> handleAsyncRequestNotUsable(AsyncRequestNotUsableException ex) {
+        // Trả null thay vì body JSON để tránh HttpMessageNotWritableException trên luồng text/event-stream đã ngắt
+        log.debug("Kết nối SSE/async đã ngắt trước khi hoàn tất phản hồi: {}", ex.getMessage());
+        return null;
     }
 
     @ExceptionHandler(Exception.class)
