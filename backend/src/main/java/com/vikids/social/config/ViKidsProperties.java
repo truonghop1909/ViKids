@@ -15,7 +15,8 @@ public record ViKidsProperties(
         RateLimit rateLimit,
         ProfanityMask profanityMask,
         Media media,
-        Policy policy
+        Policy policy,
+        Sse sse
 ) {
     @ConstructorBinding
     public ViKidsProperties {
@@ -32,7 +33,43 @@ public record ViKidsProperties(
             ProfanityMask profanityMask,
             Media media
     ) {
-        this(cors, ai, worker, jwt, security, rateLimit, profanityMask, media, new Policy(false, 300_000L, 200));
+        this(
+                cors,
+                ai,
+                worker,
+                jwt,
+                security,
+                rateLimit,
+                profanityMask,
+                media,
+                new Policy(false, 300_000L, 200),
+                new Sse(60L, 5, 25_000L, false, 1_800_000L)
+        );
+    }
+
+    public ViKidsProperties(
+            Cors cors,
+            Ai ai,
+            Worker worker,
+            Jwt jwt,
+            Security security,
+            RateLimit rateLimit,
+            ProfanityMask profanityMask,
+            Media media,
+            Policy policy
+    ) {
+        this(
+                cors,
+                ai,
+                worker,
+                jwt,
+                security,
+                rateLimit,
+                profanityMask,
+                media,
+                policy,
+                new Sse(60L, 5, 25_000L, false, 1_800_000L)
+        );
     }
 
     public record Cors(List<String> allowedOrigins) {}
@@ -90,5 +127,13 @@ public record ViKidsProperties(
             boolean priorityRefreshEnabled,
             long priorityRefreshDelayMs,
             int priorityRefreshBatchSize
+    ) {}
+
+    public record Sse(
+            long ticketTtlSeconds,
+            int maxConnectionsPerUser,
+            long heartbeatIntervalMs,
+            boolean heartbeatEnabled,
+            long emitterTimeoutMs
     ) {}
 }

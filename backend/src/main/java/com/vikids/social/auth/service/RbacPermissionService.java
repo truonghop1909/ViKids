@@ -8,10 +8,12 @@ import com.vikids.social.common.enums.Role;
 import com.vikids.social.common.exception.BadRequestException;
 import com.vikids.social.common.exception.ResourceNotFoundException;
 import com.vikids.social.config.CacheConfig;
+import com.vikids.social.realtime.SseBroadcaster;
 import com.vikids.social.user.UserEntity;
 import com.vikids.social.user.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
@@ -50,6 +52,7 @@ public class RbacPermissionService {
     private final PermissionRepository permissionRepository;
     private final TokenBlacklistService tokenBlacklistService;
     private final CacheManager cacheManager;
+    private final ObjectProvider<SseBroadcaster> sseBroadcasterProvider;
 
     public RbacPermissionService(
             UserRepository userRepository,
@@ -57,7 +60,8 @@ public class RbacPermissionService {
             UserRoleRepository userRoleRepository,
             PermissionRepository permissionRepository,
             TokenBlacklistService tokenBlacklistService,
-            CacheManager cacheManager
+            CacheManager cacheManager,
+            ObjectProvider<SseBroadcaster> sseBroadcasterProvider
     ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
@@ -65,6 +69,7 @@ public class RbacPermissionService {
         this.permissionRepository = permissionRepository;
         this.tokenBlacklistService = tokenBlacklistService;
         this.cacheManager = cacheManager;
+        this.sseBroadcasterProvider = sseBroadcasterProvider;
     }
 
     @Transactional(readOnly = true)
@@ -116,6 +121,8 @@ public class RbacPermissionService {
                     if (revokeExistingTokens) {
                         tokenBlacklistService.revokeAllUserTokensBefore(userId, Instant.now());
                     }
+                    // Đóng ngay các kết nối SSE mang vai trò cũ sau khi đổi vai trò để tránh nhận sự kiện chéo vai trò (RULE-S01)
+                    disconnectUserSseSessions(userId);
                 }
             });
         } else {
@@ -123,6 +130,7 @@ public class RbacPermissionService {
             if (revokeExistingTokens) {
                 tokenBlacklistService.revokeAllUserTokensBefore(userId, Instant.now());
             }
+            disconnectUserSseSessions(userId);
         }
     }
 
@@ -171,6 +179,13 @@ public class RbacPermissionService {
             if (profileCache != null) {
                 profileCache.evict(username.toLowerCase(Locale.ROOT));
             }
+        }
+    }
+
+    private void disconnectUserSseSessions(UUID userId) {
+        SseBroadcaster broadcaster = sseBroadcasterProvider.getIfAvailable();
+        if (broadcaster != null && userId != null) {
+            broadcaster.disconnectUser(userId);
         }
     }
 }

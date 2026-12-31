@@ -11,6 +11,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 // Phát sự kiện realtime kiểm duyệt (moderation.updated & queue.item_updated theo docs/04 Mục 8)
@@ -95,28 +96,30 @@ public class ModerationRealtimeEventPublisher {
         if (event == null || event.payload() == null) {
             return;
         }
-        try {
-            ModerationRealtimeSink sink = realtimeSinkProvider.getIfAvailable();
-            if (sink != null) {
-                sink.onModerationUpdated(event);
-            } else {
-                // Sẽ được nối SseBroadcaster ở task P3-06
-                log.debug(
-                        "Prepared moderation.updated async dispatch: entityType={}, entityId={}, visibility={}, review={}, riskTier={}",
-                        event.payload().entityType(),
-                        event.payload().entityId(),
-                        event.payload().visibilityStatus(),
-                        event.payload().reviewStatus(),
-                        event.payload().riskTier()
-                );
-            }
-        } catch (Exception ex) {
-            log.warn(
-                    "Failed async moderation.updated dispatch for {}:{}",
+        List<ModerationRealtimeSink> sinks = realtimeSinkProvider.orderedStream().toList();
+        if (sinks.isEmpty()) {
+            log.debug(
+                    "Prepared moderation.updated async dispatch: entityType={}, entityId={}, visibility={}, review={}, riskTier={}",
                     event.payload().entityType(),
                     event.payload().entityId(),
-                    ex
+                    event.payload().visibilityStatus(),
+                    event.payload().reviewStatus(),
+                    event.payload().riskTier()
             );
+            return;
+        }
+        for (ModerationRealtimeSink sink : sinks) {
+            try {
+                sink.onModerationUpdated(event);
+            } catch (Exception ex) {
+                log.warn(
+                        "Failed async moderation.updated dispatch via {} for {}:{}",
+                        sink.getClass().getSimpleName(),
+                        event.payload().entityType(),
+                        event.payload().entityId(),
+                        ex
+                );
+            }
         }
     }
 
@@ -126,28 +129,30 @@ public class ModerationRealtimeEventPublisher {
         if (event == null || event.payload() == null) {
             return;
         }
-        try {
-            ModerationRealtimeSink sink = realtimeSinkProvider.getIfAvailable();
-            if (sink != null) {
-                sink.onQueueItemUpdated(event);
-            } else {
-                // Sẽ được nối SseBroadcaster ở task P3-06
-                log.debug(
-                        "Prepared queue.item_updated async dispatch: entityType={}, entityId={}, review={}, riskTier={}, priorityScore={}",
-                        event.payload().entityType(),
-                        event.payload().entityId(),
-                        event.payload().reviewStatus(),
-                        event.payload().riskTier(),
-                        event.payload().priorityScore()
-                );
-            }
-        } catch (Exception ex) {
-            log.warn(
-                    "Failed async queue.item_updated dispatch for {}:{}",
+        List<ModerationRealtimeSink> sinks = realtimeSinkProvider.orderedStream().toList();
+        if (sinks.isEmpty()) {
+            log.debug(
+                    "Prepared queue.item_updated async dispatch: entityType={}, entityId={}, review={}, riskTier={}, priorityScore={}",
                     event.payload().entityType(),
                     event.payload().entityId(),
-                    ex
+                    event.payload().reviewStatus(),
+                    event.payload().riskTier(),
+                    event.payload().priorityScore()
             );
+            return;
+        }
+        for (ModerationRealtimeSink sink : sinks) {
+            try {
+                sink.onQueueItemUpdated(event);
+            } catch (Exception ex) {
+                log.warn(
+                        "Failed async queue.item_updated dispatch via {} for {}:{}",
+                        sink.getClass().getSimpleName(),
+                        event.payload().entityType(),
+                        event.payload().entityId(),
+                        ex
+                );
+            }
         }
     }
 }
