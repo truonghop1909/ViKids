@@ -21,15 +21,14 @@ import com.vikids.social.common.exception.ConflictException;
 import com.vikids.social.common.exception.ForbiddenException;
 import com.vikids.social.common.exception.ResourceNotFoundException;
 import com.vikids.social.config.CacheConfig;
-import com.vikids.social.config.RequestIdFilter;
 import com.vikids.social.group.entity.GroupEntity;
 import com.vikids.social.group.repository.GroupRepository;
 import com.vikids.social.group.security.GroupPermissionGuard;
 import com.vikids.social.media.entity.MediaFileEntity;
 import com.vikids.social.media.repository.MediaFileRepository;
-import com.vikids.social.moderation.entity.ModerationJobEntity;
+import com.vikids.social.moderation.policy.PriorityScoreService;
 import com.vikids.social.moderation.repository.ModerationClaimRepository;
-import com.vikids.social.moderation.repository.ModerationJobRepository;
+import com.vikids.social.moderation.service.ModerationJobEnqueueService;
 import com.vikids.social.post.PostCacheService.PublicPostSnapshot;
 import com.vikids.social.post.PostDtos.CreatePostRequest;
 import com.vikids.social.post.PostDtos.PostGroupSummaryDto;
@@ -47,7 +46,6 @@ import com.vikids.social.user.UserEntity;
 import com.vikids.social.user.UserRepository;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
-import org.slf4j.MDC;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -99,8 +97,9 @@ public class PostService {
     private final GroupPermissionGuard groupPermissionGuard;
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
-    private final ModerationJobRepository moderationJobRepository;
+    private final ModerationJobEnqueueService moderationJobEnqueueService;
     private final ModerationClaimRepository moderationClaimRepository;
+    private final PriorityScoreService priorityScoreService;
     private final AuditService auditService;
     private final ProfanityMasker profanityMasker;
     private final CacheManager cacheManager;
@@ -118,8 +117,9 @@ public class PostService {
             GroupPermissionGuard groupPermissionGuard,
             UserRepository userRepository,
             UserRoleRepository userRoleRepository,
-            ModerationJobRepository moderationJobRepository,
+            ModerationJobEnqueueService moderationJobEnqueueService,
             ModerationClaimRepository moderationClaimRepository,
+            PriorityScoreService priorityScoreService,
             AuditService auditService,
             ProfanityMasker profanityMasker,
             CacheManager cacheManager,
@@ -135,8 +135,9 @@ public class PostService {
         this.groupPermissionGuard = groupPermissionGuard;
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
-        this.moderationJobRepository = moderationJobRepository;
+        this.moderationJobEnqueueService = moderationJobEnqueueService;
         this.moderationClaimRepository = moderationClaimRepository;
+        this.priorityScoreService = priorityScoreService;
         this.auditService = auditService;
         this.profanityMasker = profanityMasker;
         this.cacheManager = cacheManager;
@@ -324,9 +325,10 @@ public class PostService {
         }
 
         postRepository.incrementViewCount(postId);
-        // TODO(P3-05): nối PriorityScoreService để tự động tính lại priority_score khi tăng view_count
+        // Cập nhật lại priority_score cho bài viết (và bình luận con nếu đang trong hàng chờ) và tái sử dụng view_count mới nhất (P3-05)
+        long updatedViewCount = priorityScoreService.recalculateForPostId(postId)
+                .orElse(snapshot.viewCount() + 1);
         evictPostDetailsAfterCommit(postId);
-        long updatedViewCount = postRepository.findViewCountById(postId).orElse(snapshot.viewCount() + 1);
         return new PostViewResponse(postId, updatedViewCount);
     }
 
@@ -372,7 +374,8 @@ public class PostService {
             UUID postId,
             UpdatePostRequest request
     ) {
-        PostEntity post = postRepository.findById(postId)
+        // Khóa PESSIMISTIC_WRITE chống race condition giữa 2 request PATCH đồng thời hoặc với ModerationWorker (RULE-A03)
+        PostEntity post = postRepository.findByIdForUpdate(postId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài viết"));
 
         if (!post.getAuthorId().equals(currentUser.userId())) {
@@ -413,8 +416,8 @@ public class PostService {
         post.setUpdatedAt(now);
         postRepository.saveAndFlush(post);
 
-        // Giữ nguyên PUBLISHED hoặc PUBLISHED_FLAGGED và tạo job kiểm duyệt mới cho revision mới (RULE-A02)
-        enqueuePostModerationJob(post, now);
+        // Giữ nguyên PUBLISHED hoặc PUBLISHED_FLAGGED, supersede job cũ (QUEUED/RETRY_WAIT) và tạo job mới (RULE-A02 / RULE-A03)
+        moderationJobEnqueueService.enqueueForPost(post, now);
 
         auditService.record(
                 EntityType.POST.name(),
@@ -437,7 +440,8 @@ public class PostService {
 
     @Transactional
     public void deletePost(AuthenticatedUser currentUser, UUID postId) {
-        PostEntity post = postRepository.findById(postId)
+        // Khóa PESSIMISTIC_WRITE đồng bộ thứ tự khóa với PATCH và ModerationWorker, tránh lost update (RULE-A03)
+        PostEntity post = postRepository.findByIdForUpdate(postId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài viết"));
 
         if (VisibilityStatus.DELETED_BY_AUTHOR.name().equals(post.getVisibilityStatus())) {
@@ -474,6 +478,14 @@ public class PostService {
             if (hasOpenReview) {
                 moderationClaimRepository.deleteByEntityTypeAndEntityId(EntityType.POST.name(), post.getId());
             }
+
+            // Dọn các job QUEUED/RETRY_WAIT để Worker không tốn lượt gọi AI cho bài đã xóa mềm (giữ nguyên PROCESSING - RULE-A03)
+            moderationJobEnqueueService.supersedePendingJobsForRemovedContent(
+                    EntityType.POST,
+                    post.getId(),
+                    post.getContentRevision(),
+                    now
+            );
 
             auditService.record(
                     EntityType.POST.name(),
@@ -519,6 +531,14 @@ public class PostService {
 
                 // Nhả moderation_claims đang mở (nếu có) để tránh kẹt hàng chờ Moderator
                 moderationClaimRepository.deleteByEntityTypeAndEntityId(EntityType.POST.name(), post.getId());
+
+                // Dọn các job QUEUED/RETRY_WAIT để Worker không tốn lượt gọi AI cho bài đã bị ẩn (giữ nguyên PROCESSING - RULE-A03)
+                moderationJobEnqueueService.supersedePendingJobsForRemovedContent(
+                        EntityType.POST,
+                        post.getId(),
+                        post.getContentRevision(),
+                        now
+                );
 
                 auditService.record(
                         EntityType.POST.name(),
@@ -664,7 +684,7 @@ public class PostService {
             }
         }
 
-        enqueuePostModerationJob(post, now);
+        moderationJobEnqueueService.enqueueForPost(post, now);
 
         auditService.record(
                 EntityType.POST.name(),
@@ -835,35 +855,6 @@ public class PostService {
         }
 
         return post;
-    }
-
-    private void enqueuePostModerationJob(PostEntity post, OffsetDateTime now) {
-        ModerationJobEntity job = new ModerationJobEntity(
-                UUID.randomUUID(),
-                resolveUniqueJobRequestId(),
-                EntityType.POST.name(),
-                post.getId(),
-                post.getContentRevision(),
-                post.getDecisionVersion(),
-                post.getPolicyVersion(),
-                now
-        );
-        moderationJobRepository.save(job);
-    }
-
-    private UUID resolveUniqueJobRequestId() {
-        String mdcRequestId = MDC.get(RequestIdFilter.MDC_KEY);
-        if (mdcRequestId != null && !mdcRequestId.isBlank()) {
-            try {
-                UUID parsed = UUID.fromString(mdcRequestId.trim());
-                if (!moderationJobRepository.existsByRequestId(parsed)) {
-                    return parsed;
-                }
-            } catch (IllegalArgumentException ignored) {
-                // X-Request-Id không phải UUID -> sinh UUID mới cho cột request_id
-            }
-        }
-        return UUID.randomUUID();
     }
 
     private CreatePostRequest parseAndValidateCreateRequest(JsonNode rawPayload) {

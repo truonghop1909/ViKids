@@ -1,13 +1,17 @@
 package com.vikids.social.comment.repository;
 
 import com.vikids.social.comment.entity.CommentEntity;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -50,6 +54,12 @@ public interface CommentRepository extends JpaRepository<CommentEntity, UUID> {
 
         Instant getUpdatedAt();
     }
+
+    // Khóa hàng bình luận bằng FOR UPDATE để tuần tự hóa ghi đồng thời (PATCH/DELETE) và phối hợp an toàn với Stale Guard Pha 3 (RULE-A03 / RULE-C01);
+    // mọi luồng khóa thực thể đích trước tuyệt đối chỉ cập nhật moderation_jobs ở QUEUED/RETRY_WAIT, không chạm dòng PROCESSING
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM CommentEntity c WHERE c.id = :commentId")
+    Optional<CommentEntity> findByIdForUpdate(@Param("commentId") UUID commentId);
 
     Optional<CommentEntity> findByAuthorIdAndCreateKey(UUID authorId, String createKey);
 
@@ -202,6 +212,62 @@ public interface CommentRepository extends JpaRepository<CommentEntity, UUID> {
             @Param("commentId") UUID commentId,
             @Param("contentRevision") int contentRevision,
             @Param("decisionVersion") int decisionVersion
+    );
+
+    // Projection tối giản phục vụ ContextBuilderService (giữ nguyên body gốc, không JOIN profiles/JSONB - RULE-P01 / RULE-A06)
+    interface CommentContextProjection {
+        UUID getId();
+
+        UUID getAuthorId();
+
+        UUID getParentId();
+
+        String getBody();
+
+        String getVisibilityStatus();
+
+        Instant getCreatedAt();
+    }
+
+    @Query(
+            value = """
+                    SELECT c.id AS id,
+                           c.author_id AS authorId,
+                           c.parent_id AS parentId,
+                           c.body AS body,
+                           c.visibility_status AS visibilityStatus,
+                           c.created_at AS createdAt
+                    FROM comments c
+                    WHERE c.id = :commentId
+                    """,
+            nativeQuery = true
+    )
+    Optional<CommentContextProjection> findContextById(@Param("commentId") UUID commentId);
+
+    // Tận dụng chỉ mục idx_comments_post (post_id, created_at ASC, id ASC) quét ngược lấy tối đa N bình luận gần nhất trước/bằng mục tiêu
+    @Query(
+            value = """
+                    SELECT c.id AS id,
+                           c.author_id AS authorId,
+                           c.parent_id AS parentId,
+                           c.body AS body,
+                           c.visibility_status AS visibilityStatus,
+                           c.created_at AS createdAt
+                    FROM comments c
+                    WHERE c.post_id = :postId
+                      AND c.id <> :targetCommentId
+                      AND c.visibility_status <> 'DELETED_BY_AUTHOR'
+                      AND c.created_at <= :targetCreatedAt
+                    ORDER BY c.created_at DESC, c.id DESC
+                    LIMIT :limit
+                    """,
+            nativeQuery = true
+    )
+    List<CommentContextProjection> findRecentContextComments(
+            @Param("postId") UUID postId,
+            @Param("targetCommentId") UUID targetCommentId,
+            @Param("targetCreatedAt") OffsetDateTime targetCreatedAt,
+            @Param("limit") int limit
     );
 
     // Kiểm tra bình luận bị Chủ nhóm ẩn theo nội quy nhóm ở decision_version hiện tại (docs/02 Mục 4.4)

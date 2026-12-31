@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
-  EyeOff,
   FileWarning,
   Globe,
   Heart,
@@ -17,9 +16,9 @@ import {
   MessageCircle,
   Pencil,
   Share2,
-  ShieldAlert,
   Trash2,
 } from "lucide-react";
+import { HardBlurPlaceholder } from "@/components/ui/HardBlurPlaceholder";
 import { Modal } from "@/components/ui/Modal";
 import { PresetAvatar } from "@/components/ui/PresetVisual";
 import { ProtectedMediaImage } from "@/components/ui/ProtectedMediaImage";
@@ -330,6 +329,15 @@ export function PostCard({
     currentPost.visibilityStatus === "PUBLISHED_FLAGGED";
   const isHeldForReview = currentPost.visibilityStatus === "HELD_FOR_REVIEW";
   const isHidden = currentPost.visibilityStatus === "HIDDEN";
+
+  // Đóng ngay Lightbox/Form sửa/Modal chia sẻ nếu bài viết chuyển sang HELD_FOR_REVIEW hoặc HIDDEN qua SSE (RULE-A05, RULE-S02)
+  useEffect(() => {
+    if (isHeldForReview || isHidden) {
+      setLightbox(null);
+      setIsEditing(false);
+      setShareModalOpen(false);
+    }
+  }, [isHeldForReview, isHidden]);
 
   const canEditPost = isUserRole && currentPost.canEdit;
   const isGroupOwnerModerationDelete =
@@ -666,64 +674,26 @@ export function PostCard({
           </div>
         )}
 
-        {/* Nội dung bài viết hoặc khung bảo vệ HELD_FOR_REVIEW / HIDDEN */}
+        {/* Nội dung bài viết hoặc khung bảo vệ mờ cứng HELD_FOR_REVIEW / HIDDEN (RULE-A05, RULE-S02) */}
         {isHeldForReview ? (
-          // RULE-A05 & RULE-S02: khung mờ cứng chờ kiểm duyệt — tuyệt đối không có nút "Nhấn để xem"
-          <div className="mt-3 rounded-xl border border-orange-200 bg-orange-50/80 p-4">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-700">
-                <ShieldAlert className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-sm font-bold text-orange-950">
-                  {currentPost.media.length > 0
-                    ? "Ảnh và nội dung đang được kiểm duyệt viên ưu tiên kiểm tra"
-                    : "Bài viết đang được kiểm duyệt viên ưu tiên kiểm tra"}
-                </p>
-                <p className="text-xs leading-relaxed text-orange-900/90">
-                  Để bảo vệ an toàn cho cộng đồng học sinh ViKids, nội dung này
-                  được tạm giữ chờ kiểm duyệt viên người Việt thẩm định.
-                </p>
-                {currentPost.canAppeal && (
-                  <div className="pt-1.5">
-                    <Link
-                      href="/me/moderation"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-orange-300 bg-white px-3 py-1.5 text-xs font-bold text-orange-900 transition-colors hover:bg-orange-100"
-                    >
-                      Theo dõi tại Kiểm duyệt của tôi
-                    </Link>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <HardBlurPlaceholder
+            status="HELD_FOR_REVIEW"
+            context="POST"
+            hasMedia={currentPost.media.length > 0}
+            mediaCount={currentPost.media.length}
+            isOwner={isAuthor}
+            className="mt-3"
+          />
         ) : isHidden ? (
-          <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50/80 p-4">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
-                <EyeOff className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-sm font-bold text-rose-950">
-                  Nội dung đã bị ẩn do vi phạm tiêu chuẩn an toàn
-                </p>
-                <p className="text-xs leading-relaxed text-rose-900/90">
-                  Nếu bạn cho rằng đây là nhầm lẫn, bạn có thể gửi kháng nghị để
-                  kiểm duyệt viên người Việt xem xét lại.
-                </p>
-                {currentPost.canAppeal && (
-                  <div className="pt-1.5">
-                    <Link
-                      href="/me/moderation"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-900 transition-colors hover:bg-rose-100"
-                    >
-                      Gửi kháng nghị
-                    </Link>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <HardBlurPlaceholder
+            status="HIDDEN"
+            context="POST"
+            hasMedia={currentPost.media.length > 0}
+            mediaCount={currentPost.media.length}
+            canAppeal={currentPost.canAppeal}
+            isOwner={isAuthor}
+            className="mt-3"
+          />
         ) : (
           <>
             {isEditing ? (

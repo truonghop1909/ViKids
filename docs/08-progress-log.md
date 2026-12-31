@@ -26,6 +26,317 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-31 16:05] — `P3-ACCEPTANCE` (`BE` / `AI` / `FE` / `DB` / `DOC`) — Nghiệm thu Chặng 3 (PASS)
+- **Phạm vi / Tầng:** `BE` / `AI` / `FE` / `DB` / `DOC`
+- **Đã hoàn thành:**
+  - **Phiên 1, Vá lỗi (`P3-QA-FIX`) & Code Review độc lập (`P3-CR-FIX`) — PASS 100%:**
+    - Đã hoàn thành toàn bộ `P3-01` → `P3-07` (`100% Publish-First`, `ContextBuilderService`, `ModerationWorker` `FOR UPDATE SKIP LOCKED` + retry backoff `5s → 15s → 30s` + fallback `FAILED_PERMANENTLY`/`UNKNOWN`, Stale Revision & Human Decision Guard, `PolicyEngine v1.0` 5 mức + `PriorityScoreService` + Chống spam Lớp 3–5, kênh Realtime SSE one-time ticket phân luồng 3 vai trò + Heartbeat `25s` + trần `5` kết nối/user, và Frontend `SseProvider` / `useSseEvents` / `HardBlurPlaceholder.tsx`).
+    - 2 lỗi thực chất ở Phiên 1 đã được vá dứt điểm trong `P3-QA-FIX` (`POST /api/v1/moderate/text` + schema `AiModerationPayload` tại `ai-service` và xử lý êm `AsyncRequestNotUsableException` tại `GlobalExceptionHandler`) kèm kiểm chứng live Tiêu chí 3a (`:8080` + `:8000` + PostgreSQL 16 Docker + SSE thật 3 vai trò `user1`, `mod1`, `admin`) đạt PASS 100%; toàn bộ 9 hạng mục Code Review độc lập cho `P3-QA-FIX` & `P3-07` đã được vá sạch trong `P3-CR-FIX`.
+  - **Phiên 3 — Xác minh Build/Test toàn stack, Dọn sạch môi trường dev & Chốt Chặng 3:**
+    - Chạy lại đầy đủ kiểm thử tự động cả 3 tầng sau `P3-CR-FIX`: toàn bộ PASS 100%, không còn lỗi tồn đọng.
+    - Dọn sạch toàn bộ dữ liệu test phát sinh trong PostgreSQL dev (`0` dòng trên toàn bộ 18 bảng nghiệp vụ) và chạy lại `DevDataSeeder` khôi phục sạch 5 tài khoản mẫu (`admin` `ADMIN`, `mod1` `MODERATOR`, `mod2` `MODERATOR`, `user1` `USER`, `user2` `USER`) cùng đầy đủ bảng tham chiếu (`roles`, `permissions`, `conversation_roles`, `conversation_role_permissions`, `group_roles`, `group_role_permissions`).
+    - Xác nhận `storage/uploads/` trống hoàn toàn (`0` tệp), không còn tiến trình dev treo trên cổng `3000`/`8000`/`8080`, và kiểm tra `git status --short` đảm bảo không có file rác hay file cấm commit.
+    - Cập nhật trạng thái **Chặng 3** sang `✅ Hoàn thành` trong bảng Tổng quan của `docs/07-implementation-tasks.md`.
+- **Tệp thay đổi chính:**
+  - `docs/07-implementation-tasks.md`
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Backend (`backend/`): `.\mvnw.cmd test` trên PostgreSQL 16 Docker — **PASS (`255/255` tests, 0 failures, 0 errors, 0 skipped)**.
+  - AI Service (`ai-service/`): `ruff check app tests` (`0` lỗi) & `pytest -v` — **PASS (`11/11` tests)**.
+  - Frontend (`frontend/`): `npx tsc --noEmit` & `npm run build` — **PASS (`0` lỗi, `0` cảnh báo, `14/14` routes)**.
+  - Môi trường dev & Git: PostgreSQL dev sạch (`0` dòng dữ liệu test, giữ sạch 5 tài khoản mẫu `DevDataSeeder`), `storage/uploads/` trống (`0` tệp), `git status --short` sạch file rác/file cấm commit.
+- **Bước tiếp theo:**
+  - Khởi động **Chặng 4 (`P4-01` `[ML]`)** — Thu thập và chuẩn hóa tập dữ liệu văn bản độc hại mạng xã hội tiếng Việt (ViHSD + mẫu bổ sung tiếng lóng/teencode/mỉa mai), xây dựng `normalizer.py` và từ điển `lexicons/vi_toxic_lexicon_v1.json`.
+
+### [2026-12-31 15:57] — `P3-CR-FIX` (`AI` / `FE` / `BE` / `DOC`) — Vá toàn bộ 9 hạng mục Code Review độc lập cho `P3-QA-FIX` & `P3-07`
+- **Phạm vi / Tầng:** `AI` / `FE` / `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Blocker (`AI`):** Bổ sung route stub `POST /api/v1/moderate/multimodal` dùng `verify_internal_token` + `evaluate_content` tại `ai-service/app/main.py`, xuống dòng biểu thức `hmac.compare_digest(...)` dứt điểm lỗi `ruff E501`, và thêm 3 unit test mới (`401` token thiếu/sai, payload có `media_items` với `text` rỗng/whitespace/`None` và `text` độc hại) tại `ai-service/tests/test_main.py`.
+  - **Major (`AI` / `FE` / `DOC`):**
+    - Đồng bộ `ModerationResponse` (`ai-service/app/schemas.py`, `service.py`) theo `docs/04-api-contracts.md` Mục 9.4: bổ sung `lexicon_version = "vi-lexicon-base-stub"`, `source_scores` (`caption_or_text`, `ocr: None`, `visual_nsfw: None`, `visual_violence: None`) và chuẩn hóa `suggested_action` từ `"APPROVE"` → `"ALLOW"`.
+    - Sửa lỗi mất vĩnh viễn `canEdit` sau `HELD_FOR_REVIEW` → `PUBLISHED` qua SSE tại `frontend/src/lib/moderation-realtime.ts` (`canEdit: editable && isAuthor` cho cả bài viết và bình luận).
+    - Không kẹp `Retry-After` > `30s` trên `429` xuống `MAX_BACKOFF_MS` tại `SseProvider.tsx` (truyền thẳng `Retry-After` vào `scheduleReconnect` với trần an toàn `5` phút `MAX_RETRY_AFTER_MS`).
+    - Tách helper `redactSharedPostOnModerationEvent` dùng chung tại `moderation-realtime.ts` và áp dụng đồng nhất cho `FeedList.tsx`, `GroupFeed.tsx`, `app/profile/[username]/page.tsx` và `app/posts/[postId]/page.tsx`; cập nhật tiêu đề Mục 1 tại `docs/06-project-structure.md` thành `P3-01`–`P3-07`.
+  - **Minor (`FE` / `BE`):** Reset `lastConnectedAt`/`lastHeartbeatAt` khi `!canConnect` trong `SseProvider.tsx`; chỉ tự động gọi `chatApi.markConversationRead` trên SSE `dm.message_received` khi tab đang hiển thị (`document.visibilityState === "visible"`) tại `ChatWindow.tsx`; bổ sung comment tiếng Việt (`RULE-C01`) cho `handleAsyncRequestNotUsable` tại `GlobalExceptionHandler.java`.
+- **Tệp thay đổi chính:**
+  - `ai-service/app/main.py`, `ai-service/app/schemas.py`, `ai-service/app/service.py`, `ai-service/tests/test_main.py`
+  - `frontend/src/lib/moderation-realtime.ts`, `frontend/src/components/providers/SseProvider.tsx`, `frontend/src/features/feed/FeedList.tsx`, `frontend/src/features/groups/GroupFeed.tsx`, `frontend/src/app/profile/[username]/page.tsx`, `frontend/src/app/posts/[postId]/page.tsx`, `frontend/src/features/chat/ChatWindow.tsx`
+  - `backend/src/main/java/com/vikids/social/common/GlobalExceptionHandler.java`
+  - `docs/06-project-structure.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `ruff check app tests` tại `ai-service/`: **PASS (`0` lỗi)**.
+  - `pytest -v` tại `ai-service/`: **PASS (`11/11` tests)**.
+  - `mvnw.cmd test "-Dtest=GlobalExceptionHandlerTest"` & `"-Dtest=AiModerationClientTest"` tại `backend/`: **PASS (`2/2` & `8/8` tests)**.
+  - `npx tsc --noEmit` & `npm run build` tại `frontend/`: **PASS (`0` lỗi, `0` cảnh báo, `14/14` routes)**.
+- **Bước tiếp theo:**
+  - Rà soát tổng diff trên nhánh `feat/fe-p3-07-sse-hard-blur`, commit & mở PR merge vào `dev` để khép lại Chặng 3.
+
+### [2026-12-31 15:43] — `P3-07` (`FE`) — Tích hợp kênh Realtime SSE (`SseProvider` + `useSseEvents`, 1 kết nối/tab, Exponential Backoff), khởi tạo `HardBlurPlaceholder.tsx` và đồng bộ trạng thái kiểm duyệt & tin nhắn không cần F5
+- **Phạm vi / Tầng:** `FE` / `DOC`
+- **Đã hoàn thành:**
+  - **Tách nhánh công việc:** Tách nhánh `feat/fe-p3-07-sse-hard-blur` từ `dev` theo `docs/git-workflow.md`.
+  - **Hạ tầng Realtime SSE dùng chung (`SseProvider.tsx`, `useSseEvents.ts`, `endpoints.ts`, `types/events.ts`, `layout.tsx`):**
+    - Mở rộng `eventsApi.issueTicket()` (`POST /api/v1/events/ticket`, hỗ trợ `AbortSignal`) và `eventsApi.getStreamUrl(ticket)` (`GET /api/v1/events/stream?ticket=...` — tuyệt đối không gắn JWT trên URL theo `RULE-S04`, giữ alias cũ tương thích ngược).
+    - Xây dựng `SseProvider` (bọc bên trong `AuthProvider` tại `app/layout.tsx`) đảm bảo **mỗi tab trình duyệt chỉ giữ tối đa 1 kết nối `EventSource`** (tránh vượt trần `5` kết nối/user); chỉ kết nối khi phiên đăng nhập hợp lệ (`token` tồn tại & `user.status === "ACTIVE"`); lắng nghe đủ 6 sự kiện `connected`, `heartbeat`, `moderation.updated`, `dm.message_received`, `queue.item_updated`, `queue.item_assigned`.
+    - Cài đặt **Auto-Reconnect theo Exponential Backoff** (`1s → 2s → 4s → 8s → 16s → 30s` + jitter nhẹ `±15%`), đóng ngay `EventSource` cũ trong `onerror` để trình duyệt không retry lại one-time ticket đã tiêu thụ, luôn xin one-time ticket mới mỗi lần nối lại, tôn trọng `Retry-After` khi gặp `429`, tự nối lại nhanh khi sự kiện mạng `online` bật lại, và dừng reconnect + đóng sạch `EventSource`/`AbortController`/`setTimeout` ngay khi logout, đổi phiên, gặp `401`/`403` hoặc unmount.
+    - Xây dựng hook `useSseEvents(handlers)` lưu callback qua `useRef` để cập nhật handler mà không tạo lại kết nối SSE.
+  - **Khởi tạo component `HardBlurPlaceholder.tsx` dùng chung cho Bài viết & Chat (sẵn sàng mở rộng ở `P6-05`):**
+    - Trạng thái `HELD_FOR_REVIEW`: hiển thị khung mờ cứng thuần CSS với thông điệp *"Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra"* (hoặc biến thể thuần văn bản), **tuyệt đối không render thẻ `<img>` trỏ tới `/api/v1/media/{id}` và tuyệt đối không có nút "Nhấn để xem"** (`RULE-A05`, `RULE-S02`).
+    - Trạng thái `HIDDEN`: hiển thị thẻ *"Ảnh đã bị ẩn do vi phạm tiêu chuẩn an toàn"* (hoặc biến thể văn bản/tin nhắn) kèm nút/lối vào **Gửi kháng nghị** (`/me/moderation` hoặc callback `onAppealClick` cho `AppealModal` Chặng 5/6), đồng thời giữ nguyên cụm hành động cho người nhận (`recipientActions`: **Báo cáo** & **Chặn** trong chat).
+  - **Cập nhật Realtime không cần F5 trên toàn bộ bề mặt Social & Chat (`moderation-realtime.ts`):**
+    - `PostCard.tsx`: sử dụng `HardBlurPlaceholder` cho `HELD_FOR_REVIEW`/`HIDDEN` và tự động đóng ngay `lightbox`, form sửa bài và modal chia sẻ nếu bài vừa bị chuyển sang `HELD_FOR_REVIEW`/`HIDDEN` qua SSE.
+    - `FeedList.tsx` (`/`), `GroupFeed.tsx` (`/groups/[groupId]`), `app/profile/[username]/page.tsx`, `app/posts/[postId]/page.tsx` và `app/me/moderation/page.tsx`: nhận `moderation.updated` cập nhật tức thì badge `PUBLISHED_FLAGGED` (*Đã đăng (Có cảnh báo)*), chuyển ảnh bài `HIGH` sang `HardBlurPlaceholder` cho tác giả, gỡ ngay bài `HELD_FOR_REVIEW`/`HIDDEN`/`DELETED_BY_AUTHOR` (và vô hiệu hóa khung `sharedPost` nhúng bài gốc bị ẩn) khỏi Feed/Nhóm/Hồ sơ của người xem khác, đồng bộ bình luận trên trang Chi tiết và tự làm mới nền danh sách `/me/moderation` khi có mục mới lọt/rời bộ lọc đang chọn.
+    - `app/messages/page.tsx`, `ChatWindow.tsx`, `ConversationList.tsx`, `Navbar.tsx` & `unread-messages.ts`: nhận `dm.message_received` chèn tin nhắn mới tức thì có khử trùng theo `messageId`, tự đánh dấu đã đọc khi đang mở đúng phòng chat (`isChatVisible`), cập nhật `lastMessagePreview` + đưa phòng lên đầu + tăng `unreadCount` trên `ConversationList` & `Navbar` (đồng bộ `activeChatConversationId` tránh cộng đúp khi đang xem đúng phòng đó); nhận `moderation.updated` (`entityType === "DIRECT_MESSAGE"`) chuyển ảnh chat sang `HardBlurPlaceholder` / thẻ `HIDDEN` (đóng ngay lightbox nếu đang mở ảnh đó) hoặc tự khôi phục ảnh gốc khi `PUBLISHED` (kể cả khi phòng được mở lúc ảnh đang `HELD_FOR_REVIEW`).
+- **Tệp thay đổi chính:**
+  - `frontend/src/components/providers/SseProvider.tsx` *(mới)*
+  - `frontend/src/hooks/useSseEvents.ts` *(mới)*
+  - `frontend/src/components/ui/HardBlurPlaceholder.tsx` *(mới)*
+  - `frontend/src/lib/moderation-realtime.ts` *(mới)*
+  - `frontend/src/app/layout.tsx`, `frontend/src/lib/endpoints.ts`, `frontend/src/lib/types/events.ts`, `frontend/src/lib/unread-messages.ts`
+  - `frontend/src/features/feed/PostCard.tsx`, `frontend/src/features/feed/FeedList.tsx`, `frontend/src/features/groups/GroupFeed.tsx`
+  - `frontend/src/app/posts/[postId]/page.tsx`, `frontend/src/app/profile/[username]/page.tsx`, `frontend/src/app/me/moderation/page.tsx`
+  - `frontend/src/app/messages/page.tsx`, `frontend/src/features/chat/ChatWindow.tsx`, `frontend/src/features/chat/ConversationList.tsx`, `frontend/src/components/layout/Navbar.tsx`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `npx tsc --noEmit` tại `frontend/`: **PASS (`0` lỗi)**.
+  - `npm run build` tại `frontend/` (Next.js 15.2.4 — compile + ESLint + typecheck + 14 routes): **PASS (`0` lỗi, `0` cảnh báo)**.
+  - Quét guardrail trong `frontend/src/`: **`0` `any`**, **`0` `:8000`**, **`0` `:5432`**, **`0` `AI_SERVICE_TOKEN`**, duy nhất 1 `EventSource` tại `SseProvider.tsx` được đóng sạch trên mọi nhánh lỗi/logout/unmount, mọi `createObjectURL` đều ghép cặp `revokeObjectURL`, `HardBlurPlaceholder.tsx` không có thẻ `<img>` hay nút "Nhấn để xem".
+- **Bước tiếp theo:**
+  - Nghiệm thu toàn bộ Chặng 3 (Backend + AI Service + Frontend SSE/HardBlur), merge về `dev`, và chuẩn bị chuyển sang **Chặng 4 (`P4-01`)** — Chuẩn bị dữ liệu & huấn luyện mô hình NLP tiếng Việt (`ViSoBERT` vs `PhoBERT` vs `TF-IDF+SVM`).
+
+### [2026-12-31 15:36] — `P3-QA-FIX` (`AI` / `BE`) — Vá 2 lỗi Phiên 1 Nghiệm thu Chặng 3 (route `/api/v1/moderate/text` + schema `AiModerationPayload` tại `ai-service` và xử lý êm `AsyncRequestNotUsableException` cho SSE tại `GlobalExceptionHandler`) & Kiểm chứng live Tiêu chí 3a
+- **Phạm vi / Tầng:** `AI` / `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Lỗi #1 — AI Service (`ai-service/`):**
+    - Bổ sung route `POST /api/v1/moderate/text` tại `ai-service/app/main.py` dùng chung `verify_internal_token` và `evaluate_content`, giữ nguyên `POST /api/v1/moderate` làm alias tương thích ngược theo `docs/04-api-contracts.md` Mục 9.2 (dứt điểm lỗi HTTP 404 khi `ModerationWorker` gọi live).
+    - Mở rộng `ModerationRequest` tại `ai-service/app/schemas.py` (`ConfigDict(extra="ignore")`) tiếp nhận đầy đủ payload `AiModerationPayload` từ Spring Boot (`schema_version`, `entity_type`, `content_revision`, `parent_id`, `mentioned_user_ids`, `timestamp`, `context`, `media_items`) và cập nhật `ai-service/app/service.py` xử lý an toàn khi `text` rỗng/whitespace/`None` (bài chỉ ảnh).
+    - Cài `requirements-dev.txt` (`pytest`, `httpx`, `ruff`) vào `ai-service/.venv` và bổ sung 4 test mới trong `ai-service/tests/test_main.py` cho `POST /api/v1/moderate/text` (401 token thiếu/sai, payload Spring Boot `CLEAN` & `TOXIC`, và bài chỉ ảnh `text` rỗng/whitespace/`None`).
+  - **Lỗi #2 — Backend (`backend/`):**
+    - Bổ sung `@ExceptionHandler(AsyncRequestNotUsableException.class)` tại `GlobalExceptionHandler.java` (log mức `DEBUG`, trả `null` — không ghi JSON lên stream `text/event-stream`, loại bỏ hoàn toàn spam `ERROR Unhandled server exception` và `HttpMessageNotWritableException` khi client SSE ngắt kết nối đột ngột trên Tomcat).
+    - Bổ sung 2 unit/regression test mới trong `GlobalExceptionHandlerTest.java` (kiểm chứng trực tiếp handler và qua MockMvc với `Content-Type: text/event-stream`, xác nhận log ở mức `DEBUG`, 0 log `WARN`/`ERROR` và body rỗng).
+  - **Kiểm chứng live Tiêu chí 3a (Backend `:8080` profile `local`, `vikids.worker.polling-enabled=true` + AI Service `:8000` chạy đồng thời trên PostgreSQL 16 Docker):**
+    - Mở SSE thật cho `user1`, `mod1`, `admin`; đăng 1 bài lành mạnh (`LOW`) và 1 bài độc hại mức `HIGH` (`"Bạn thật là đồ ngu và ngu ngốc!"`, score `0.85`).
+    - Xác nhận AI Service trả `200 OK` cho cả 2 yêu cầu `POST /api/v1/moderate/text`, cả 2 `moderation_jobs` chốt `SUCCEEDED / APPLIED`, bài `LOW` giữ `PUBLISHED / NOT_REQUIRED`, bài `HIGH` chuyển `PUBLISHED_FLAGGED / QUEUED` (`priority_score = 60.00`), SSE phát đúng vai trò (`moderation.updated` cho `user1`, `queue.item_updated` đầy đủ cho `mod1`, tóm tắt không lộ `entityId`/`priorityScore` cho `admin`).
+    - Ngắt kết nối SSE đột ngột bằng TCP RST trong lúc Tomcat đẩy heartbeat → log Tomcat chỉ ghi `DEBUG` tại `GlobalExceptionHandler`, 0 `ERROR Unhandled server exception` và 0 `HttpMessageNotWritableException`.
+    - Tắt sạch server tạm và dọn sạch dữ liệu test trong PostgreSQL dev (giữ nguyên 5 tài khoản mẫu `DevDataSeeder`).
+- **Tệp thay đổi chính:**
+  - `ai-service/app/main.py`, `ai-service/app/schemas.py`, `ai-service/app/service.py`, `ai-service/tests/test_main.py`
+  - `backend/src/main/java/com/vikids/social/common/GlobalExceptionHandler.java`
+  - `backend/src/test/java/com/vikids/social/common/GlobalExceptionHandlerTest.java` *(mới)*
+  - `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\.venv\Scripts\python.exe -m pytest -v` tại `ai-service/`: **PASS (`8/8` tests — tăng +4 test mới)**.
+  - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **PASS (`255/255` tests, 0 failures, 0 errors, 0 skipped — tăng +2 test mới từ `GlobalExceptionHandlerTest`)**.
+  - Kiểm chứng live Tiêu chí 3a (`:8080` + `:8000` + PostgreSQL 16 Docker + SSE thật): **PASS 100%**.
+- **Bước tiếp theo:**
+  - `P3-07` `[FE]` — Tích hợp `useSseEvents` (Auto-Reconnect Exponential Backoff + xin one-time ticket mới) và khởi tạo `HardBlurPlaceholder.tsx` cập nhật realtime badge/khung mờ cứng trên Feed, Nhóm, `/me/moderation` và nhận tin nhắn chat mới.
+
+### [2026-12-31 14:35] — `P3-06` (`BE`) — Triển khai kênh Realtime SSE với **One-time SSE Ticket nguyên tử**, lọc sự kiện tách biệt 3 vai trò độc lập (`USER`/`MODERATOR`/`ADMIN`), giới hạn `5` kết nối/user, Heartbeat `25s` & nối hoàn chỉnh `ChatRealtimeDispatcher` + `ModerationRealtimeEventPublisher`
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Cấu hình SSE & Cache ngắn hạn (KHÔNG sửa Flyway `V1`–`V3`):**
+    - `CacheConfig.java`: bổ sung `CACHE_SSE_TICKETS = "sseTickets"` (`maximumSize = 20_000`, TTL `60s` theo `vikids.sse.ticket-ttl-seconds`).
+    - `ViKidsProperties.java` & `application.yml`: thêm nhóm cấu hình `vikids.sse.*` (`ticket-ttl-seconds: 60`, `max-connections-per-user: 5`, `heartbeat-interval-ms: 25000`, `heartbeat-enabled: true`, `emitter-timeout-ms: 1800000`), giữ tương thích ngược constructor cho unit test cũ; `TestWorkerDefaultsEnvironmentPostProcessor.java` tắt mặc định `vikids.sse.heartbeat-enabled=false` trên test classpath.
+  - **Cơ chế One-time SSE Ticket nguyên tử (`SseTicketService` & `SseController` — `RULE-S04`):**
+    - `POST /api/v1/events/ticket` (`@PreAuthorize("@permissionGuard.hasPermission('AUTH', 'READ')")`): xác nhận tài khoản `ACTIVE` + vai trò hợp lệ, sinh UUID ticket TTL `60s`, lưu `StoredSseTicket` (kèm `sourceTokenJti`, `issuedAt`, `expiresAt`) vào `CACHE_SSE_TICKETS`, trả `SseTicketResponse(ticket, expiresInSeconds)`.
+    - `GET /api/v1/events/stream?ticket=...` (`produces = text/event-stream`): tiêu thụ **đúng 1 lần nguyên tử** trên native Caffeine map (`asMap().remove(ticket)`) hoặc `ConcurrentMap.remove(ticket)` (fail-closed `IllegalStateException` kèm `TODO(P8)` cần Redis `GETDEL`/Lua script nguyên tử — tuyệt đối không rơi âm thầm xuống `get` + `evict`), kiểm tra `expiresAt`, đối chiếu `TokenBlacklistService` (`isTokenBlacklisted(sourceTokenJti)` & `isUserTokenRevoked(userId, issuedAt)`) và tái xác thực live qua `RbacPermissionService.getUserAuthSnapshot(userId)` (`status == ACTIVE`, đúng 1 vai trò khớp ticket, còn quyền `AUTH:READ`), fail-closed **`401 UNAUTHORIZED`** (trả JSON lỗi chuẩn kể cả khi client gửi `Accept: text/event-stream`), tuyệt đối không đặt JWT trên URL; gắn header `Cache-Control: no-cache` & `X-Accel-Buffering: no`.
+  - **`SseBroadcaster` — Registry an toàn luồng, phân luồng 3 vai trò độc lập (`RULE-S01`), Heartbeat & đóng kết nối tức thì:**
+    - Triển khai đồng thời `ChatRealtimeDispatcher.ChatMessageFanOutSink` và `ModerationRealtimeEventPublisher.ModerationRealtimeSink` (nâng cấp cả 2 dispatcher sang `orderedStream()` để hỗ trợ nhiều sink đồng thời không xung đột).
+    - Gắn callback `onCompletion`/`onTimeout`/`onError` trước khi đăng ký vào `connectionsByUser.compute(...)` để đóng cửa sổ race vòng đời; kiểm soát nguyên tử theo `userId` giới hạn cứng **tối đa `5` kết nối SSE đồng thời/user** (kết nối thứ 6 bị chặn **`429 TOO_MANY_REQUESTS`** kèm header `Retry-After: 30`), khóa `ReentrantLock` theo từng kết nối chống ghi đan xen và gửi `event: connected` khởi tạo; chuyển `lastDisconnectedAtByUser` sang Caffeine cache giới hạn kích thước (`5_000`) & TTL `1 giờ` chống rò rỉ bộ nhớ cho `USER`/`ADMIN`.
+    - **Phân luồng chặt theo `roleCode` từng kết nối:**
+      - `USER`: nhận `dm.message_received` (chỉ `eligibleRecipientIds`) và `moderation.updated` (`POST`/`COMMENT` cho tác giả; `DIRECT_MESSAGE` short-circuit ngay khi không có client online để tránh query DB thừa, còn khi có client online thì tra `conversation_participants` và loại trừ người bị `BLOCKED` 2 chiều với `ownerUserId` qua `PostCacheService.getBlockedUserIds`); tuyệt đối không nhận `queue.item_updated` hay `queue.item_assigned`.
+      - `MODERATOR`: nhận đầy đủ `queue.item_updated` (`entityId`, `priorityScore`, `riskTier`, `reviewStatus`, `claimedByReviewerId`, `updatedAt`) và `queue.item_assigned` đích danh (`sendQueueItemAssigned` sẵn sàng cho `P5-08`); tuyệt đối không nhận `dm.message_received` hay `moderation.updated`.
+      - `ADMIN`: chỉ nhận bản tóm tắt chỉ số hệ thống (`AdminSystemStatsSummarySsePayload`: `entityType`, `reviewStatus`, `riskTier`, `updatedAt` — không chứa `entityId`, `priorityScore`, `claimedByReviewerId`, nội dung hay chi tiết người dùng); tuyệt đối không nhận `queue.item_assigned`, `dm.message_received` hay `moderation.updated`.
+    - **Heartbeat & đóng kết nối tức thì:** `@Scheduled` mỗi `25s` gọi `sendHeartbeat()` phát `event: heartbeat` (`timestamp` UTC) và tự dọn ngay emitter lỗi `IOException`/`IllegalStateException`; cung cấp `disconnectUser(UUID userId)` (đóng ngay toàn bộ kết nối khi `SUSPENDED`, đã nối sau commit vào cả `RbacPermissionService.replaceEffectiveRole` khi đổi vai trò lẫn `AuthService.changePassword` khi đổi mật khẩu), cùng `getActiveConnectionCount`, `hasActiveConnection`, `getLastDisconnectedAt` (sẵn sàng cho `P5-08` phát hiện Moderator mất SSE quá `2–3 phút`) và `@PreDestroy shutdownAll()`.
+  - **Bộ kiểm thử mới (+14 test — nâng tổng lên `253` test trên PostgreSQL 16 thật):**
+    - `SseBroadcasterUnitTest` (`9` unit test): tiêu thụ ticket nguyên tử dưới 8 luồng đồng thời (cả Caffeine lẫn `ConcurrentMapCache`) + fail-closed `TODO(P8)` cho backend chưa nguyên tử + chặn `SUSPENDED`/đổi vai trò/`logout`/đổi mật khẩu/hết hạn thực sự theo `expiresAt` (mutable `Clock`), siết 5 kết nối tuần tự & đồng thời 10 luồng (`5` pass / `5` nhận `429` + `Retry-After`) & dọn lifecycle callbacks, short-circuit không query DB khi chưa có client online, lọc sự kiện tuyệt đối 3 vai trò (gồm `DIRECT_MESSAGE` loại trừ `BLOCKED` 2 chiều & JSON tóm tắt `ADMIN` không chứa `entityId`/`priorityScore`), `sendHeartbeat()` dọn kết nối `IOException`, cờ `heartbeat-enabled`, và `disconnectUser`.
+    - `SseRealtimeIntegrationTest` (`5` integration test end-to-end): `POST /events/ticket` (`401` Guest, `200` cả 3 vai trò) & `GET /events/stream` (dùng 1 lần nguyên tử, header `Cache-Control: no-cache` & `X-Accel-Buffering: no`, `401` khi dùng lại/thiếu/sai/hết hạn/`SUSPENDED`), chặn kết nối thứ 6 `429` + `Retry-After` & giải phóng slot, end-to-end wire format SSE thật nối `ChatService`/`ChatRealtimeDispatcher` + `ModerationWorker`/`ModerationRealtimeEventPublisher` + `queue.item_assigned` + `sendHeartbeat()` + ngắt SSE ngay khi `replaceEffectiveRole`, đóng kín vòng đời phiên (đổi vai trò giữa `issueTicket`–`consumeTicket` → `401`, `logout` → `401`, đổi mật khẩu → cắt ngay SSE thiết bị cũ & chặn `401` mọi ticket trước đó, hết hạn thực sự theo `expiresAt` còn trong cache → `401`), và kiểm chứng `DIRECT_MESSAGE` `moderation.updated` trong phòng `GROUP` chat loại trừ người bị `BLOCKED` 2 chiều (cả A chặn B lẫn B chặn A).
+    - Cập nhật `RbacStrictSeparationIntegrationTest` khớp hành vi fail-closed của `SseController` (`GET /events/stream?ticket=<real>` qua không cần Bearer, `ticket=test-ticket` → `401`).
+- **Tệp thay đổi chính:**
+  - `backend/src/main/java/com/vikids/social/realtime/SseDtos.java`, `SseTicketService.java`, `SseBroadcaster.java`, `SseController.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/config/CacheConfig.java`, `ViKidsProperties.java`
+  - `backend/src/main/resources/application.yml`
+  - `backend/src/main/java/com/vikids/social/auth/service/AuthService.java`, `RbacPermissionService.java`
+  - `backend/src/main/java/com/vikids/social/chat/service/ChatRealtimeDispatcher.java`
+  - `backend/src/main/java/com/vikids/social/moderation/service/ModerationRealtimeEventPublisher.java`
+  - `backend/src/test/java/com/vikids/social/TestWorkerDefaultsEnvironmentPostProcessor.java`
+  - `backend/src/test/java/com/vikids/social/auth/RbacStrictSeparationIntegrationTest.java`
+  - `backend/src/test/java/com/vikids/social/realtime/SseBroadcasterUnitTest.java`, `SseRealtimeIntegrationTest.java` *(mới)*
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **PASS (`253/253` tests, 0 failures, 0 errors, 0 skipped — tăng +14 test mới từ `SseBroadcasterUnitTest` [9] và `SseRealtimeIntegrationTest` [5], trong đó +5 test bổ sung ở đợt vá hardening)**.
+- **Bước tiếp theo:**
+  - `P3-07` `[FE]` — Tích hợp `useSseEvents` (Auto-Reconnect Exponential Backoff + xin one-time ticket mới) và khởi tạo `HardBlurPlaceholder.tsx` cập nhật realtime badge/khung mờ cứng trên Feed, Nhóm, `/me/moderation` và nhận tin nhắn chat mới.
+
+### [2026-12-31 13:36] — `P3-05` (`BE`) — Xây dựng **Policy Engine (`v1.0` — 5 mức)**, **`PriorityScoreService` (5 thực thể + Lớp 5)**, **Chống spam Lớp 3–4**, `PriorityScoreRefreshJob` & nối hoàn chỉnh vào `ModerationJobProcessor` + `/posts/{id}/view`
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Chính sách kiểm duyệt `PolicyConfig` & `PolicyEngine` (`policy_version = "v1.0"`, 5 mức `LOW`/`REVIEW`/`HIGH`/`CRITICAL`/`UNKNOWN`, KHÔNG sửa Flyway `V1`–`V3`):**
+    - `PolicyConfig`: quản lý `PolicySnapshot` bất biến trong `AtomicReference` (sẵn sàng cho Admin đọc/cập nhật ở `P5-04`) với đầy đủ ngưỡng văn bản/OCR (`0.35 / 0.70 / 0.90`), Visual Safety (`0.70 / 0.85`), trọng số `W_tier` (`75 / 70 / 60 / 25 / 25 / 25 / 15`), trần báo cáo `100` (`reportUnitWeight = 25`), hệ số view/age và tham số Lớp 3–5.
+    - `PolicyEngine`: thực thi thuần logic xác định theo `RULE-A01`, `RULE-A05`, `RULE-S07` cho cả 3 nhánh: (1) Văn bản thuần (`POST`/`COMMENT`), (2) Bài viết có ảnh (`worst-tier wins` qua `source_scores` & `extracted_media`: Visual Safety `>= 0.85` → `HIDDEN` + `NOT_REQUIRED`, Caption/OCR `>= 0.90` → `HELD_FOR_REVIEW` + `QUEUED`, Visual `0.70–0.85` / OCR `0.70–0.90` → khung mờ cứng `HELD_FOR_REVIEW` + `QUEUED`, ảnh sạch có caption `HIGH` → `PUBLISHED_FLAGGED` + `QUEUED`), và (3) `DIRECT_MESSAGE` (`RULE-S07`: tự quét ảnh `LOW`/`REVIEW`/`UNKNOWN` giữ `PUBLISHED` + `NOT_REQUIRED`, `HIGH` ảnh → `HELD_FOR_REVIEW` + `QUEUED` Cổng 1, `CRITICAL` ảnh → `HIDDEN` + `NOT_REQUIRED` [giữ `APPEALED` nếu đang kháng nghị]; DM bị `Report`/`Appeal` giữ hàng chờ và không dùng `PUBLISHED_FLAGGED`).
+  - **Chấm điểm ưu tiên theo tác động `PriorityScoreService`, nối `/posts/{id}/view` & chống đóng băng `age_minutes`:**
+    - Thực thi thống nhất công thức `W_tier + min(25 * effective_report_count, 100) + 10 * log2(view_count + 1) + min(age_minutes * 0.2, 20)` cho đủ **5 loại thực thể** (`POST`, `COMMENT` kế thừa `posts.view_count`, `DIRECT_MESSAGE` dùng `view_count = 0` & `COALESCE(MIN(reports.created_at), dm.created_at)`, `USER` & `GROUP` dùng `COALESCE(MIN(open reports.created_at), NOW())`, tuyệt đối không dùng `users.created_at` / `groups.created_at`).
+    - Lọc `effective_report_count` (Lớp 5): loại trừ reporter chưa đủ `minReporterAccountAgeHours` (`24h`) và reporter bị hạ trọng số `0` tại `CacheConfig.CACHE_FALSE_REPORTS` (`>= 5` lần trong `24h`, kèm helper `recordFalseReport`/`isFalseReporterPenalized` cho Chặng 5) cùng trần cứng `<= 100` điểm.
+    - Nối `priorityScoreService.recalculateForPostId(postId)` ngay trong `PostService.recordPostView(...)` (cập nhật cho cả bài viết và bình luận con đang trong hàng chờ) và xây dựng `PriorityScoreRefreshJob` (`@Scheduled` mỗi `5 phút`, chỉ quét mục `QUEUED`/`APPEALED` có `age_minutes < 100`, tắt mặc định trong test classpath qua `TestWorkerDefaultsEnvironmentPostProcessor`).
+  - **Chống spam Lớp 3 & Lớp 4 trên Spring Cache (`SpamStrikeAndAggregationService`, 0 bảng DB mới):**
+    - **Lớp 3 (`recordStrike`):** lưu danh sách timestamp vi phạm 24h nguyên tử trên `CACHE_SPAM_STRIKES`; `>= 3` trong `30 phút` đặt cooldown `15 phút` (`429` + `Retry-After` cho ghi nội dung/upload ảnh, vẫn đọc Feed bình thường); `>= 5` trong `24 giờ` nâng cooldown lên `2 giờ` (không bao giờ rút ngắn cooldown dài hơn tại `RateLimitFilter.setUserCooldown`), khóa `users` `FOR UPDATE` trong `PROPAGATION_REQUIRES_NEW`, đẩy `users.review_status = 'QUEUED'`, tính lại `priority_score`, ghi `audit_logs` (`USER_ESCALATED_STRIKE_THRESHOLD`) và kích hoạt `ModerationAutoAssignService`.
+    - **Lớp 4 (`checkAndAggregateSpamUser`):** đếm tổng mục đang `QUEUED` của `userId` trên `posts` + `comments` + `direct_messages`; khi `>= 5` mục → đẩy `users.review_status = 'QUEUED'`, nâng/tính lại `priority_score` có trần, ghi `audit_logs` (`USER_ESCALATED_SPAM_QUEUE`) và kích hoạt `ModerationAutoAssignService`.
+  - **Hook Auto-Dispatch, sự kiện Realtime SSE & tích hợp `ModerationJobProcessor`:**
+    - Tạo `ModerationAutoAssignService` (no-op có log debug ở Chặng 3, nối thật ở `P5-08`) và `ModerationRealtimeEventPublisher` (`ModerationUpdatedEvent` & `QueueItemUpdatedEvent` khớp payload `docs/04` Mục 8, chạy `@Async("moderationEventExecutor")` + `@TransactionalEventListener(AFTER_COMMIT)` kèm cổng cắm `ModerationRealtimeSink` cho `P3-06`).
+    - Nối toàn bộ vào `ModerationJobProcessor.applyPolicyDecisionHook(...)` trên đúng thực thể đã khóa `FOR UPDATE` (`visibility_status`, `review_status`, `risk_tier`, `policy_version = "v1.0"`, `priority_score`, `audit_logs` `AI_POLICY_APPLIED`, evict `CACHE_POST_DETAILS`, phát sự kiện SSE và chạy Lớp 3–4 + Auto-Assign trong `TransactionSynchronization.afterCommit()`); thay thế hàm `computeUnknownPriorityScore` tạm thời ở nhánh `FAILED_PERMANENTLY` bằng `PriorityScoreService` thống nhất.
+  - **Vá lỗi sau phiên Code Review độc lập cho `P3-05` (`B1`–`B3`, `Major 1`–`3`, `Minor`):**
+    - **`PolicyEngine` (`B1`):** sửa nhánh `REVIEW` trong `evaluatePostOrComment` để luôn hạ `PUBLISHED_FLAGGED → PUBLISHED` + `QUEUED` sau khi tác giả sửa bài theo `docs/02-business-flows.md` Mục 5, kích hoạt `shouldNotifyModerationUpdated = true` gỡ badge cảnh báo qua SSE.
+    - **`ModerationRealtimeEventPublisher` & `ModerationJobProcessor` (`B2`):** gỡ `priorityScore` khỏi `ModerationUpdatedSsePayload` (đúng 8 trường chuẩn `docs/04-api-contracts.md` Mục 8, không rò rỉ điểm hàng chờ/tín hiệu `report_count` cho `USER`); giữ `priorityScore` riêng trên `QueueItemUpdatedSsePayload` cho `MODERATOR`.
+    - **`PriorityScoreRefreshJob` (`B3` + `Major 1`):** thêm rào `AND review_status IN ('QUEUED', 'APPEALED')` / `AND review_status = 'QUEUED'` vào cả 5 câu `SQL_UPDATE_*_SCORE` chống ghi đè mục vừa `RESOLVED`; nới cửa sổ đệm tối thiểu `ageCap + 15 phút` để mục vừa vượt mốc `100 phút` giữa 2 chu kỳ vẫn chạm đúng trần `20.0`; tối ưu `SQL_FIND_AGING_USERS` / `SQL_FIND_AGING_GROUPS` bằng `JOIN LATERAL` chỉ chọn mục có báo cáo `OPEN` trong cửa sổ cần tăng tuổi & tie-break theo `MIN(reports.created_at) ASC`; bảo toàn điểm cộng gom ca spam Lớp 4 trong `refreshUsers` bằng `Math.max(row.currentScore(), computedScore)` kể cả khi `USER` có báo cáo `OPEN`.
+    - **Dọn claim & report mồ côi khi ảnh `CRITICAL` tự xóa mềm (`Major 2`):** trong cùng `@Transactional` Pha 3 của `ModerationJobProcessor` (`POST` & `DIRECT_MESSAGE`), khi `PolicyDecision` trả `HIDDEN + NOT_REQUIRED`, tự động xóa `moderation_claims` và đóng `reports` `OPEN → RESOLVED` để bảo toàn Zero-Human-Eyes.
+    - **Cô lập lỗi `afterCommit`, phát SSE `queue.item_updated` cho `USER` & chống spam `audit_logs` Lớp 3–4 (`Major 3`):** bọc `try/catch` độc lập có log cảnh báo cho từng tác vụ trong `runAfterCommit`, chuẩn hóa `shouldCheckSpamQueue = newlyEnteredQueued` và thống nhất `hasOpenReportOrAppeal` (`status = 'OPEN'`) cho cả `DIRECT_MESSAGE`; tại `SpamStrikeAndAggregationService`, bảo vệ `USER` đang `UNDER_REVIEW` (không ghi đè/không spam audit/auto-assign), bỏ qua ghi `audit_logs` thừa khi đã `QUEUED` & điểm không đổi (chỉ ghi 1 lần tại mốc vượt ngưỡng 5 strike nếu Lớp 4 gom trước) và phát `queue.item_updated` (`riskTier = null`) khi `USER` leo thang hàng chờ.
+    - **Tối ưu truy vấn lượt xem (`Minor`):** `PriorityScoreService.recalculateForPostId` trả `OptionalLong` (`view_count` mới nhất) để `PostService.recordPostView` tái sử dụng trực tiếp, bỏ 1 truy vấn `findViewCountById` thừa.
+  - **Bộ kiểm thử mới (+77 test — nâng tổng lên `239` test trên PostgreSQL 16 thật):** `PolicyEngineUnitTest` (`51` unit test), `PriorityScoreAndSpamUnitTest` (`16` unit test) và `PolicyAndPriorityIntegrationTest` (`10` integration test end-to-end phủ đủ cache eviction cho `COMMENT CRITICAL`, dọn claim/report ảnh `CRITICAL`, `PriorityScoreRefreshJob` trên cả 5 thực thể vượt mốc `100p`, rollback Pha 3 không tạo strike/SSE, payload 8 trường `moderation.updated` và `queue.item_updated` cho `USER` Lớp 3–4).
+- **Tệp thay đổi chính:**
+  - `backend/src/main/java/com/vikids/social/moderation/policy/PolicyConfig.java`, `PolicyEngine.java`, `PriorityScoreService.java`, `PriorityScoreRefreshJob.java`, `SpamStrikeAndAggregationService.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/moderation/service/ModerationAutoAssignService.java`, `ModerationRealtimeEventPublisher.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/moderation/worker/ModerationJobProcessor.java`
+  - `backend/src/main/java/com/vikids/social/post/PostService.java`
+  - `backend/src/main/java/com/vikids/social/user/UserRepository.java`
+  - `backend/src/main/java/com/vikids/social/config/AsyncSchedulingConfig.java`, `RateLimitFilter.java`, `ViKidsProperties.java`
+  - `backend/src/main/resources/application.yml`
+  - `backend/src/test/java/com/vikids/social/TestWorkerDefaultsEnvironmentPostProcessor.java`
+  - `backend/src/test/java/com/vikids/social/moderation/PolicyEngineUnitTest.java`, `PriorityScoreAndSpamUnitTest.java`, `PolicyAndPriorityIntegrationTest.java` *(mới)*
+  - `backend/src/test/java/com/vikids/social/moderation/ModerationWorkerIntegrationTest.java`, `StaleAndHumanDecisionGuardIntegrationTest.java`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **PASS (`239/239` tests, 0 failures, 0 errors, 0 skipped — tăng +77 test mới so với `P3-04`, gồm +8 test bổ sung sau phiên vá code review độc lập)**.
+- **Bước tiếp theo:**
+  - `P3-06` `[BE]` — Triển khai kênh Realtime SSE với One-time SSE Ticket (`POST /api/v1/events/ticket`, `GET /api/v1/events/stream?ticket=...`), Heartbeat `25–30s`, giới hạn `5` kết nối/user và nối `SseBroadcaster` vào `ModerationRealtimeSink` & `ChatMessageFanOutSink`.
+
+### [2026-12-31 12:02] — `P3-04` (`BE`) — Hoàn thiện **Stale Revision & Human Decision Guard** 3 chốt (`StaleModerationGuard`, `LockedModerationTarget`, thứ tự khóa chống deadlock `RULE-C01`)
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Chuẩn hóa 3 chốt Stale Revision & Human Decision Guard (`RULE-A03` — KHÔNG sửa Flyway `V1`–`V3`):**
+    - **Chốt 1 (Enqueue / Supersede):** `ModerationJobRepository.supersedePendingJobsForOlderRevisions` và `supersedePendingJobsUpToRevision` đồng bộ làm sạch `j.lastError = NULL` cùng `claimToken`/`leaseUntil`/`nextRetryAt` khi chuyển các job `QUEUED`/`RETRY_WAIT` sang `SUCCEEDED`/`STALE_IGNORED`, đồng nhất với `ModerationJobProcessor.markJobStaleIgnoredInternal` và tuyệt đối không chạm dòng `PROCESSING`.
+    - **Chốt 2 (Pre-AI Guard ở Pha 2):** Tập trung logic đánh giá stale về nguồn chân lý duy nhất `StaleModerationGuard.evaluateStaleReason` theo thứ tự ưu tiên `DELETED_BY_AUTHOR` (`DELETED_OR_MISSING`) → lệch `expected_decision_version` (`HUMAN_DECISION_OVERRIDDEN`) → lệch `content_revision` (`REVISION_MISMATCH`); mở rộng `ModerationDtos` (`StaleReason` + `BuiltModerationContext.staleReason`), `ContextBuilderService` và `ModerationWorker` để chốt ngay `SUCCEEDED`/`STALE_IGNORED` mà không gọi HTTP sang AI Service (`0` lời gọi AI, `0` bản ghi `ai_analyses`).
+    - **Chốt 3 (Phase 3 Guard nguyên tử có khóa `FOR UPDATE`):** `ModerationJobProcessor` khóa xác nhận `moderation_jobs (PROCESSING, claim_token)` rồi gọi `StaleModerationGuard.lockAndEvaluate(job)` khóa thực thể đích (`POST`, `COMMENT`, `DIRECT_MESSAGE`) đúng 1 lần bằng `FOR UPDATE` trước khi ghi `ai_analyses`, chạy hook chính sách hay xử lý lỗi/thu hồi lease (`completeSuccess`, `recordFailure`, `recoverExpiredLeases`); mọi job stale sau lỗi hoặc quá lease kết thúc ngay `SUCCEEDED`/`STALE_IGNORED` (`last_error = NULL`), không tăng `attempts`, không đẩy `RETRY_WAIT`/`FAILED_PERMANENTLY`, không sinh `AI_MODERATION_FAILED` giả và bảo toàn 100% quyết định của Moderator.
+  - **`LockedModerationTarget` & điểm nối sạch cho `P3-05`:** Tạo sealed interface `LockedModerationTarget` (`PostTarget`, `CommentTarget`, `DirectMessageTarget`) và hook `ModerationJobProcessor.applyPolicyDecisionHook(job, lockedTarget, analysis, response, now)` truyền thẳng thực thể đã khóa `FOR UPDATE` sang `P3-05` (`PolicyEngine v1.0` & `PriorityScoreService`), loại bỏ TOCTOU và tránh truy vấn lặp DB.
+  - **Chốt bất biến thứ tự khóa chống deadlock (`RULE-C01`):** Ghi rõ ràng buộc trên `ModerationJobProcessor`, `StaleModerationGuard`, `PostRepository` và `CommentRepository` (Pha 3 luôn khóa `moderation_jobs (status = 'PROCESSING')` trước rồi mới khóa thực thể đích `FOR UPDATE`, nên mọi luồng khóa thực thể đích trước như `PATCH`/`DELETE`/Moderator `decision`/`SUSPEND_USER` tuyệt đối chỉ cập nhật `moderation_jobs` ở `QUEUED`/`RETRY_WAIT`, cấm khóa hoặc cập nhật dòng `PROCESSING`); `recoverExpiredLeases` sắp xếp danh sách job quá lease theo `(entityType, entityId)` để các luồng thu hồi đồng thời luôn khóa thực thể đích theo cùng một thứ tự toàn phần.
+  - **Bổ sung bộ kiểm thử tích hợp `StaleAndHumanDecisionGuardIntegrationTest` (`11` test trên PostgreSQL 16 thật):** Phủ đầy đủ Pre-AI Guard (`POST`, `COMMENT`, `DIRECT_MESSAGE`), In-Flight `PATCH` thật nâng `content_revision` 1 → 2 (`POST` & `COMMENT`), In-Flight Human Decision (`decision_version`) & `DELETED_BY_AUTHOR` trên cả 3 loại thực thể, In-Flight lỗi AI (`recordFailure`) & thu hồi lease quá hạn (`recoverExpiredLeases`) không đẩy retry/fallback hay sinh `AI_MODERATION_FAILED` giả, bảo vệ `claim_token` lệch (`CLAIM_LOST`), và kiểm thử đa luồng (`CyclicBarrier`) không deadlock & nhất quán dữ liệu giữa `PostService.updatePost`/`CommentService.updateComment`/`PostService.deletePost` với `completeSuccess`/`recordFailure` cùng 2 luồng `recoverExpiredLeases` chạy song song trên các thực thể đích giao nhau.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/java/com/vikids/social/moderation/worker/LockedModerationTarget.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/moderation/worker/StaleModerationGuard.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/moderation/worker/ModerationJobProcessor.java`, `ModerationWorker.java`, `ContextBuilderService.java`
+  - `backend/src/main/java/com/vikids/social/moderation/ModerationDtos.java`
+  - `backend/src/main/java/com/vikids/social/moderation/repository/ModerationJobRepository.java`
+  - `backend/src/main/java/com/vikids/social/post/PostRepository.java`
+  - `backend/src/main/java/com/vikids/social/comment/repository/CommentRepository.java`
+  - `backend/src/test/java/com/vikids/social/moderation/StaleAndHumanDecisionGuardIntegrationTest.java` *(mới)*
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **PASS (`162/162` tests, 0 failures, 0 errors, 0 skipped — tăng +11 test tích hợp mới từ `StaleAndHumanDecisionGuardIntegrationTest`)**.
+- **Bước tiếp theo:**
+  - `P3-05` `[BE]` — Xây dựng `PolicyEngine` (`policy_version = "v1.0"`, 5 mức `risk_tier`) và `PriorityScoreService` tại `moderation/policy/`, nối vào `ModerationJobProcessor.applyPolicyDecisionHook` & `POST /api/v1/posts/{postId}/view`.
+
+### [2026-12-30 16:04] — `P3-03` (`BE`) — Xây dựng `ModerationWorker` 3 pha tách biệt Transaction, `ModerationJobProcessor`, HTTP Keep-Alive Pool, `AiAnalysisEntity`, Retry Backoff `5s → 15s → 30s`, Lease Recovery & Circuit-Breaker nhẹ
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Cấu hình cô lập tài nguyên & Shutdown an toàn (`RULE-P01` — KHÔNG sửa Flyway `V1`–`V3`):**
+    - `application.yml` & `ViKidsProperties.java`: bổ sung `spring.lifecycle.timeout-per-shutdown-phase: 30s`, cấu hình `spring.datasource.hikari` (`pool-name: vikids-hikari-pool`, `maximum-pool-size: 20`, `minimum-idle: 5`, `connection-timeout: 10000`, `idle-timeout: 300000`, `max-lifetime: 1800000`) và nhóm cấu hình `vikids.worker.*` (`polling-enabled`, `poll-delay-ms`, `batch-size`, `lease-seconds`, `lease-recovery-delay-ms`, `max-attempts` — ghi chú rõ là số lần retry sau lần chạy đầu tương ứng 3 mốc `5s → 15s → 30s`, `circuit-breaker-failure-threshold`, `max-poll-backoff-seconds`).
+    - `WebConfig.java`: nâng cấp `aiRestClient` từ `SimpleClientHttpRequestFactory` sang JDK 21 `java.net.http.HttpClient` (`HTTP_1_1` Keep-Alive Pool) + `JdkClientHttpRequestFactory` (`connectTimeout = 3s`, `readTimeout = 15s–60s`).
+    - `AsyncSchedulingConfig.java`: bổ sung bounded `MODERATION_WORKER_EXECUTOR` (`core=2`, `max=4`, `queueCapacity=64`, `AbortPolicy`, graceful shutdown `25s`, propagate MDC `requestId`) và `ThreadPoolTaskScheduler` (`poolSize=4`, graceful shutdown `15s`) để các tác vụ `@Scheduled` không khóa chéo với `OrphanMediaCleanupJob`.
+    - `TestWorkerDefaultsEnvironmentPostProcessor.java` + `src/test/resources/META-INF/spring.factories`: tắt mặc định `vikids.worker.polling-enabled=false` trên test classpath (cả profile `local` lẫn `prod-verify`) mà không shadow `application-local.yml`.
+  - **Nâng cấp `AiModerationClient` & mở rộng `ModerationDtos` (khớp `docs/04` Mục 9.2–9.4):**
+    - Bổ sung `AiAdvisoryResponse`, `AiTargetEvidenceDto`, `AiSourceScoresDto`, `AiVisualSafetyDto`, `AiExtractedMediaDto`.
+    - Giữ tương thích ngược cho `ModerationPreviewController` & `HealthController`; thêm `moderateText` (`/api/v1/moderate/text`), `moderateMultimodal` (`/api/v1/moderate/multimodal`), `moderate(payload, multimodal)` kèm bắt buộc `Authorization: Bearer` + `X-Request-Id` và kiểm tra **fail-closed** (`decision_authority == "advisory"`, `toxicity_score` & `source_scores` thuộc `[0.0, 1.0]`, bắt buộc có `model_version`/`ai_label`/`suggested_action` — `RULE-A01`).
+  - **Tạo `AiAnalysisEntity`/`AiAnalysisRepository` & truy vấn nguyên tử `ModerationJobRepository`/`DirectMessageRepository`:**
+    - `AiAnalysisEntity` append-only (`RULE-A06`, gắn thêm `@org.hibernate.annotations.Immutable` khóa ở tầng Hibernate) khớp 100% schema `V1` + `V2` (`ddl-auto=validate`), lưu `source_scores_json` (JSONB object) & `signals_json` (JSONB array).
+    - `ModerationJobRepository`: bổ sung `claimNextBatchForUpdateSkipLocked`, `findExpiredProcessingJobsForUpdateSkipLocked`, `findProcessingByIdAndClaimTokenForUpdate` (`FOR UPDATE SKIP LOCKED` / khóa dòng xác nhận `claim_token` — `RULE-D04`).
+    - `DirectMessageRepository`: bổ sung `findByIdForUpdate` (`PESSIMISTIC_WRITE`) và `findEarliestOpenReportCreatedAt` tính `age_minutes` theo `docs/02` Mục 5.2.
+  - **Triển khai `ModerationJobProcessor` & `ModerationWorker` tách hoàn toàn 3 pha:**
+    - **Pha 1 (Short TX):** Claim tối đa `min(batch-size, slot rảnh)` bằng `FOR UPDATE SKIP LOCKED`, cấp `claim_token` + `lease_until = now + leaseSeconds`, đặt `PROCESSING`.
+    - **Pha 2 (Ngoài DB TX trên `MODERATION_WORKER_EXECUTOR`):** Gắn `MDC.put("requestId", job.requestId)`, gọi `ContextBuilderService.buildContext(job)` (chốt ngay `STALE_IGNORED` không gọi AI nếu thực thể mất / `DELETED_BY_AUTHOR` / stale) và gọi `AiModerationClient` hoàn toàn ngoài DB transaction.
+    - **Pha 3 (Short TX):** Khóa xác nhận `PROCESSING` + khớp `claim_token` (chặn ghi đè nếu lease đã bị thu hồi); **luôn lấy mốc thời gian thực mới SAU khi kết thúc gọi HTTP AI ở Pha 2** trong runtime (`scheduledPoll()`/`pollAndDispatch()`/`pollOnceAndAwait()` truyền `now = null` vào `processClaimedJob` thay vì mốc trước Pha 2, tránh `next_retry_at` và `nextPollAllowedAt` hết hạn ngay sau read timeout, vẫn giữ truyền `t0` cố định trong test); lưu append-only `ai_analyses` (`UNIQUE(job_id)`), chừa điểm nối sạch cho `P3-04` (Stale Guard) và `P3-05` (`PolicyEngine`), chuyển `SUCCEEDED`/`APPLIED`; khi lỗi tạm thời tăng `attempts`, backoff **`5s → 15s → 30s`** (`RETRY_WAIT`), hết lượt chuyển **`FAILED_PERMANENTLY`** (`outcome = FAILED`) kèm fallback an toàn Publish-First (giữ nguyên `PUBLISHED` không ẩn oan, `risk_tier = UNKNOWN`, `review_status = QUEUED` cho `POST`/`COMMENT`, **evict cache `postDetails` sau commit qua `PostCacheService` + `TransactionSynchronization.afterCommit`** trong `applyPostFallback`, giữ `RULE-S07` `NOT_REQUIRED` cho ảnh chat tự quét & `QUEUED` cho DM có `Report`/`Appeal`, tính `priority_score` với `W_tier = 15` và **giữ nguyên `W_tier = 70.0` khi `review_status = APPEALED`** cho cả `POST`/`COMMENT`/`DIRECT_MESSAGE`, bình luận kế thừa `posts.view_count`, ghi `audit_logs` `actor_role = 'SYSTEM'`, `event_type = 'AI_MODERATION_FAILED'`).
+    - Tác vụ định kỳ `recoverExpiredLeases` thu hồi job `PROCESSING` quá `lease_until` qua đúng vòng đời retry/fallback, và **circuit-breaker nhẹ** giãn chu kỳ poll (`5s → 15s → 30s → 60s`) khi `ai-service` lỗi liên tiếp `>= threshold` lần rồi reset về `0` khi thành công.
+  - **Bổ sung bộ kiểm thử (`21` test mới — `AiModerationClientTest` `8` unit test + `ModerationWorkerIntegrationTest` `13` kịch bản tích hợp trên PostgreSQL 16 thật):**
+    - `AiModerationClientTest` (`8` unit test): Bearer token + `X-Request-Id`, định tuyến text/multimodal + parse `extracted_media`, fail-closed `decision_authority != 'advisory'` & `toxicity_score` ngoài `[0, 1]`, HTTP 5xx (`retryable = true`), HTTP 400/422 (`retryable = false`), `ResourceAccessException`/timeout (`retryable = true`) và fallback `X-Request-Id` từ `MDC` khi `payload.requestId()` null/rỗng.
+    - `ModerationWorkerIntegrationTest` (`13` integration test): chạy trên `mod-worker-*` và `TransactionSynchronizationManager.isActualTransactionActive() == false` lúc gọi AI, `FOR UPDATE SKIP LOCKED` song song không trùng job, lưu JSONB array/object trong `ai_analyses`, đủ mốc retry backoff `5s → 15s → 30s` → `FAILED_PERMANENTLY` cho `POST`/`COMMENT`/`DIRECT_MESSAGE` (đủ `RULE-S07`), thu hồi lease quá hạn & bảo vệ `claim_token` cũ (`CLAIM_LOST`), circuit-breaker backoff & reset, `DELETED_BY_AUTHOR` → `STALE_IGNORED` không gọi AI, **mốc thời gian thực sau Pha 2 cho `next_retry_at` & `nextPollAllowedAt`**, **evict cache `postDetails` sau commit khi fallback `POST`**, **giữ trọng số `W_tier = 70.0` cho `POST`/`COMMENT`/`DIRECT_MESSAGE` đang `APPEALED`**, **nhánh `hasMediaResolutionError` ghi nhận thất bại không làm tăng `consecutiveAiFailures`**, và **nhánh Stale Guard ở Pha 3 (`content_revision` / `decision_version` đổi giữa chừng khi AI đang chạy → `STALE_IGNORED`, không ghi `ai_analyses` và không ghi đè thực thể)**.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/resources/application.yml`
+  - `backend/src/main/java/com/vikids/social/config/ViKidsProperties.java`, `WebConfig.java`, `AsyncSchedulingConfig.java`
+  - `backend/src/main/java/com/vikids/social/moderation/ModerationDtos.java`
+  - `backend/src/main/java/com/vikids/social/moderation/entity/AiAnalysisEntity.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/moderation/repository/AiAnalysisRepository.java` *(mới)*, `ModerationJobRepository.java`
+  - `backend/src/main/java/com/vikids/social/moderation/worker/AiModerationClient.java`, `ModerationJobProcessor.java` *(mới)*, `ModerationWorker.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/chat/repository/DirectMessageRepository.java`
+  - `backend/src/test/java/com/vikids/social/TestWorkerDefaultsEnvironmentPostProcessor.java` *(mới)*, `backend/src/test/resources/META-INF/spring.factories` *(mới)*
+  - `backend/src/test/java/com/vikids/social/moderation/AiModerationClientTest.java` *(mới)*, `ModerationWorkerIntegrationTest.java` *(mới)*
+  - `backend/src/test/java/com/vikids/social/common/ProfanityMaskerTest.java`, `media/ImageCompressionServiceTest.java`, `media/LocalMediaStorageServiceTest.java`, `media/MediaServiceTest.java`, `media/OrphanMediaCleanupJobTest.java`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **PASS (`151/151` tests, 0 failures, 0 errors, 0 skipped — tăng +21 test mới từ `P3-03`: `8` unit test trong `AiModerationClientTest` và `13` integration test trong `ModerationWorkerIntegrationTest`)**.
+- **Bước tiếp theo:**
+  - `P3-04` `[BE]` — Triển khai **Stale Revision & Human Decision Guard** (lệch `content_revision` hoặc `expected_decision_version` → đánh dấu `outcome = STALE_IGNORED`, tuyệt đối không ghi đè).
+
+### [2026-12-30 15:40] — `P3-02` (`BE`) — Xây dựng `ContextBuilderService`, bộ DTO nội bộ `snake_case` & truy vấn gom ngữ cảnh tối ưu (chốt cứng `RULE-S07`, `RULE-S01` & `RULE-A06`)
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Mở rộng bộ DTO nội bộ `snake_case` tại `moderation/ModerationDtos.java` (khớp `docs/04` Mục 9.2–9.3, giữ nguyên tương thích ngược `ModerationPreviewController`):**
+    - Giữ nguyên `PreviewRequest`, `AiModerationRequest`, `AiModerationResponse`.
+    - Bổ sung `AiModerationPayload`, `AiContextDto`, `AiContextCommentDto`, `AiContextMessageDto`, `AiMediaItemDto` (đầy đủ `@JsonProperty` `snake_case`: `schema_version = "1.0"`, `request_id`, `entity_type`, `content_id`, `content_revision`, `text`, `author_id`, `parent_id`, `parent_text`, `mentioned_user_ids`, `timestamp`, `context`, `media_items`) và wrapper `BuiltModerationContext` (`payload`, `multimodal`, `hasMediaResolutionError`, `revisionMismatch`, `decisionVersionMismatch`, `currentContentRevision`, `currentDecisionVersion`, `currentVisibilityStatus`, `hasReportOrAppeal`, `isStale()`) phục vụ `P3-03`–`P3-05`.
+  - **Bổ sung các truy vấn tối ưu chống N+1 ở tầng Repository (KHÔNG sửa Flyway `V1`–`V3`):**
+    - `PostRepository`: thêm `PostContextProjection` & `findContextById` (không `JOIN profiles`/không nạp `JSONB` theo `RULE-P01`).
+    - `CommentRepository`: thêm `CommentContextProjection`, `findContextById` (nạp trực tiếp bình luận cha kể cả khi nằm ngoài cửa sổ 15 tin) và `findRecentContextComments` (tận dụng `idx_comments_post`, lọc `id <> target`, `visibility_status <> 'DELETED_BY_AUTHOR'`, `created_at <= target.created_at`, `LIMIT 16` để vừa lấy tối đa 15 bình luận gần nhất vừa xác định `complete`).
+    - `DirectMessageRepository`: thêm `DirectMessageContextProjection`, `existsReportOrAppealForDirectMessage` (1 truy vấn `EXISTS` trên `reports` & `appeals` chốt cứng `RULE-S07`) và `findRecentContextMessages` (tận dụng `idx_dm_conversation_created`, `LIMIT 11` lấy tối đa 10 tin nhắn gần nhất trước/bằng mục tiêu, bỏ `DELETED_BY_AUTHOR`).
+    - `UserRepository`: thêm `UserMentionProjection` & `findActiveUserIdsByLowerUsernames` giải hàng loạt `@mention` trong 1 batch query duy nhất — **chỉ ánh xạ tài khoản `ACTIVE` mang đúng vai trò `USER` (`EXISTS role_code = 'USER'` và `NOT EXISTS role_code <> 'USER'`) theo `RULE-S01`**, không giải `MODERATOR`/`ADMIN`.
+    - `MediaStorageService` & `LocalMediaStorageService`: bổ sung `resolveLocalPath(storagePath)` tái sử dụng `resolveSafePath` (chặn tuyệt đối Path Traversal `../`, đường dẫn tuyệt đối/root-anchored, ký tự NUL, symlink và **kiểm tra `Files.isRegularFile(..., NOFOLLOW_LINKS)` khi tệp tồn tại trên đĩa** để chặn thư mục) nhằm dựng `local_path` an toàn cho `AiMediaItemDto`.
+  - **Triển khai `moderation/worker/ContextBuilderService.java` (`@Transactional(readOnly = true)`):**
+    - Tuyệt đối **không** dùng `ProfanityMasker` (`RULE-A06`) trên mọi văn bản gửi AI (`text`, `post_text`, `parent_text`, `recent_comments[].text`, `recent_messages[].text`).
+    - Trích `@mention` bằng regex chặt `(?<![\p{L}\p{N}_])@([a-zA-Z0-9._-]{3,30})` (chặn email, hỗ trợ hoa/thường hỗn hợp, xử lý dấu `.` cuối câu, khử trùng theo thứ tự xuất hiện, giới hạn tối đa `20` mention) và giải batch 1 query.
+    - Xử lý đủ 3 nhánh `POST` (caption nguyên bản, `@mention`, `media_items` & bài gốc `shared_post`), `COMMENT` (bài gốc `post_id`/`post_text`, bình luận cha `parent_id`/`parent_text` kể cả ngoài cửa sổ 15 tin, tối đa `15` `recent_comments` theo `created_at ASC`) và `DIRECT_MESSAGE` (cả `DIRECT` & `GROUP`, chốt cứng `RULE-S07`: `recent_messages = []` khi chưa có `Report`/`Appeal`; mở tối đa `10` `recent_messages` theo `created_at ASC` kèm `has_media` khi có `Report` hoặc `Appeal`).
+    - Rào chắn cờ đa phương tiện khi lỗi phân giải ảnh: khi `POST` có ảnh đính kèm (`!mediaEntities.isEmpty()`) hoặc `DIRECT_MESSAGE` có `mediaId != null` nhưng lỗi phân giải `storagePath`/thiếu bản ghi `media_files`, giữ nguyên `multimodal = true`, bật `hasMediaResolutionError = true` và hạ `context.complete = false` để `P3-03` (`ModerationWorker`) không định tuyến nhầm sang nhánh text-only.
+    - Xử lý an toàn thực thể không tồn tại / `DELETED_BY_AUTHOR` (`Optional.empty()`) và lệch `content_revision` / `expected_decision_version` (`isStale() = true`, `payload = null`) để `P3-03`/`P3-04` đánh dấu `STALE_IGNORED`.
+  - **Bổ sung bộ kiểm thử (`14` test mới — `ContextBuilderServiceIntegrationTest` `12` kịch bản trên PostgreSQL 16 thật + `LocalMediaStorageServiceTest` `2` unit test):** Phủ đủ `POST` (text gốc không mask, `@mention` lọc đúng vai trò `USER` bỏ `@mod1`/`@admin`/`SUSPENDED`, hỗ trợ hoa/thường `@UsEr2`, trần `MAX_MENTIONS = 20`, 4 ảnh `media_items`, `shared_post` thường & `DELETED_BY_AUTHOR`, lỗi phân giải ảnh giữ `multimodal = true` + `hasMediaResolutionError = true` + `complete = false`), `COMMENT` (cắt đúng 15/20 tin theo `ASC`, biên chính xác `= 15` đánh dấu `complete = true`, cha ngoài cửa sổ 15 tin, bỏ `DELETED_BY_AUTHOR`), `DIRECT_MESSAGE` (chốt `RULE-S07` rỗng `[]` khi không có `Report`/`Appeal`, cắt đúng 10/14 tin kèm `has_media` khi có `Report`, biên chính xác `= 10` đánh dấu `complete = true`, tin nhắn chỉ ảnh `body = null` trong nhóm chat `GROUP` trước/sau Report, mở đầy đủ khi có `Appeal`, lỗi `storagePath` giữ `multimodal = true` + `hasMediaResolutionError = true`), serialize JSON `snake_case` cho cả `recent_comments[].comment_id` và `recent_messages[].{message_id, sender_id, has_media}`, cùng unit test `LocalMediaStorageService.resolveLocalPath` chặn Path Traversal (`../`), đường dẫn tuyệt đối và thư mục.
+  - **Tách nhánh công việc:** Tách nhánh `feat/be-p3-02-context-builder` từ `dev` theo `docs/git-workflow.md`.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/java/com/vikids/social/moderation/ModerationDtos.java`
+  - `backend/src/main/java/com/vikids/social/moderation/worker/ContextBuilderService.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/post/PostRepository.java`
+  - `backend/src/main/java/com/vikids/social/comment/repository/CommentRepository.java`
+  - `backend/src/main/java/com/vikids/social/chat/repository/DirectMessageRepository.java`
+  - `backend/src/main/java/com/vikids/social/user/UserRepository.java`
+  - `backend/src/main/java/com/vikids/social/media/service/MediaStorageService.java`, `backend/src/main/java/com/vikids/social/media/service/LocalMediaStorageService.java`
+  - `backend/src/test/java/com/vikids/social/moderation/ContextBuilderServiceIntegrationTest.java` *(mới)*
+  - `backend/src/test/java/com/vikids/social/media/LocalMediaStorageServiceTest.java` *(mới)*
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **PASS (`130/130` tests, 0 failures, 0 errors, 0 skipped — tăng +14 test mới: `12` test từ `ContextBuilderServiceIntegrationTest` và `2` unit test từ `LocalMediaStorageServiceTest`)**.
+- **Bước tiếp theo:**
+  - `P3-03` `[BE]` — Xây dựng `ModerationWorker` (`FOR UPDATE SKIP LOCKED`, `claim_token`/`lease_until`, thread pool riêng, gọi `AiModerationClient` ngoài `@Transactional` & retry backoff `5s → 15s → 30s`).
+
+### [2026-12-30 15:07] — `P3-01` (`BE`) — Chuẩn hóa 100% Publish-First, `ModerationJobEnqueueService`, khóa `PESSIMISTIC_WRITE` & Kiểm chứng nguyên tử 3 bảng
+- **Phạm vi / Tầng:** `BE` / `DOC`
+- **Đã hoàn thành:**
+  - **Chuẩn hóa enqueue & supersede bất đồng bộ tại `moderation/service/ModerationJobEnqueueService.java` & mở rộng `ModerationJobRepository.java`:**
+    - Triển khai `enqueueForContent(entityType, entityId, contentRevision, expectedDecisionVersion, policyVersion, now)` cùng các hàm tiện ích `enqueueForPost`, `enqueueForComment`, `enqueueForDirectMessage` và `supersedePendingJobsForRemovedContent(...)` gắn `@Transactional(propagation = Propagation.MANDATORY)` (bắt buộc tham gia transaction hiện có của nghiệp vụ gọi để bảo toàn tính nguyên tử 3 bảng theo `RULE-A02`).
+    - Khi `contentRevision > 1` (từ `PATCH`), tự động gọi `supersedePendingJobsForOlderRevisions(...)` chuyển các job cũ còn `QUEUED`/`RETRY_WAIT` sang `status = 'SUCCEEDED'`, `outcome = 'STALE_IGNORED'`, `claim_token = NULL`, `lease_until = NULL`, `next_retry_at = NULL` (dọn phòng vệ dấu vết lease cũ từ `RETRY_WAIT`, tuyệt đối không chạm `status = 'PROCESSING'` để `P3-04` Stale Guard xử lý an toàn).
+    - Bổ sung `supersedePendingJobsUpToRevision(...)` (`contentRevision <= :currentRevision`, giữ nguyên `PROCESSING`) được gọi qua `ModerationJobEnqueueService.supersedePendingJobsForRemovedContent(...)` ngay trong cùng `@Transactional` của `PostService.deletePost` và `CommentService.deleteComment` (cả nhánh tác giả xóa mềm `DELETED_BY_AUTHOR` lẫn chủ nhóm ẩn `HIDDEN`) để Worker không tốn lượt gọi AI cho nội dung đã xóa/ẩn.
+    - Bảo vệ idempotent theo partial unique index `uq_jobs_active_revision` qua `findActiveJobForRevision(...)`, ánh xạ an toàn `X-Request-Id` từ `MDC` sang `moderation_jobs.request_id` và **bọc thao tác `INSERT INTO moderation_jobs` bằng JDBC `SAVEPOINT`** trên cùng kết nối transaction hiện tại để chống TOCTOU khi 2 request song song gửi trùng UUID `X-Request-Id` (nếu vấp riêng `uq_jobs_request_id` thì rollback về savepoint và thử lại đúng 1 lần với `UUID.randomUUID()` mới; vẫn giữ nguyên hành vi trả job cũ với `uq_jobs_active_revision`, không nuốt lỗi khác và bảo toàn rollback của transaction ngoài).
+    - Refactor `PostService`, `CommentService` và `ChatService` (nhánh `DIRECT_MESSAGE` có ảnh ở cả `DIRECT` & `GROUP`; tin nhắn thuần văn bản tiếp tục không tạo job/audit theo `RULE-S07`) dùng chung `ModerationJobEnqueueService`, loại bỏ hoàn toàn code lặp `resolveUniqueJobRequestId()`.
+  - **Gia cố đồng thời `PESSIMISTIC_WRITE` cho `PATCH` & `DELETE`:**
+    - Bổ sung `findByIdForUpdate` (`@Lock(LockModeType.PESSIMISTIC_WRITE)`) vào `PostRepository` và `CommentRepository`, áp dụng cho cả `updatePost`/`deletePost` (`PostService`) và `updateComment`/`deleteComment` (`CommentService`) để tuần tự hóa ghi đồng thời (chống lost update giữa `PATCH`/`PATCH` và `PATCH`/`DELETE`, tránh đụng `uq_jobs_active_revision`) và đồng bộ thứ tự khóa với `ModerationWorker` ở `P3-03`.
+    - Xác minh 100% đường tạo mới `Post` & `Comment` lưu ngay `visibility_status = PUBLISHED` (không còn đường nào dùng `PENDING_MODERATION`), `PATCH` giữ nguyên `PUBLISHED` hoặc `PUBLISHED_FLAGGED` (chặn `HELD_FOR_REVIEW`/`HIDDEN`/`DELETED_BY_AUTHOR` bằng `409`), và ghi đồng thời thực thể + `ModerationJob (QUEUED)` + `AuditLog` trong cùng 1 transaction.
+  - **Bổ sung bộ Integration Test `PublishFirstTransactionIntegrationTest.java` (10 kịch bản):** Phủ đủ tạo `Post` (thường, ảnh, chia sẻ, nhóm), tạo `Comment` (gốc & reply), đối chiếu `DIRECT_MESSAGE` cho cả `DIRECT` lẫn `GROUP` (text thuần 0 job / 0 audit vs ảnh tạo đủ job `QUEUED` + audit), `PATCH` trên `PUBLISHED_FLAGGED` khớp `expected_decision_version` & cấm `PATCH` (`409`) trên `HELD_FOR_REVIEW`/`HIDDEN`/`DELETED_BY_AUTHOR`, supersede `QUEUED`/`RETRY_WAIT` (dọn sạch `claim_token`/`lease_until`/`next_retry_at`) & giữ nguyên `PROCESSING` cho cả `PATCH` lẫn `DELETE` (tác giả xóa mềm + chủ nhóm ẩn), fallback/tránh trùng `X-Request-Id` tuần tự & **2 request song song gửi trùng `X-Request-Id` phục hồi qua `SAVEPOINT`** (`201` cả hai, sinh 2 `request_id` khác nhau), `uq_jobs_active_revision` + `Propagation.MANDATORY`, rollback nguyên tử 3 bảng khi `AuditService`/`ModerationJobEnqueueService` lỗi (gồm gửi lại `dmMediaId` thành công sau rollback và rollback `deletePost`/`deleteComment` giữ nguyên job `QUEUED`), và 2 request `PATCH` song song tuần tự hóa bằng `PESSIMISTIC_WRITE` kèm đủ 2 bản ghi `audit_logs` (`rev = 2, 3`).
+  - **Cập nhật tài liệu & tách nhánh Git:** Đồng bộ `docs/06-project-structure.md`, đánh dấu `[x] P3-01` & chuyển Chặng 3 sang `🚧 Đang thực hiện` trong `docs/07-implementation-tasks.md`, tách nhánh công việc `feat/be-p3-01-publish-first-enqueue` từ `dev`.
+- **Tệp thay đổi chính:**
+  - `backend/src/main/java/com/vikids/social/moderation/service/ModerationJobEnqueueService.java` *(mới)*
+  - `backend/src/main/java/com/vikids/social/moderation/repository/ModerationJobRepository.java`
+  - `backend/src/main/java/com/vikids/social/post/PostRepository.java`, `backend/src/main/java/com/vikids/social/post/PostService.java`
+  - `backend/src/main/java/com/vikids/social/comment/repository/CommentRepository.java`, `backend/src/main/java/com/vikids/social/comment/service/CommentService.java`
+  - `backend/src/main/java/com/vikids/social/chat/service/ChatService.java`
+  - `backend/src/test/java/com/vikids/social/moderation/PublishFirstTransactionIntegrationTest.java` *(mới)*
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **PASS (`116/116` tests, 0 failures, 0 errors, 0 skipped — tăng +10 test mới từ `PublishFirstTransactionIntegrationTest`)**.
+- **Bước tiếp theo:**
+  - `P3-02` `[BE]` — Xây dựng `ContextBuilderService` (gom bài viết gốc, bình luận cha, `@mention`, cửa sổ tối đa 15 bình luận gần nhất / 10 tin nhắn gần nhất cho DM bị báo cáo và danh sách ảnh `media_files`).
+
 ### [2026-12-30 12:40] — `P2-ACCEPTANCE` (`BE` / `FE` / `AI` / `DB` / `DOC`) — Nghiệm thu Chặng 2 (PASS)
 - **Phạm vi / Tầng:** `BE` / `FE` / `AI` / `DB` / `DOC`
 - **Đã hoàn thành:**

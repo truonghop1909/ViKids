@@ -82,6 +82,25 @@ function formatLastMessagePreview(
   }
 
   const isMe = Boolean(currentUserId && preview.senderId === currentUserId);
+  if (preview.visibilityStatus === "HELD_FOR_REVIEW") {
+    return {
+      prefix: null,
+      text: preview.hasMedia
+        ? "Ảnh đang được kiểm duyệt viên ưu tiên kiểm tra"
+        : "Tin nhắn đang được kiểm duyệt viên ưu tiên kiểm tra",
+      isImageOnly: false,
+    };
+  }
+  if (preview.visibilityStatus === "HIDDEN") {
+    return {
+      prefix: null,
+      text: preview.hasMedia
+        ? "Ảnh đã bị ẩn do vi phạm tiêu chuẩn an toàn"
+        : "Tin nhắn đã bị ẩn do vi phạm tiêu chuẩn an toàn",
+      isImageOnly: false,
+    };
+  }
+
   const body = preview.body?.trim() ?? "";
   const isImageOnly = preview.hasMedia && body.length === 0;
   const text = isImageOnly

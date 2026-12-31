@@ -8,15 +8,31 @@ import type {
 import type { ChatMediaDto } from "./social";
 
 export type SseEventName =
+  | "connected"
   | "heartbeat"
   | "moderation.updated"
   | "queue.item_updated"
   | "queue.item_assigned"
   | "dm.message_received";
 
+export type SseConnectionStatus =
+  | "idle"
+  | "connecting"
+  | "connected"
+  | "reconnecting"
+  | "disconnected";
+
 export interface SseTicketResponse {
   ticket: string;
   expiresInSeconds: number;
+}
+
+export interface ConnectedSseEvent {
+  connectedAt: string;
+}
+
+export interface HeartbeatSseEvent {
+  timestamp: string;
 }
 
 export interface ModerationUpdatedEvent {
@@ -32,11 +48,14 @@ export interface ModerationUpdatedEvent {
 
 export interface QueueItemUpdatedEvent {
   entityType: EntityType;
-  entityId: string;
+  /** Có mặt với MODERATOR; ẩn khỏi bản tóm tắt chỉ số của ADMIN (RULE-S01). */
+  entityId?: string;
   reviewStatus: ReviewStatus;
   riskTier: RiskTier | null;
-  priorityScore: number;
-  claimedByReviewerId: string | null;
+  /** Có mặt với MODERATOR; ẩn khỏi bản tóm tắt chỉ số của ADMIN (RULE-S01). */
+  priorityScore?: number;
+  /** Có mặt với MODERATOR; ẩn khỏi bản tóm tắt chỉ số của ADMIN (RULE-S01). */
+  claimedByReviewerId?: string | null;
   updatedAt: string;
 }
 

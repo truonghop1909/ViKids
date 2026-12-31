@@ -8,6 +8,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ChatWindow } from "@/features/chat/ChatWindow";
 import { ConversationList } from "@/features/chat/ConversationList";
 import { CreateGroupChatModal } from "@/features/chat/CreateGroupChatModal";
+import { useAuth } from "@/hooks/useAuth";
+import { useSseEvents } from "@/hooks/useSseEvents";
 import { getFriendlyErrorMessage } from "@/lib/api-client";
 import { chatApi } from "@/lib/endpoints";
 import type { PageResponse } from "@/lib/types/auth";
@@ -18,6 +20,7 @@ import type {
 import {
   emitUnreadMessagesCount,
   emitUnreadMessagesDelta,
+  setActiveChatConversationId,
   sumConversationUnreadCounts,
 } from "@/lib/unread-messages";
 
@@ -26,6 +29,7 @@ const CONVERSATIONS_PAGE_SIZE = 20;
 function MessagesWorkspace() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { user } = useAuth();
   const queryConversationId = searchParams.get("conversationId");
 
   const [page, setPage] = useState(1);
@@ -41,31 +45,56 @@ function MessagesWorkspace() {
   const [mobileShowChat, setMobileShowChat] = useState<boolean>(
     Boolean(queryConversationId)
   );
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(true);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
 
-  const loadConversations = useCallback(async (pageNum: number) => {
-    setLoadingList(true);
-    setListError(null);
-    try {
-      const res = await chatApi.listConversations({
-        page: pageNum,
-        size: CONVERSATIONS_PAGE_SIZE,
-      });
-      setConversationsPage(res);
-      if (pageNum === 1) {
-        emitUnreadMessagesCount(sumConversationUnreadCounts(res.items));
-      }
-    } catch (err) {
-      setListError(
-        getFriendlyErrorMessage(
-          err,
-          "Không thể tải danh sách cuộc trò chuyện lúc này."
-        )
-      );
-    } finally {
-      setLoadingList(false);
+  const seenSseMessageIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
     }
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const syncViewport = () => setIsDesktopViewport(mq.matches);
+    syncViewport();
+    mq.addEventListener("change", syncViewport);
+    return () => {
+      mq.removeEventListener("change", syncViewport);
+    };
   }, []);
+
+  const loadConversations = useCallback(
+    async (pageNum: number, options: { silent?: boolean } = {}) => {
+      if (!options.silent) {
+        setLoadingList(true);
+        setListError(null);
+      }
+      try {
+        const res = await chatApi.listConversations({
+          page: pageNum,
+          size: CONVERSATIONS_PAGE_SIZE,
+        });
+        setConversationsPage(res);
+        if (pageNum === 1) {
+          emitUnreadMessagesCount(sumConversationUnreadCounts(res.items));
+        }
+      } catch (err) {
+        if (!options.silent) {
+          setListError(
+            getFriendlyErrorMessage(
+              err,
+              "Không thể tải danh sách cuộc trò chuyện lúc này."
+            )
+          );
+        }
+      } finally {
+        if (!options.silent) {
+          setLoadingList(false);
+        }
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void loadConversations(page);
@@ -107,6 +136,113 @@ function MessagesWorkspace() {
   }, [loadingList, mobileShowChat, selectedConversation]);
 
   const showMobileChatPane = mobileShowChat && selectedConversation !== null;
+  const activelyViewedConversationId =
+    selectedConversation && (isDesktopViewport || showMobileChatPane)
+      ? selectedConversation.id
+      : null;
+  const activelyViewedConversationIdRef = useRef<string | null>(
+    activelyViewedConversationId
+  );
+  activelyViewedConversationIdRef.current = activelyViewedConversationId;
+
+  // Đồng bộ phòng chat đang hiển thị thực tế để Navbar không cộng nhầm unreadCount của chính phòng đang mở
+  useEffect(() => {
+    setActiveChatConversationId(activelyViewedConversationId);
+    return () => {
+      setActiveChatConversationId(null);
+    };
+  }, [activelyViewedConversationId]);
+
+  // Đồng bộ realtime danh sách hội thoại (lastMessagePreview, sắp xếp mới nhất, unreadCount & moderation.updated) (P3-07)
+  useSseEvents({
+    onDmMessageReceived: (event) => {
+      if (seenSseMessageIdsRef.current.has(event.id)) {
+        return;
+      }
+      seenSseMessageIdsRef.current.add(event.id);
+      if (seenSseMessageIdsRef.current.size > 200) {
+        const oldest = seenSseMessageIdsRef.current.values().next().value;
+        if (oldest) {
+          seenSseMessageIdsRef.current.delete(oldest);
+        }
+      }
+
+      const isCurrentlyViewing =
+        activelyViewedConversationIdRef.current === event.conversationId;
+      const isFromOther = Boolean(user?.id && event.sender.id !== user.id);
+      const existsInCurrentList = conversationsRef.current.some(
+        (item) => item.id === event.conversationId
+      );
+
+      if (!existsInCurrentList) {
+        // Phòng chat mới chưa có trên trang 1 -> tải nền trang 1 để hiển thị ngay
+        if (page === 1) {
+          void loadConversations(1, { silent: true });
+        }
+        return;
+      }
+
+      setConversationsPage((prev) => {
+        if (!prev) return prev;
+        const target = prev.items.find(
+          (item) => item.id === event.conversationId
+        );
+        if (!target) return prev;
+
+        const updatedConv: ConversationResponse = {
+          ...target,
+          unreadCount:
+            !isCurrentlyViewing && isFromOther
+              ? target.unreadCount + 1
+              : target.unreadCount,
+          lastMessageAt: event.createdAt,
+          lastMessagePreview: {
+            id: event.id,
+            senderId: event.sender.id,
+            sender: event.sender,
+            body: event.body,
+            hasMedia: event.media !== null,
+            visibilityStatus: event.visibilityStatus,
+            createdAt: event.createdAt,
+          },
+        };
+        const rest = prev.items.filter(
+          (item) => item.id !== event.conversationId
+        );
+        return {
+          ...prev,
+          items: [updatedConv, ...rest],
+        };
+      });
+    },
+    onModerationUpdated: (event) => {
+      if (event.entityType !== "DIRECT_MESSAGE" || !event.conversationId) {
+        return;
+      }
+      setConversationsPage((prev) => {
+        if (!prev) return prev;
+        let changed = false;
+        const nextItems = prev.items.map((conv) => {
+          if (
+            conv.id !== event.conversationId ||
+            !conv.lastMessagePreview ||
+            conv.lastMessagePreview.id !== event.entityId
+          ) {
+            return conv;
+          }
+          changed = true;
+          return {
+            ...conv,
+            lastMessagePreview: {
+              ...conv.lastMessagePreview,
+              visibilityStatus: event.visibilityStatus,
+            },
+          };
+        });
+        return changed ? { ...prev, items: nextItems } : prev;
+      });
+    },
+  });
 
   const handleSelectConversation = useCallback(
     (conversation: ConversationResponse) => {
@@ -282,6 +418,9 @@ function MessagesWorkspace() {
           {selectedConversation ? (
             <ChatWindow
               conversation={selectedConversation}
+              isChatVisible={
+                activelyViewedConversationId === selectedConversation.id
+              }
               onBackMobile={() => setMobileShowChat(false)}
               onConversationMarkedRead={handleConversationMarkedRead}
               onMessageSent={handleMessageSent}

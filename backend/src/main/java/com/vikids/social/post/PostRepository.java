@@ -1,8 +1,10 @@
 package com.vikids.social.post;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -64,6 +66,39 @@ public interface PostRepository extends JpaRepository<PostEntity, UUID> {
 
         long getCount();
     }
+
+    // Projection tối giản phục vụ ContextBuilderService (không JOIN profiles/JSONB - RULE-P01)
+    interface PostContextProjection {
+        UUID getId();
+
+        UUID getAuthorId();
+
+        String getBody();
+
+        String getVisibilityStatus();
+
+        Instant getCreatedAt();
+    }
+
+    @Query(
+            value = """
+                    SELECT p.id AS id,
+                           p.author_id AS authorId,
+                           p.body AS body,
+                           p.visibility_status AS visibilityStatus,
+                           p.created_at AS createdAt
+                    FROM posts p
+                    WHERE p.id = :postId
+                    """,
+            nativeQuery = true
+    )
+    Optional<PostContextProjection> findContextById(@Param("postId") UUID postId);
+
+    // Khóa hàng bài viết bằng FOR UPDATE để tuần tự hóa ghi đồng thời (PATCH/DELETE) và phối hợp an toàn với Stale Guard Pha 3 (RULE-A03 / RULE-C01);
+    // mọi luồng khóa thực thể đích trước tuyệt đối chỉ cập nhật moderation_jobs ở QUEUED/RETRY_WAIT, không chạm dòng PROCESSING
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM PostEntity p WHERE p.id = :postId")
+    Optional<PostEntity> findByIdForUpdate(@Param("postId") UUID postId);
 
     Optional<PostEntity> findByAuthorIdAndCreateKey(UUID authorId, String createKey);
 

@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1 & Chặng 2 hoàn thành: `P2-01` → `P2-15`)
+## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`–`P3-07`)
 
 ```text
 lamDoAnBanMoi/
@@ -157,7 +157,7 @@ lamDoAnBanMoi/
 │       │   │   │   ├── ProfanityMasker.java
 │       │   │   │   └── ProfilePresets.java
 │       │   │   ├── config/                     # Security, Caffeine Cache, OpenAPI (local/dev), Async/Scheduling, DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
-│       │   │   │   ├── AsyncSchedulingConfig.java  # Bật @EnableAsync ("chatEventExecutor") & @EnableScheduling tách riêng khỏi @SpringBootApplication (P2-07 / P2-10)
+│       │   │   │   ├── AsyncSchedulingConfig.java  # Bật @EnableAsync ("chatEventExecutor", "moderationEventExecutor", "moderationWorkerExecutor") & @EnableScheduling ("taskScheduler") tách riêng khỏi @SpringBootApplication (P2-07 / P2-10 / P3-03 / P3-05)
 │       │   │   │   ├── CacheConfig.java
 │       │   │   │   ├── DevDataSeeder.java      # Seed idempotent 5 tài khoản mẫu (admin, mod1, mod2, user1, user2) ở profile local/dev (P2-05)
 │       │   │   │   ├── OpenApiConfig.java      # Cấu hình OpenAPI 3 + JWT Bearer (bearerAuth), chỉ @Profile({"local", "dev"})
@@ -212,23 +212,39 @@ lamDoAnBanMoi/
 │       │   │   │       ├── MediaService.java
 │       │   │   │       ├── MediaStorageService.java
 │       │   │   │       └── OrphanMediaCleanupJob.java
-│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi, claim & theo dõi kiểm duyệt cá nhân (Hybrid >= 8 file, P2-06/P2-08)
+│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi, enqueue dùng chung, gom ngữ cảnh AI, Worker 3 pha, Stale Guard, Policy Engine v1.0, PriorityScore, Lớp 3-5 chống spam, hook Auto-Assign/SSE & theo dõi kiểm duyệt cá nhân (Hybrid >= 8 file, P2-06/P2-08/P3-01..P3-05)
 │       │   │   │   ├── controller/
 │       │   │   │   │   └── MyModerationController.java
 │       │   │   │   ├── dto/
 │       │   │   │   │   └── MyModerationDtos.java
 │       │   │   │   ├── entity/
+│       │   │   │   │   ├── AiAnalysisEntity.java
 │       │   │   │   │   ├── ModerationClaimEntity.java
 │       │   │   │   │   ├── ModerationClaimId.java
 │       │   │   │   │   └── ModerationJobEntity.java
+│       │   │   │   ├── policy/
+│       │   │   │   │   ├── PolicyConfig.java
+│       │   │   │   │   ├── PolicyEngine.java
+│       │   │   │   │   ├── PriorityScoreRefreshJob.java
+│       │   │   │   │   ├── PriorityScoreService.java
+│       │   │   │   │   └── SpamStrikeAndAggregationService.java
 │       │   │   │   ├── repository/
+│       │   │   │   │   ├── AiAnalysisRepository.java
 │       │   │   │   │   ├── ModerationClaimRepository.java
 │       │   │   │   │   ├── ModerationJobRepository.java
 │       │   │   │   │   └── MyModerationRepository.java
 │       │   │   │   ├── service/
+│       │   │   │   │   ├── ModerationAutoAssignService.java
+│       │   │   │   │   ├── ModerationJobEnqueueService.java
+│       │   │   │   │   ├── ModerationRealtimeEventPublisher.java
 │       │   │   │   │   └── MyModerationService.java
 │       │   │   │   ├── worker/
-│       │   │   │   │   └── AiModerationClient.java
+│       │   │   │   │   ├── AiModerationClient.java
+│       │   │   │   │   ├── ContextBuilderService.java
+│       │   │   │   │   ├── LockedModerationTarget.java
+│       │   │   │   │   ├── ModerationJobProcessor.java
+│       │   │   │   │   ├── ModerationWorker.java
+│       │   │   │   │   └── StaleModerationGuard.java
 │       │   │   │   ├── ModerationDtos.java
 │       │   │   │   └── ModerationPreviewController.java
 │       │   │   ├── post/                       # Bài viết 100% Publish-First, Feed, Share, Like, View Count & Cache (P2-06)
@@ -241,6 +257,11 @@ lamDoAnBanMoi/
 │       │   │   │   ├── PostLikeRepository.java
 │       │   │   │   ├── PostRepository.java
 │       │   │   │   └── PostService.java
+│       │   │   ├── realtime/                   # Kênh Realtime SSE + One-time SSE Ticket, lọc 3 vai trò độc lập, giới hạn 5 kết nối/user & Heartbeat 25s (P3-06)
+│       │   │   │   ├── SseBroadcaster.java
+│       │   │   │   ├── SseController.java
+│       │   │   │   ├── SseDtos.java
+│       │   │   │   └── SseTicketService.java
 │       │   │   └── user/                       # Tài khoản & hồ sơ cá nhân 1–1 (profiles) (P2-04)
 │       │   │       ├── ProfileEntity.java
 │       │   │       ├── ProfileRepository.java
@@ -256,29 +277,47 @@ lamDoAnBanMoi/
 │       │           ├── V1__init_schema.sql
 │       │           ├── V2__social_moderation_core.sql
 │       │           └── V3__social_interactions_and_chat.sql
-│       └── test/java/com/vikids/social/
-│           ├── ViKidsApplicationTests.java
-│           ├── auth/
-│           │   ├── AuthIntegrationTest.java
-│           │   ├── NonDevProfileSecurityIntegrationTest.java
-│           │   └── RbacStrictSeparationIntegrationTest.java
-│           ├── chat/
-│           │   └── ChatIntegrationTest.java
-│           ├── comment/
-│           │   └── CommentIntegrationTest.java
-│           ├── common/
-│           │   └── ProfanityMaskerTest.java
-│           ├── friendship/
-│           │   └── FriendshipIntegrationTest.java
-│           ├── group/
-│           │   └── GroupIntegrationTest.java
-│           ├── media/
-│           │   ├── ImageCompressionServiceTest.java
-│           │   ├── MediaIntegrationTest.java
-│           │   ├── MediaServiceTest.java
-│           │   └── OrphanMediaCleanupJobTest.java
-│           └── post/
-│               └── PostIntegrationTest.java
+│       └── test/
+│           ├── java/com/vikids/social/
+│           │   ├── TestWorkerDefaultsEnvironmentPostProcessor.java # Tắt mặc định vikids.worker.polling-enabled, vikids.policy.priority-refresh-enabled & vikids.sse.heartbeat-enabled trong test classpath (P3-03 / P3-05 / P3-06)
+│           │   ├── ViKidsApplicationTests.java
+│           │   ├── auth/
+│           │   │   ├── AuthIntegrationTest.java
+│           │   │   ├── NonDevProfileSecurityIntegrationTest.java
+│           │   │   └── RbacStrictSeparationIntegrationTest.java
+│           │   ├── chat/
+│           │   │   └── ChatIntegrationTest.java
+│           │   ├── comment/
+│           │   │   └── CommentIntegrationTest.java
+│           │   ├── common/
+│           │   │   └── ProfanityMaskerTest.java
+│           │   ├── friendship/
+│           │   │   └── FriendshipIntegrationTest.java
+│           │   ├── group/
+│           │   │   └── GroupIntegrationTest.java
+│           │   ├── media/
+│           │   │   ├── ImageCompressionServiceTest.java
+│           │   │   ├── LocalMediaStorageServiceTest.java
+│           │   │   ├── MediaIntegrationTest.java
+│           │   │   ├── MediaServiceTest.java
+│           │   │   └── OrphanMediaCleanupJobTest.java
+│           │   ├── moderation/
+│           │   │   ├── AiModerationClientTest.java
+│           │   │   ├── ContextBuilderServiceIntegrationTest.java
+│           │   │   ├── ModerationWorkerIntegrationTest.java
+│           │   │   ├── PolicyAndPriorityIntegrationTest.java
+│           │   │   ├── PolicyEngineUnitTest.java
+│           │   │   ├── PriorityScoreAndSpamUnitTest.java
+│           │   │   ├── PublishFirstTransactionIntegrationTest.java
+│           │   │   └── StaleAndHumanDecisionGuardIntegrationTest.java
+│           │   ├── post/
+│           │   │   └── PostIntegrationTest.java
+│           │   └── realtime/
+│           │       ├── SseBroadcasterUnitTest.java
+│           │       └── SseRealtimeIntegrationTest.java
+│           └── resources/
+│               └── META-INF/
+│                   └── spring.factories
 ├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
 │   ├── pyproject.toml                          # Cấu hình Pytest (pythonpath) & Ruff (line-length = 100)
 │   ├── requirements.txt
@@ -334,16 +373,18 @@ lamDoAnBanMoi/
         │   ├── apple-icon.png
         │   ├── globals.css
         │   ├── icon.png
-        │   ├── layout.tsx                      # Root layout bọc AuthProvider + Navbar (P2-11)
+        │   ├── layout.tsx                      # Root layout bọc AuthProvider + SseProvider + Navbar (P2-11, P3-07)
         │   └── page.tsx                        # Social Feed (Tất cả / Bạn bè, tìm kiếm ?q= Debounce) bọc RoleGuard(["USER"], allowGuest) (P2-12)
         ├── components/
         │   ├── layout/
         │   │   ├── Navbar.tsx                  # Thanh điều hướng tách biệt tuyệt đối 3 vai trò & đồng bộ badge unreadCount (P2-11, P2-13)
         │   │   └── RoleGuard.tsx               # Khóa truy cập chéo vai trò không kế thừa (P2-11)
         │   ├── providers/
-        │   │   └── AuthProvider.tsx            # Quản lý phiên JWT, /auth/me, auto-logout 401 & đồng bộ đa tab (P2-11)
+        │   │   ├── AuthProvider.tsx            # Quản lý phiên JWT, /auth/me, auto-logout 401 & đồng bộ đa tab (P2-11)
+        │   │   └── SseProvider.tsx             # Quản lý 1 kết nối SSE (EventSource) duy nhất/tab dùng one-time ticket, Exponential Backoff 1s–30s & tự dọn sạch khi logout/401 (P3-07)
         │   └── ui/
         │       ├── EmptyState.tsx
+        │       ├── HardBlurPlaceholder.tsx     # Khung mờ cứng HELD_FOR_REVIEW (tuyệt đối không nút nhấn xem, không <img>) & thẻ HIDDEN + Gửi kháng nghị dùng chung cho Bài viết & Chat (P3-07)
         │       ├── Modal.tsx
         │       ├── Pagination.tsx
         │       ├── PresetVisual.tsx            # Ánh xạ preset avatars/covers/groupAvatars thành huy hiệu pastel + icon Lucide (P2-13)
@@ -381,14 +422,16 @@ lamDoAnBanMoi/
         ├── hooks/
         │   ├── useAuth.ts
         │   ├── useDebounce.ts                  # Hook debounce tìm kiếm (mặc định 350ms) dùng chung cho Feed / Users / Groups (P2-12)
-        │   └── useIdempotencyKey.ts
+        │   ├── useIdempotencyKey.ts
+        │   └── useSseEvents.ts                 # Hook lắng nghe sự kiện Realtime SSE dùng chung từ SseProvider qua ref ổn định (P3-07)
         └── lib/
             ├── api-client.ts                   # Wrapper fetch thống nhất, ApiError, Retry-After & Việt hóa lỗi (P2-11)
             ├── endpoints.ts                    # Toàn bộ hàm gọi REST API có định kiểu đầy đủ (P2-11)
             ├── formatters.ts                   # Format ngày giờ tiếng Việt, trạng thái & Retry-After (P2-11)
             ├── image-compression.ts            # Nén/resize ảnh > 5MB hoặc > 2048px xuống <= 5MB bằng Canvas API thuần (P2-12)
+            ├── moderation-realtime.ts          # Helper thuần ánh xạ sự kiện SSE moderation.updated sang Post/Comment/DirectMessage/MyModerationItem (P3-07)
             ├── presets.ts                      # Danh mục preset & nhãn tiếng Việt đồng bộ ProfilePresets (P2-11)
-            ├── unread-messages.ts              # Đồng bộ nhẹ tổng unreadCount giữa /messages và Navbar qua event vikids:unread-updated (P2-13)
+            ├── unread-messages.ts              # Đồng bộ nhẹ tổng unreadCount & activeChatConversationId giữa /messages và Navbar qua event vikids:unread-updated (P2-13, P3-07)
             └── types/
                 ├── auth.ts
                 ├── content.ts
@@ -600,6 +643,9 @@ backend/
     │   │   │   │   └── ModeratorDutySessionRepository.java
     │   │   │   ├── worker/
     │   │   │   │   ├── ModerationWorker.java
+    │   │   │   │   ├── ModerationJobProcessor.java
+    │   │   │   │   ├── StaleModerationGuard.java
+    │   │   │   │   ├── LockedModerationTarget.java
     │   │   │   │   ├── ContextBuilderService.java
     │   │   │   │   └── AiModerationClient.java
     │   │   │   ├── policy/
@@ -632,9 +678,10 @@ backend/
     │   │   │   ├── AdminService.java
     │   │   │   └── AdminDtos.java
     │   │   └── realtime/                       # Kênh SSE + One-time SSE Ticket
+    │   │       ├── SseBroadcaster.java
     │   │       ├── SseController.java
-    │   │       ├── SseTicketService.java
-    │   │       └── SseBroadcaster.java
+    │   │       ├── SseDtos.java
+    │   │       └── SseTicketService.java
     │   └── resources/
     │       ├── application.yml
     │       ├── application-local.yml
