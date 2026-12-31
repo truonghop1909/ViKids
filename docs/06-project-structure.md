@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`–`P3-04`)
+## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 hoàn thành & Chặng 3 đang triển khai: `P3-01`–`P3-05`)
 
 ```text
 lamDoAnBanMoi/
@@ -157,7 +157,7 @@ lamDoAnBanMoi/
 │       │   │   │   ├── ProfanityMasker.java
 │       │   │   │   └── ProfilePresets.java
 │       │   │   ├── config/                     # Security, Caffeine Cache, OpenAPI (local/dev), Async/Scheduling, DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
-│       │   │   │   ├── AsyncSchedulingConfig.java  # Bật @EnableAsync ("chatEventExecutor", "moderationWorkerExecutor") & @EnableScheduling ("taskScheduler") tách riêng khỏi @SpringBootApplication (P2-07 / P2-10 / P3-03)
+│       │   │   │   ├── AsyncSchedulingConfig.java  # Bật @EnableAsync ("chatEventExecutor", "moderationEventExecutor", "moderationWorkerExecutor") & @EnableScheduling ("taskScheduler") tách riêng khỏi @SpringBootApplication (P2-07 / P2-10 / P3-03 / P3-05)
 │       │   │   │   ├── CacheConfig.java
 │       │   │   │   ├── DevDataSeeder.java      # Seed idempotent 5 tài khoản mẫu (admin, mod1, mod2, user1, user2) ở profile local/dev (P2-05)
 │       │   │   │   ├── OpenApiConfig.java      # Cấu hình OpenAPI 3 + JWT Bearer (bearerAuth), chỉ @Profile({"local", "dev"})
@@ -212,7 +212,7 @@ lamDoAnBanMoi/
 │       │   │   │       ├── MediaService.java
 │       │   │   │       ├── MediaStorageService.java
 │       │   │   │       └── OrphanMediaCleanupJob.java
-│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi, enqueue dùng chung, gom ngữ cảnh AI, Worker 3 pha, Stale & Human Decision Guard, claim & theo dõi kiểm duyệt cá nhân (Hybrid >= 8 file, P2-06/P2-08/P3-01..P3-04)
+│       │   │   ├── moderation/                 # Kiểm duyệt bất đồng bộ, hàng đợi, enqueue dùng chung, gom ngữ cảnh AI, Worker 3 pha, Stale Guard, Policy Engine v1.0, PriorityScore, Lớp 3-5 chống spam, hook Auto-Assign/SSE & theo dõi kiểm duyệt cá nhân (Hybrid >= 8 file, P2-06/P2-08/P3-01..P3-05)
 │       │   │   │   ├── controller/
 │       │   │   │   │   └── MyModerationController.java
 │       │   │   │   ├── dto/
@@ -222,13 +222,21 @@ lamDoAnBanMoi/
 │       │   │   │   │   ├── ModerationClaimEntity.java
 │       │   │   │   │   ├── ModerationClaimId.java
 │       │   │   │   │   └── ModerationJobEntity.java
+│       │   │   │   ├── policy/
+│       │   │   │   │   ├── PolicyConfig.java
+│       │   │   │   │   ├── PolicyEngine.java
+│       │   │   │   │   ├── PriorityScoreRefreshJob.java
+│       │   │   │   │   ├── PriorityScoreService.java
+│       │   │   │   │   └── SpamStrikeAndAggregationService.java
 │       │   │   │   ├── repository/
 │       │   │   │   │   ├── AiAnalysisRepository.java
 │       │   │   │   │   ├── ModerationClaimRepository.java
 │       │   │   │   │   ├── ModerationJobRepository.java
 │       │   │   │   │   └── MyModerationRepository.java
 │       │   │   │   ├── service/
+│       │   │   │   │   ├── ModerationAutoAssignService.java
 │       │   │   │   │   ├── ModerationJobEnqueueService.java
+│       │   │   │   │   ├── ModerationRealtimeEventPublisher.java
 │       │   │   │   │   └── MyModerationService.java
 │       │   │   │   ├── worker/
 │       │   │   │   │   ├── AiModerationClient.java
@@ -266,7 +274,7 @@ lamDoAnBanMoi/
 │       │           └── V3__social_interactions_and_chat.sql
 │       └── test/
 │           ├── java/com/vikids/social/
-│           │   ├── TestWorkerDefaultsEnvironmentPostProcessor.java # Tắt mặc định vikids.worker.polling-enabled trong test classpath (P3-03)
+│           │   ├── TestWorkerDefaultsEnvironmentPostProcessor.java # Tắt mặc định vikids.worker.polling-enabled & vikids.policy.priority-refresh-enabled trong test classpath (P3-03 / P3-05)
 │           │   ├── ViKidsApplicationTests.java
 │           │   ├── auth/
 │           │   │   ├── AuthIntegrationTest.java
@@ -292,6 +300,9 @@ lamDoAnBanMoi/
 │           │   │   ├── AiModerationClientTest.java
 │           │   │   ├── ContextBuilderServiceIntegrationTest.java
 │           │   │   ├── ModerationWorkerIntegrationTest.java
+│           │   │   ├── PolicyAndPriorityIntegrationTest.java
+│           │   │   ├── PolicyEngineUnitTest.java
+│           │   │   ├── PriorityScoreAndSpamUnitTest.java
 │           │   │   ├── PublishFirstTransactionIntegrationTest.java
 │           │   │   └── StaleAndHumanDecisionGuardIntegrationTest.java
 │           │   └── post/
