@@ -78,20 +78,21 @@ package "Tầng Lưu trữ & Hạ tầng" as TierInfra {
   CacheLayer -[hidden]right- MediaStorage
 }
 
-' 6 LUỒNG KẾT NỐI CHÍNH
+' 7 LUỒNG KẾT NỐI CHÍNH
 WebApp --> Backend : "REST API & SSE"
 MobileApp --> Backend : "REST API & SSE"
-Backend -right-> AIService : "HTTP nội bộ\n(Bearer Token)"
+Backend -right-> AIService : "HTTPS / mTLS (TLS 1.3) + Bearer + X-Request-Id"
 Backend --> PostgresDB : "JPA / Flyway"
 Backend --> CacheLayer : "Spring Cache"
 Backend --> MediaStorage : "Đọc/Ghi (RBAC)"
+AIService --> MediaStorage : "Đọc ảnh OCR / Visual Safety (Read-only)"
 
 ' RANH GIỚI BẢO MẬT
 legend bottom
   <b>Ranh giới Bảo mật:</b>
 - Web (:3000) & Android (USER-only) chỉ gọi Core Backend (:8080), <b>cấm</b> gọi thẳng AI Service (:8000) / PostgreSQL (:5432).
 - AI Service (:8000) hoạt động theo nguyên tắc <b>Advisory-Only</b>, <b>cấm</b> kết nối DB và không tự ẩn/xóa bài hay khóa tài khoản.
-- Phân tách RBAC độc lập (<b>không kế thừa</b>): USER (MXH), MODERATOR (Kiểm duyệt 24/7) và ADMIN (Quản trị) chỉ dùng chung xác thực phiên.
+- Phân tách RBAC độc lập (<b>không kế thừa</b>): USER (MXH), MODERATOR (Kiểm duyệt 24/7) và ADMIN (Quản trị) chỉ dùng chung xác thực phiên và kết nối SSE theo đúng loại sự kiện của từng vai trò.
 end legend
 
 @enduml

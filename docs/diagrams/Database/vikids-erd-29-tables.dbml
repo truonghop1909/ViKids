@@ -28,10 +28,11 @@ Table users [headercolor: #2563EB] {
   review_status varchar(32) [not null, default: 'NOT_REQUIRED', note: 'V2: NOT_REQUIRED | QUEUED | UNDER_REVIEW | APPROVED | REJECTED | RESOLVED']
   report_count int [not null, default: 0, note: 'V2: ≥ 0']
   priority_score "double precision" [not null, default: 0, note: 'V2: ≥ 0; sắp xếp hàng chờ báo cáo USER']
+  queued_at timestamptz [note: 'V5: mốc thời gian vào hàng chờ QUEUED (dùng tính age_minutes/tie-break khi 0 report OPEN)']
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (review_status, priority_score, created_at) [name: 'idx_users_moderation_queue', note: 'Partial WHERE review_status IN (QUEUED, UNDER_REVIEW)']
+    (review_status, priority_score, queued_at) [name: 'idx_users_moderation_queue', note: 'V5 nâng cấp từ created_at; Partial WHERE review_status IN (QUEUED, UNDER_REVIEW)']
     (username) [type: gin, name: 'idx_users_username_trgm', note: 'V2: GIN pg_trgm (gin_trgm_ops) riêng cho username']
   }
 
@@ -117,7 +118,7 @@ Table posts [headercolor: #2563EB] {
     (author_id, created_at) [name: 'idx_posts_author_created']
     (author_id, create_key) [unique, name: 'uq_posts_author_create_key', note: 'Partial WHERE create_key IS NOT NULL']
     (shared_post_id) [name: 'idx_posts_shared_post_id', note: 'Partial WHERE shared_post_id IS NOT NULL']
-    (group_id, visibility_status, created_at) [name: 'idx_posts_group_feed', note: 'V3 Partial WHERE group_id IS NOT NULL']
+    (group_id, visibility_status, created_at) [name: 'idx_posts_group_visibility_created', note: 'V3 Partial WHERE group_id IS NOT NULL']
     (body) [type: gin, name: 'idx_posts_body_trgm', note: 'GIN pg_trgm (gin_trgm_ops) tìm kiếm bài viết']
   }
 
@@ -135,7 +136,7 @@ Table media_files [headercolor: #2563EB] {
   sha256_checksum varchar(64) [not null, note: 'Chặn lặp ảnh từng bị HIDE/CRITICAL (Chống spam Lớp 2)']
   ocr_text text [note: 'Chữ tiếng Việt trích xuất từ ảnh/meme (PaddleOCR/VietOCR)']
   ocr_boxes_json jsonb [note: 'Tọa độ khung chữ OCR phục vụ MediaEvidenceViewer']
-  visual_safety_json jsonb [note: 'Điểm visual_nsfw, visual_violence, labels, model_version']
+  visual_safety_json jsonb [note: 'Điểm nsfw_score, violence_score, labels, model_version']
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
@@ -225,7 +226,7 @@ Table friendships [headercolor: #0284C7] {
 }
 
 Table conversations [headercolor: #0284C7] {
-  id uuid [pk]
+  id uuid [pk, default: `gen_random_uuid()`]
   type varchar(16) [not null, note: 'DIRECT (1–1) | GROUP (Nhóm chat không giới hạn thành viên)']
   name varchar(120) [note: 'Bắt buộc không rỗng khi type = GROUP']
   avatar_url varchar(500) [note: 'Avatar preset an toàn']
@@ -273,7 +274,7 @@ Table conversation_participants [headercolor: #0284C7] {
 }
 
 Table direct_messages [headercolor: #0284C7] {
-  id uuid [pk]
+  id uuid [pk, default: `gen_random_uuid()`]
   conversation_id uuid [not null]
   sender_id uuid [not null]
   media_id uuid [note: 'V3: ảnh chat ≤ 5MB trỏ media_files.id (Partial UNIQUE WHERE media_id IS NOT NULL)']
@@ -301,7 +302,7 @@ Table direct_messages [headercolor: #0284C7] {
 }
 
 Table groups [headercolor: #0284C7] {
-  id uuid [pk]
+  id uuid [pk, default: `gen_random_uuid()`]
   name varchar(120) [not null, note: 'Đánh chỉ mục GIN pg_trgm phục vụ tìm kiếm nhóm']
   description text
   avatar_url varchar(500) [note: 'Avatar preset an toàn']
@@ -309,14 +310,16 @@ Table groups [headercolor: #0284C7] {
   created_by uuid [not null]
   status varchar(16) [not null, default: 'ACTIVE', note: 'ACTIVE | ARCHIVED | SUSPENDED (Mod/Admin đình chỉ)']
   review_status varchar(32) [not null, default: 'NOT_REQUIRED', note: 'NOT_REQUIRED | QUEUED | UNDER_REVIEW | APPROVED | REJECTED | APPEALED | RESOLVED']
+  decision_version int [not null, default: 0, note: 'V5: tăng khi Moderator/Admin đổi trạng thái nhóm (khớp appealed_decision_version)']
   report_count int [not null, default: 0]
   priority_score "double precision" [not null, default: 0, note: 'Điểm ưu tiên hàng chờ nhóm bị báo cáo / kháng nghị']
+  queued_at timestamptz [note: 'V5: mốc thời gian vào hàng chờ QUEUED (dùng tính age_minutes/tie-break khi 0 report OPEN)']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
     (name) [type: gin, name: 'idx_groups_name_trgm', note: 'GIN pg_trgm (gin_trgm_ops) tìm kiếm nhóm']
-    (review_status, priority_score, created_at) [name: 'idx_groups_moderation_queue', note: 'Partial WHERE review_status IN (QUEUED, UNDER_REVIEW, APPEALED)']
+    (review_status, priority_score, queued_at) [name: 'idx_groups_moderation_queue', note: 'V5 nâng cấp từ created_at; Partial WHERE review_status IN (QUEUED, UNDER_REVIEW, APPEALED)']
   }
 
   Note: 'V3 — Nhóm cộng đồng (không giới hạn thành viên; hỗ trợ báo cáo & kháng nghị GROUP)'
@@ -364,7 +367,7 @@ Table group_members [headercolor: #0284C7] {
 
 Table moderation_jobs [headercolor: #1E40AF] {
   id uuid [pk]
-  request_id uuid [unique, note: 'V2: X-Request-Id truy vết sang Python AI Service']
+  request_id uuid [note: 'V2: X-Request-Id truy vết sang Python AI Service (uq_jobs_request_id)']
   entity_type varchar(32) [not null, note: 'POST | COMMENT | DIRECT_MESSAGE']
   entity_id uuid [not null, note: 'Tham chiếu đa hình (polymorphic) tới thực thể cần quét AI']
   content_revision int [not null]
@@ -381,6 +384,7 @@ Table moderation_jobs [headercolor: #1E40AF] {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
+    (request_id) [unique, name: 'uq_jobs_request_id']
     (entity_type, entity_id, content_revision) [unique, name: 'uq_jobs_active_revision', note: 'Partial WHERE status IN (QUEUED, PROCESSING, RETRY_WAIT)']
     (status, next_retry_at, created_at) [name: 'idx_jobs_worker_poll']
     (lease_until) [name: 'idx_jobs_processing_lease', note: 'Partial WHERE status = PROCESSING']
@@ -456,7 +460,7 @@ Table moderation_decisions [headercolor: #1E40AF] {
     (reviewer_id) [name: 'idx_mod_decisions_reviewer_id']
   }
 
-  Note: 'V2 (Append-Only) — Quyết định độc lập của Kiểm duyệt viên 24/7 & Admin'
+  Note: 'V2 (Append-Only) — Quyết định độc lập của Kiểm duyệt viên 24/7'
 }
 
 Table moderation_claims [headercolor: #1E40AF] {
@@ -617,27 +621,27 @@ Ref: media_files.uploader_id > users.id
 Ref: comments.post_id > posts.id
 Ref: comments.parent_id > comments.id
 Ref: comments.author_id > users.id
-Ref: post_likes.post_id > posts.id
-Ref: post_likes.user_id > users.id
-Ref: comment_likes.comment_id > comments.id
-Ref: comment_likes.user_id > users.id
+Ref: post_likes.post_id > posts.id [delete: cascade]
+Ref: post_likes.user_id > users.id [delete: cascade]
+Ref: comment_likes.comment_id > comments.id [delete: cascade]
+Ref: comment_likes.user_id > users.id [delete: cascade]
 
 // Social Graph, Chat & Groups
-Ref: friendships.user_low_id > users.id
-Ref: friendships.user_high_id > users.id
-Ref: friendships.requester_id > users.id
+Ref: friendships.user_low_id > users.id [delete: cascade]
+Ref: friendships.user_high_id > users.id [delete: cascade]
+Ref: friendships.requester_id > users.id [delete: cascade]
 Ref: conversations.created_by > users.id
 Ref: conversation_role_permissions.role_code > conversation_roles.code [delete: cascade]
-Ref: conversation_participants.conversation_id > conversations.id
-Ref: conversation_participants.user_id > users.id
+Ref: conversation_participants.conversation_id > conversations.id [delete: cascade]
+Ref: conversation_participants.user_id > users.id [delete: cascade]
 Ref: conversation_participants.role_code > conversation_roles.code [delete: restrict]
-Ref: direct_messages.conversation_id > conversations.id
+Ref: direct_messages.conversation_id > conversations.id [delete: cascade]
 Ref: direct_messages.sender_id > users.id
 Ref: direct_messages.media_id - media_files.id
 Ref: groups.created_by > users.id
 Ref: group_role_permissions.role_code > group_roles.code [delete: cascade]
-Ref: group_members.group_id > groups.id
-Ref: group_members.user_id > users.id
+Ref: group_members.group_id > groups.id [delete: cascade]
+Ref: group_members.user_id > users.id [delete: cascade]
 Ref: group_members.role_code > group_roles.code [delete: restrict]
 
 // Moderation, AI & Audit

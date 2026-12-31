@@ -14,16 +14,16 @@ skinparam UsecaseBackgroundColor #EFF6FF
 
 actor "Khách\n(Guest)" as Guest
 
-rectangle {
-  usecase "Đăng ký tài khoản mới" as G1
-  usecase "Đăng nhập hệ thống" as G2
-  usecase "Xem bảng tin công khai" as G3
-  usecase "Tìm kiếm bài viết theo từ khóa" as G3_ext
-  usecase "Xem chi tiết bài viết\n& cây bình luận công khai" as G4
-  usecase "Ghi nhận lượt xem bài viết" as G4_inc
-  usecase "Tìm kiếm & xem nhóm cộng đồng" as G5
-  usecase "Xem & tìm kiếm bài viết\ntrong nhóm công khai" as G5_ext
-  usecase "Xem hồ sơ công khai người dùng" as G6
+rectangle "Hệ thống ViKids" {
+  usecase "Đăng ký tài khoản mới (UC-01)" as G1
+  usecase "Đăng nhập hệ thống (UC-01)" as G2
+  usecase "Xem bảng tin công khai (UC-02)" as G3
+  usecase "Tìm kiếm bài viết theo từ khóa (UC-02)" as G3_ext
+  usecase "Xem chi tiết bài viết\n& cây bình luận công khai (UC-03)" as G4
+  usecase "Ghi nhận lượt xem bài viết (UC-09)" as G4_inc
+  usecase "Tìm kiếm & xem nhóm cộng đồng (UC-04)" as G5
+  usecase "Xem & tìm kiếm bài viết\ntrong nhóm công khai (UC-04)" as G5_ext
+  usecase "Xem hồ sơ công khai & bài viết\ncông khai của người dùng (UC-01)" as G6
 }
 
 Guest -- G1

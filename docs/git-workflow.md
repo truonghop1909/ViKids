@@ -21,7 +21,7 @@ Dự án áp dụng mô hình **Git Flow tinh gọn**: gồm **2 nhánh dài h�
 > **Cấu hình khuyến nghị trên GitHub:**
 > - Bật **Branch protection** cho cả **`dev`** và **`main`** (chặn force-push, yêu cầu Pull Request và yêu cầu status check **`CI Gate`** trong `.github/workflows/ci.yml` đạt xanh trước khi merge).
 > - Workflow **ViKids CI** (`.github/workflows/ci.yml`) tự động chạy theo `paths-filter` cho từng tầng (`backend` + PostgreSQL 16, `frontend`, `ai-service`, `mobile`), đồng thời luôn chạy `guardrails` (chặn commit `.env`/key/model nặng, bảo vệ ranh giới 3 tầng và chặn sửa/xóa file Flyway `V*.sql` đã merge theo `RULE-D02`) và `pr-title` (kiểm tra tiêu đề PR theo Conventional Commits).
-> - `.github/dependabot.yml` tự động quét và mở PR cập nhật phiên bản/bảo mật dependencies hàng tuần vào nhánh `dev` cho Maven, npm, pip và GitHub Actions.
+> - `.github/dependabot.yml` tự động quét và mở PR cập nhật phiên bản/bảo mật dependencies hàng tháng (`monthly`) vào nhánh `dev` cho Maven, npm, pip và GitHub Actions.
 > - Vào **Settings → General → Pull Requests** → bật **Automatically delete head branches** để GitHub tự xóa nhánh `feat/*` sau khi merge PR.
 
 ---
@@ -42,10 +42,12 @@ Mọi commit tuân theo cấu trúc chuẩn tại [05-project-rules.md](05-proje
   - `docs`: tài liệu, nhật ký tiến độ
   - `chore`: cấu hình, dependencies, tooling
   - `ci`: cấu hình CI/CD (GitHub Actions, Dependabot)
+  - `build`: thay đổi hệ thống build / đóng gói
   - `perf`: tối ưu hiệu năng
   - `ml`: thử nghiệm dữ liệu / mô hình AI
   - `revert`: hoàn tác commit / PR đã merge
-- **`scope`:** `backend`, `frontend`, `mobile`, `ai`, `db`, `docs`, `ops`, `deps`, `deps-dev` *(dùng cho PR Dependabot)*.
+- **`scope`:** `backend`, `frontend`, `mobile`, `ai`, `db`, `docs`, `ops`, `deps`, `deps-dev` *(dùng cho PR Dependabot)*, `progress`, `release`.
+  - **Lưu ý PR Title (`CI Gate`):** Regex kiểm tra tiêu đề PR tại `.github/workflows/ci.yml` (`\([a-z0-9_-]+\)`) **chỉ chấp nhận 1 scope duy nhất (không chứa dấu phẩy)** — VD không dùng `fix(ai,backend): ...` làm tiêu đề PR.
 
 **Ví dụ chuẩn:**
 - `feat(frontend): configure Tailwind CSS and StatusBadge (P2-01)`
@@ -96,7 +98,7 @@ git push
    - Web Frontend: `cd frontend; npm run build`
    - Mobile Android: `cd mobile; npx tsc --noEmit` *(và `npx expo export --platform android` khi kiểm tra đóng gói)*
 4. **AI Code Review độc lập qua `git diff` *(tách conversation mới — khuyến nghị mạnh)*:**
-   - Mục tiêu: loại bỏ thiên kiến xác nhận (confirmation bias) và nhiễu ngữ cảnh của phiên viết code, đối chiếu độc lập toàn bộ diff với `AGENTS.md` và bộ tài liệu `docs/02`–`07`.
+   - Mục tiêu: loại bỏ thiên kiến xác nhận (confirmation bias) và nhiễu ngữ cảnh của phiên viết code, đối chiếu độc lập toàn bộ diff với `AGENTS.md` và bộ tài liệu `docs/02`–`08`.
    - Trước khi review, **commit các thay đổi trên nhánh `feat/*`** (hoặc ít nhất kiểm tra `git status --short` để đảm bảo phiên review không bỏ sót file mới tạo chưa stage).
    - Mở **1 conversation mới** trong cùng workspace và gọi ngắn gọn skill `.agents/skills/vikids-code-review/SKILL.md`:
      > *"Review `git diff` cho Task `<Ma-Task>` theo skill `vikids-code-review`."*

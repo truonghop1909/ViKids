@@ -26,6 +26,49 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2026-12-31 16:56] — `DOCS-AUDIT-FIX` (`DOC`) — Rà soát & đồng bộ toàn diện 5 phiên cho bộ tài liệu, ERD, DBML và 11 sơ đồ PlantUML
+- **Phạm vi / Tầng:** `DOC`
+- **Đã hoàn thành:**
+  - Thực hiện tổng kiểm tra chéo toàn bộ `AGENTS.md`, `README.md`, 10 tệp Markdown trong `docs/`, 1 tệp DBML và 14 sơ đồ PlantUML (Architecture, Database ERD, Sequences, Use Cases) đối chiếu với Flyway `V1`–`V3`, DTO thực tế (`ChatDtos.java`, `SseDtos.java`), `ChatService.java`/`MediaService.java`, `.github/workflows/ci.yml` và `.github/dependabot.yml`.
+  - Xử lý trọn vẹn theo **5 phiên** và **6 quyết định chuẩn hóa (`QĐ-1`..`QĐ-6`)** (bảo toàn 100% Flyway `V1`–`V3` và tổng **29 bảng**, không sửa mã nguồn):
+    - **Phiên 1 (`AGENTS.md`, `architecture.md`, `01`, `02`, `05`):** sửa trạng thái `appeals` khi xả hàng chờ Lớp 4 sang `status = 'RESOLVED', outcome = 'REJECTED'` (`QĐ-1`); giữ `PUBLISHED_FLAGGED` khi tác giả `PATCH` (`QĐ-4`); mở rộng phạm vi `PUBLISHED_FLAGGED` gồm bài ảnh sạch + caption `HIGH`; đổi `CRITICAL` ảnh chat tự quét sang `ocr >= 0.90` & bỏ quét text đi kèm (`QĐ-5`); bổ sung ngoại lệ `NOT_REQUIRED` cho ảnh chat `FAILED_PERMANENTLY`/`HIGH` text; đưa `lexicon_hit` mức nặng vào `REVIEW` & tự đóng `reports OPEN` ở `CRITICAL` ảnh; đồng bộ chặn **2 chiều `BLOCKED`** trong nhóm chat (`QĐ-6`, khớp `ChatService` & `MediaService`); đưa mTLS `P4-00` vào bảng NFR và gỡ khỏi Mục 5 "Ngoài phạm vi" ở `01`; sửa `age_minutes`/SQL sang `queued_at` (`V5`); sửa lỗi `mở khóa nhầm` → `đình chỉ nhầm`, `post_id IS NULL` cho dọn ảnh mồ côi, `coverUrl` chỉ thuộc hồ sơ, `tạo mới` ở `V3`, `author_id`/`sender_id`, loại trừ `PUBLISH_FLAGGED` với `DIRECT_MESSAGE`, marker Markdown `1.5.` và đồng bộ branch/scope ở `05`.
+    - **Phiên 2 (`03`, `04`, `vikids-erd-29-tables.dbml`, 3 `erd-*.puml`):** bổ sung vào thiết kế **`V5__moderator_duty_status.sql`** cột `groups.decision_version` (`QĐ-2`), `users.queued_at`, `groups.queued_at` và nâng cấp 2 index hàng chờ sang `queued_at ASC` (`QĐ-3`); thêm 3 bảng thiếu (`post_likes`, `comment_likes`, `conversations`) vào bảng Index Mục 3 `03` (đủ **29/29 bảng**); chuẩn hóa `/api/v1` & `{conversationId}`, làm rõ `DmMessageReceivedSsePayload` & thêm mẫu JSON rút gọn `ADMIN` (`AdminSystemStatsSummarySsePayload`) ở `04`; bổ sung `appeals` cho `GROUP`, `RESTORE_GROUP` tự đóng `appeals OPEN` (`UPHELD`); sửa `idx_posts_group_visibility_created`, `nsfw_score`/`violence_score`, bỏ `& Admin` ở `moderation_decisions`, thêm `uq_jobs_request_id`, `gen_random_uuid()` và `[delete: cascade]` / `(CASCADE)` cho đủ **12 khóa ngoại `V3`**.
+    - **Phiên 3 (11 sơ đồ PlantUML):** thêm luồng đọc `AIService --> MediaStorage` & newline cuối tệp trên sơ đồ kiến trúc; tách actor `User`/`Moderator` ở `seq-02`, bổ sung `Idempotency-Key`/`audit_logs`/magic bytes ở `seq-01`, pre-upload/khóa `403/404`/`OCR ≥ 0.90` ở `seq-03`, SSE handshake/Optimistic Lock/Lớp 4 ở `seq-04`, sửa `{ entityType, entityId, reason }` + Cổng 2 `RULE-S07` + divider ở `seq-05`; bổ sung `UC_Auth` dùng chung 4 actor ở `usecase-overview.puml`, quản trị ma trận `roles`/`permissions` ở `usecase-admin.puml`, gắn mã `UC-01`..`UC-13` và tên `rectangle "Hệ thống ViKids"` trên cả 5 sơ đồ Use Case (giữ nguyên 0 `<|--`).
+    - **Phiên 4 (`README.md`, `06`, `07`, `git-workflow.md`):** cập nhật trạng thái `README.md` và tiêu đề `06` lên hoàn thành Chặng 1–3 (`v0.3.0-phase3`); đổi Dependabot `hàng tuần` → `monthly`; bổ sung `GlobalExceptionHandlerTest.java`, `generate-mtls-certs.sh`, đồng bộ Mục 2.2 (Hybrid `>= 8` file + ghi chú nợ kỹ thuật `post/` & 2 file root `moderation/` + cây test thực tế) và Mục 2.4 (10 file Frontend) ở `06`; cập nhật `P2-14`, nghiệm thu Chặng 3, `P4-00` (bổ sung task cập nhật `ci.yml` Guardrails chặn `^certs/`, `\.srl$`, `\.crt$`), `P5-08` (`V5`), `P5-03`/`P5-04`/`P8-01`, `P7-01` & nghiệm thu Chặng 7 ở `07`; bổ sung type `build`, scopes `progress`/`release`, cảnh báo PR Title 1 scope và phạm vi review `docs/02..08` ở `git-workflow.md`.
+    - **Phiên 5 (`08-progress-log.md` & kiểm chứng tự động):** bổ sung truy hồi 2 commit còn thiếu (`9741b97` `P2-02` khởi tạo `V2` và `48b2242` Dependabot `monthly`), chuẩn hóa đường dẫn test đầy đủ ở `P3-03`, cập nhật ghi chú gộp working tree ở `P4-00-DOCS` và chạy bộ script kiểm chứng tự động toàn bộ `docs/`.
+- **Tệp thay đổi chính:**
+  - `AGENTS.md`, `README.md`
+  - `docs/architecture.md`, `docs/01-srs-and-use-cases.md`, `docs/02-business-flows.md`, `docs/03-database-design.md`, `docs/04-api-contracts.md`, `docs/05-project-rules.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`, `docs/git-workflow.md`
+  - `docs/diagrams/Architecture/system-architecture-deployment.puml`
+  - `docs/diagrams/Database/vikids-erd-29-tables.dbml`, `erd-00-overview.puml`, `erd-01-social-and-groups.puml`, `erd-02-moderation-ai-audit.puml`
+  - `docs/diagrams/Sequences/seq-01-publish-first-upload.puml` .. `seq-05-report-appeal.puml`
+  - `docs/diagrams/Use Case/usecase-overview.puml`, `usecase-guest.puml`, `usecase-user.puml`, `usecase-moderator.puml`, `usecase-admin.puml`
+- **Kết quả kiểm thử / xác minh:**
+  - Bộ script PowerShell kiểm chứng tự động toàn diện `docs/` (broken links, đếm 29 bảng DBML, mẫu lỗi cấm, cân bằng cú pháp 14 file `.puml`, thứ tự thời gian ngược `08-progress-log.md`, `git status` chỉ chứa tài liệu/sơ đồ): **PASS**.
+- **Bước tiếp theo:**
+  - Commit & mở PR nhánh `docs/mtls-backend-ai-phase4` (dùng tiêu đề 1 scope chuẩn `CI Gate`, VD: `docs(docs): audit and synchronize docs, ERD, and PlantUML diagrams`), sau đó triển khai **`P4-00` (`[BE]` `[AI]` `[OPS]`)**.
+
+### [2026-12-31 16:20] — `P4-00-DOCS` (`DOC`) — Đồng bộ đặc tả bảo mật kênh nội bộ mTLS (TLS 1.3 — Internal CA) Backend ↔ AI Service và chèn task `P4-00` đầu Chặng 4
+- **Phạm vi / Tầng:** `DOC` *(đã gộp chung working tree cùng đợt `DOCS-AUDIT-FIX` trên nhánh `docs/mtls-backend-ai-phase4`)*
+- **Đã hoàn thành:**
+  - **Phiên 1/2 (Đặc tả quy chuẩn, API & Kế hoạch triển khai):**
+    - Nâng cấp `RULE-S03` tại `docs/05-project-rules.md` sang **mTLS (Mutual TLS 1.3 dùng Internal CA, `CERT_REQUIRED`)** chạy song song `Authorization: Bearer <AI_SERVICE_TOKEN>` (`hmac.compare_digest`) và `X-Request-Id` (Defense in Depth), quy định rõ cấu hình `vikids.ai.mtls.*` và cấm commit `certs/`, `*.key`, `*.p12`, `*.jks`, `*.srl`.
+    - Cập nhật `docs/04-api-contracts.md`: bổ sung phần **Bảo mật đường truyền (`mTLS — TLS 1.3`)** ngay đầu Mục 9 (giữ nguyên 100% schema JSON `9.1`–`9.4`) và ghi chú truy cập `/docs` khi bật mTLS tại Mục 1.3.
+    - Cập nhật `docs/07-implementation-tasks.md`: bổ sung ý mTLS vào mô tả Chặng 4, chèn tiểu mục `### 4.0.` với task mới `P4-00` `[BE]` `[AI]` `[OPS]` ngay trước `4.1`, bổ sung 1 dòng vào Tiêu chí nghiệm thu Chặng 4 và ghi chú mount `certs/` dạng `:ro` tại `P8-04` (giữ nguyên 100% các task `P4-01`..`P4-10`, bảng `RULE-W02`, 8 Chặng, 29 bảng và các checkbox `[x]` Chặng 1–3).
+  - **Phiên 2/2 (Đồng bộ kiến trúc, cây thư mục, quy tắc rút gọn, hướng dẫn chạy & sơ đồ triển khai):**
+    - Cập nhật `docs/architecture.md`: bổ sung mô tả bảo mật mTLS cho kênh nội bộ 1–1 Core Backend ↔ AI Service tại Mục 2 và tách rõ tại Mục 5 (mTLS Backend ↔ AI đã đưa vào phạm vi Chặng 4 `P4-00`; Production giữ lại HTTPS/TLS 1.3 Public CA cho kênh Client ↔ Backend, Encryption at Rest AES-256-GCM + KMS/Vault và xoay vòng chứng chỉ tự động).
+    - Cập nhật `docs/06-project-structure.md` (Mục 2 Cấu trúc Đích): bổ sung `certs/` (`[GITIGNORED]`), `scripts/generate-mtls-certs.ps1`, `backend/.../config/AiClientConfig.java` và `backend/src/test/.../moderation/AiClientMtlsIntegrationTest.java`.
+    - Cập nhật `AGENTS.md` (Mục 1 & Mục 3), `README.md` (sơ đồ kiến trúc & hướng dẫn chạy chế độ mTLS tại Bước 2) và nhãn kết nối `Backend -> AIService` trên `docs/diagrams/Architecture/system-architecture-deployment.puml`.
+- **Tệp thay đổi chính:**
+  - *Phiên 1/2:* `docs/05-project-rules.md`, `docs/04-api-contracts.md`, `docs/07-implementation-tasks.md`
+  - *Phiên 2/2:* `docs/architecture.md`, `docs/06-project-structure.md`, `AGENTS.md`, `README.md`, `docs/diagrams/Architecture/system-architecture-deployment.puml`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - `git diff --stat`: xác nhận chỉ đúng 9 tệp tài liệu/sơ đồ trên nhánh `docs/mtls-backend-ai-phase4` thay đổi (không chạm mã nguồn, `V1`–`V3` hay lịch sử cũ).
+  - Kiểm tra cú pháp ngoặc `{}` và `@startuml`/`@enduml` của `docs/diagrams/Architecture/system-architecture-deployment.puml`: PASS.
+  - Quét chéo nhất quán giữa `docs/architecture.md`, `docs/05-project-rules.md`, `docs/04-api-contracts.md`, `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `AGENTS.md`, `README.md` và sơ đồ triển khai: PASS (không còn mâu thuẫn phạm vi mTLS).
+- **Bước tiếp theo:**
+  - Triển khai **`P4-00` (`[BE]` `[AI]` `[OPS]`)** — Viết script `scripts/generate-mtls-certs.ps1` / `.sh`, cập nhật `.gitignore`, cấu hình mTLS trên Uvicorn (`ai-service/`) và `ViKidsProperties.Ai.mtls` + `config/AiClientConfig.java` (`backend/`), kèm kiểm thử tích hợp `AiClientMtlsIntegrationTest` (sau đó tiếp tục `P4-01`..`P4-10`).
+
 ### [2026-12-31 16:05] — `P3-ACCEPTANCE` (`BE` / `AI` / `FE` / `DB` / `DOC`) — Nghiệm thu Chặng 3 (PASS)
 - **Phạm vi / Tầng:** `BE` / `AI` / `FE` / `DB` / `DOC`
 - **Đã hoàn thành:**
@@ -267,7 +310,7 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
   - `backend/src/main/java/com/vikids/social/chat/repository/DirectMessageRepository.java`
   - `backend/src/test/java/com/vikids/social/TestWorkerDefaultsEnvironmentPostProcessor.java` *(mới)*, `backend/src/test/resources/META-INF/spring.factories` *(mới)*
   - `backend/src/test/java/com/vikids/social/moderation/AiModerationClientTest.java` *(mới)*, `ModerationWorkerIntegrationTest.java` *(mới)*
-  - `backend/src/test/java/com/vikids/social/common/ProfanityMaskerTest.java`, `media/ImageCompressionServiceTest.java`, `media/LocalMediaStorageServiceTest.java`, `media/MediaServiceTest.java`, `media/OrphanMediaCleanupJobTest.java`
+  - `backend/src/test/java/com/vikids/social/common/ProfanityMaskerTest.java`, `backend/src/test/java/com/vikids/social/media/ImageCompressionServiceTest.java`, `backend/src/test/java/com/vikids/social/media/LocalMediaStorageServiceTest.java`, `backend/src/test/java/com/vikids/social/media/MediaServiceTest.java`, `backend/src/test/java/com/vikids/social/media/OrphanMediaCleanupJobTest.java`
   - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
 - **Kết quả kiểm thử / xác minh:**
   - `.\mvnw.cmd clean test` tại `backend/` (PostgreSQL 16 Docker): **PASS (`151/151` tests, 0 failures, 0 errors, 0 skipped — tăng +21 test mới từ `P3-03`: `8` unit test trong `AiModerationClientTest` và `13` integration test trong `ModerationWorkerIntegrationTest`)**.
@@ -732,6 +775,17 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 - **Bước tiếp theo:**
   - Triển khai **`P2-06`** (CRUD Bài viết Publish-First, Feed, Share, Like, ghi nhận lượt xem, `ProfanityMasker` & di chuyển `domain/PostEntity.java` sang `post/PostEntity.java`, kèm đầy đủ OpenAPI annotations trên `PostController`).
 
+### [2026-12-28 16:10] — `OPS-DEPENDABOT-MONTHLY` `[Bổ sung truy hồi]` (`OPS`) — Tinh chỉnh lịch chạy Dependabot sang `monthly`
+- **Phạm vi / Tầng:** `OPS`
+- **Đã hoàn thành:**
+  - *(Bổ sung truy hồi theo `RULE-W01` từ commit `48b2242` — `chore(ops): refine Dependabot update rules`)*: tinh chỉnh `.github/dependabot.yml` chuyển lịch quét của 4 ecosystem (Maven, npm, pip, GitHub Actions) từ định kỳ hàng tuần sang **`interval: monthly`**, bổ sung dependency `groups` và đặt `open-pull-requests-limit: 1` để giảm nhiễu PR cập nhật phiên bản.
+- **Tệp thay đổi chính:**
+  - `.github/dependabot.yml`
+- **Kết quả kiểm thử / xác minh:**
+  - Xác nhận từ `git show --stat 48b2242` (`1 file changed, 24 insertions(+), 12 deletions(-)`).
+- **Bước tiếp theo:**
+  - Đồng bộ lại mô tả `monthly` trong `docs/06-project-structure.md` và `docs/git-workflow.md` (đã hoàn tất trong `DOCS-AUDIT-FIX`).
+
 ### [2026-12-28 15:48] — `P2-05` (`BE`) — RBAC tách biệt tuyệt đối (Strict Role Separation), chặn `SUSPENDED` fail-closed & `DevDataSeeder` 5 tài khoản mẫu
 - **Phạm vi / Tầng:** `BE` / `DOC`
 - **Đã hoàn thành:**
@@ -1148,6 +1202,18 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
   - Rà soát tham chiếu cũ trên 10 tài liệu (`11 bảng`, `idx_users_search_trgm`, `users.bio`, `users(username, display_name)`): **0** lỗi sót lại.
 - **Bước tiếp theo:**
   - Tiếp tục `P2-03` (`V3__social_interactions_and_chat.sql` — 8 bảng, tổng 20 bảng sau `V3`) và `P2-04` (Spring Security, JWT, `UserEntity` + `UserProfileEntity` `@OneToOne`/`@MapsId`).
+
+### [2026-12-19 11:13] — `P2-02` `[Bổ sung truy hồi]` (`DB`) — Khởi tạo Flyway `V2__social_moderation_core.sql` & cấu hình PostgreSQL 16 local profile
+- **Phạm vi / Tầng:** `DB`
+- **Đã hoàn thành:**
+  - *(Bổ sung truy hồi theo `RULE-W01` từ commit `9741b97` — `feat(db): add Flyway V2 social moderation core migration and Postgres local profile (P2-02)`)*: tạo migration khởi tạo `V2__social_moderation_core.sql` (`383` dòng, mở rộng từ `V1` sang cấu trúc cốt lõi Social & Moderation) và cập nhật `application-local.yml` kết nối trực tiếp PostgreSQL 16 Docker (`9` dòng).
+- **Tệp thay đổi chính:**
+  - `backend/src/main/resources/db/migration/V2__social_moderation_core.sql`
+  - `backend/src/main/resources/application-local.yml`
+- **Kết quả kiểm thử / xác minh:**
+  - Xác nhận từ `git show --stat 9741b97` (`2 files changed, 387 insertions(+), 5 deletions(-)`). *(Sau đó `V2` được tái cấu trúc tách `profiles` ở mục `P2-02 (Refactor)` ngày `2026-12-22 09:42` và chuẩn hóa cụm RBAC 3 bảng.)*
+- **Bước tiếp theo:**
+  - `P2-02 (Refactor)` (tách hồ sơ cá nhân sang bảng 1–1 riêng biệt).
 
 ### [2026-12-18 15:52] — `P2-01` — Cài đặt Tailwind CSS, Design Tokens nền ViKids, UI dùng chung & `StatusBadge` 6 màu chuẩn
 - **Phạm vi / Tầng:** `FE`

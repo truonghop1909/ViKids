@@ -59,7 +59,7 @@ package "Thực thể tham chiếu từ Cụm Social (5 bảng)" as PkgRefs {
     --
     status
     review_status, report_count
-    priority_score
+    priority_score, queued_at <<V5>>
   }
 
   entity "posts" as posts <<Reference>> #F1F5F9 {
@@ -89,9 +89,9 @@ package "Thực thể tham chiếu từ Cụm Social (5 bảng)" as PkgRefs {
   entity "groups" as groups <<Reference>> #F1F5F9 {
     * id : uuid <<PK>>
     --
-    privacy, status
+    privacy, status, decision_version <<V5>>
     review_status, report_count
-    priority_score
+    priority_score, queued_at <<V5>>
   }
 }
 

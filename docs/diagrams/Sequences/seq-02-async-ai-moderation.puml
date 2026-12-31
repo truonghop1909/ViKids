@@ -113,23 +113,32 @@ database "PostgreSQL 16" as DB
 participant "AI Service\n(FastAPI :8000)" as AI
 participant "Policy Engine\nv1.0" as Policy
 participant "SSE Broker" as SSE
-actor "Người dùng &\nModerator" as Client
+actor "Người dùng" as User
+actor "Moderator\n24/7" as Mod
 
 Worker ->> DB : Nhận job (SKIP LOCKED) & gom ngữ cảnh
 
 alt Ảnh trùng sha256 đang HIDDEN (Lớp 2)
-  Worker ->> DB : Đặt HIDDEN + NOT_REQUIRED, ghi audit_logs & đóng job
-  Worker ->> SSE : Phát moderation.updated (gỡ ảnh ngay)
+  Worker ->> DB : Đặt HIDDEN + NOT_REQUIRED, tăng strike (Lớp 3), evict cache & audit_logs
+  Worker ->> SSE : Phát moderation.updated (không đẩy Moderator)
+  SSE ->> User : Gỡ ảnh ngay trên UI
 else Gọi AI ngoài DB Transaction
-  Worker ->> AI : POST /api/v1/moderate/text hoặc /multimodal
-  AI ->> AI : Phân tích Text, OCR & Visual Safety
-  AI -[#9EBAD6]>> Worker : Advisory score (hoặc Retry / UNKNOWN)
+  Worker ->> AI : POST /api/v1/moderate/text hoặc /multimodal (mTLS + Bearer)
+  AI ->> AI : Phân tích Text, OCR, Visual Safety & Context
+  AI -[#9EBAD6]>> Worker : Advisory score (Worker retry 5s→15s→30s max 3 → UNKNOWN)
   Worker ->> Policy : Chấm 5 mức rủi ro & priority_score
-  Worker ->> DB : Lưu ai_analyses, cập nhật trạng thái (Revision/Decision Guard) & audit
-  Worker ->> DB : Auto-Dispatch (SKIP LOCKED → moderation_claims, khi QUEUED)
-  Worker ->> SSE : Phát moderation.updated / queue.item_assigned
+  Policy -[#9EBAD6]>> Worker : LOW/REVIEW/UNKNOWN (PUBLISHED) | Text HIGH (PUBLISHED_FLAGGED)\n| Ảnh HIGH (HELD_FOR_REVIEW mờ cứng) | Text CRITICAL (HELD_FOR_REVIEW)\n| Ảnh CRITICAL (HIDDEN + NOT_REQUIRED)
+  Worker ->> DB : Lưu ai_analyses, harassment_events, cập nhật trạng thái (Revision/Decision Guard) & audit
+  Worker ->> DB : Evict cache; tăng strike:{userId} nếu HIGH/CRITICAL
+  opt review_status = QUEUED (không gồm Ảnh CRITICAL & Ảnh chat LOW/REVIEW/UNKNOWN)
+    Worker ->> DB : Auto-Dispatch (SKIP LOCKED → moderation_claims)
+    Worker ->> SSE : Phát queue.item_updated / queue.item_assigned
+    SSE ->> Mod : Đẩy mục vào hàng chờ / giao ca
+  end
+  opt visibility_status thay đổi (PUBLISHED_FLAGGED / HELD_FOR_REVIEW / HIDDEN)
+    Worker ->> SSE : Phát moderation.updated
+    SSE ->> User : Cập nhật UI realtime (Nhãn / Khung mờ cứng / Ẩn + khóa media 403/404)
+  end
 end
-
-SSE ->> Client : Cập nhật UI realtime (Nhãn / Mờ cứng / Ẩn)
 
 @enduml

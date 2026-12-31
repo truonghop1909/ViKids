@@ -116,6 +116,8 @@ participant "Cache & SSE" as SSE
 actor "Người dùng" as User
 
 Mod ->> ModWeb : Bật trực ON_DUTY
+ModWeb ->> BE : POST /api/v1/events/ticket → GET /api/v1/events/stream?ticket=...
+BE ->> SSE : Mở luồng SSE (Heartbeat 25–30s, tối đa 5 kết nối/user)
 ModWeb ->> BE : PATCH /api/v1/moderation/me/duty { onDuty: true }
 BE ->> DB : Bật trực & chia bài (SKIP LOCKED, ≤ 3 mục)
 BE ->> SSE : Phát queue.item_assigned (lease 10p)
@@ -127,14 +129,18 @@ BE ->> DB : Đọc bản gốc, AI/OCR & JOIN profiles
 BE -[#9EBAD6]>> ModWeb : Hồ sơ thẩm định (làm mờ mềm ảnh)
 
 Mod ->> ModWeb : Chọn quyết định, gắn nhãn & nhập lý do
-ModWeb ->> BE : POST /api/v1/moderation/{entityType}/{id}/decision
-BE ->> DB : Cập nhật Nội dung / USER / GROUP & ghi audit
-BE ->> SSE : Evict cache & phát moderation.updated
+ModWeb ->> BE : POST /api/v1/moderation/{entityType}/{id}/decision\n{ expectedDecisionVersion, action, humanLabel, reason }
+BE ->> DB : Kiểm tra lease + Optimistic Lock (lệch → 409); cập nhật Nội dung / USER / GROUP & audit
+opt Nếu action = SUSPEND_USER (Lớp 4)
+  BE ->> DB : Ẩn hàng loạt mục QUEUED/UNDER_REVIEW/APPEALED,\nđóng reports RESOLVED & appeals RESOLVED (REJECTED)
+  BE ->> SSE : Đóng ngay mọi kết nối SSE của user bị khóa
+end
+BE ->> SSE : Evict cache & phát moderation.updated / queue.item_updated
 SSE ->> User : Cập nhật trạng thái hiển thị realtime
 BE -[#9EBAD6]>> ModWeb : 200 OK
 
-opt Chống treo bài (OFF_DUTY / mất SSE > 2–3p)
-  BE ->> DB : Nhả moderation_claims & chia lại cho Mod khác
+opt Chống treo bài (OFF_DUTY / logout / mất SSE > 2–3p / hết lease 10p / Admin tắt ca)
+  BE ->> DB : Nhả moderation_claims, khôi phục previous_review_status & chia lại
 end
 
 @enduml
