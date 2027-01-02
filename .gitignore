@@ -38,6 +38,15 @@ storage/uploads/
 ai-service/data/
 ai-service/artifacts/
 
+# mTLS Internal Certificates (RULE-S03 — tuyệt đối không commit chứng chỉ/khóa riêng)
+certs/
+*.key
+*.pem
+*.crt
+*.p12
+*.jks
+*.srl
+
 # File hook cục bộ của công cụ nâng cấp (nếu không muốn đẩy lên repo)
 .github/modernize/
 

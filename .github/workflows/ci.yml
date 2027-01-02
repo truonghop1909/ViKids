@@ -64,15 +64,15 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check forbidden tracked files (.env, keys, heavy models, uploads)
+      - name: Check forbidden tracked files (.env, keys, certs, heavy models, uploads)
         run: |
-          FORBIDDEN=$(git ls-files | grep -E '(^|/)\.env($|\.local$|\..*\.local$)|\.(pem|key|p12|jks|pt|bin|safetensors)$|^storage/uploads/' || true)
+          FORBIDDEN=$(git ls-files | grep -iE '(^|/)\.env($|\.local$|\..*\.local$)|\.(pem|key|crt|p12|jks|srl|pt|bin|safetensors)$|^storage/uploads/|(^|/)certs/' || true)
           if [ -n "$FORBIDDEN" ]; then
             echo "::error::Phat hien file cam commit vao Git:"
             echo "$FORBIDDEN"
             exit 1
           fi
-          echo "OK: Khong co file .env, private key, checkpoint model hoac storage/uploads bi track."
+          echo "OK: Khong co file .env, chung chi/khoa mTLS, checkpoint model hoac storage/uploads bi track."
 
       - name: Check 3-tier boundary (Frontend/Mobile must not expose AI_SERVICE_TOKEN or direct AI/DB ports)
         run: |
@@ -241,7 +241,7 @@ jobs:
 
       - name: Lint with Ruff
         working-directory: ai-service
-        run: ruff check app tests
+        run: ruff check app tests run_mtls.py
 
       - name: Run Pytest (lightweight CI mode)
         working-directory: ai-service
