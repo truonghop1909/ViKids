@@ -26,6 +26,43 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2027-01-02 11:30] — `P4-02` (`ML` / `DOC`) — Viết `preprocess_dataset.py` khử trùng & chia tập `train / val / test` chống Data Leakage (`seed = 42`, `RULE-M01`, `RULE-M02`)
+- **Phạm vi / Tầng:** `ML` / `DOC`
+- **Đã hoàn thành:**
+  - **Pipeline tiền xử lý & chống Data Leakage nhiều lớp (`ai-service/training/preprocess_dataset.py`, thuần Python stdlib, không import `training/` vào `app/`):**
+    - Đọc mặc định `ai-service/data/standardized/vikids_text_dataset.jsonl` (hỗ trợ `--input`, `--output-dir`, `--seed` mặc định `42`, `--train-ratio`/`--val-ratio`/`--test-ratio`, `--curated-train-ratio`/`--curated-val-ratio`/`--curated-test-ratio`, `--resplit-all`, `--overlap-priority` [`test_val_train` | `train_val_test`], `--conflict-policy` [`drop` | `majority` | `prefer_toxic`]).
+    - Khai báo mapping nhãn tường minh theo `RULE-M02`: `LABEL_TO_ID = {"CLEAN": 0, "TOXIC": 1}`, `ID_TO_LABEL = {0: "CLEAN", 1: "TOXIC"}` kèm `LABEL_MAPPING_SPEC` từ ViHSD (`0 -> CLEAN`, `1 (OFFENSIVE) & 2 (HATE) -> TOXIC`).
+    - Khử trùng theo `text_hash` (tính lại qua `normalizer.py` nếu thiếu), hợp nhất `slice_tags` theo thứ tự ổn định, chọn `original_label` nghiêm trọng hơn (`HATE` > `OFFENSIVE` > `CLEAN`) và xử lý xung đột nhãn `CLEAN`/`TOXIC` trên cùng `text_hash` (mặc định `drop` loại bỏ toàn bộ nhóm xung đột để không làm nhiễu huấn luyện/đánh giá).
+    - Gom nhóm liên thông bằng **Union-Find** theo trường nhóm hội thoại/bài đăng (`group_id` / `conversation_id` / `post_id`, nếu có) kết hợp đối chiếu `raw_text.strip()` để tuyệt đối không cắt đôi chuỗi hội thoại hay bản ghi trùng qua 2 split.
+    - Chế độ mặc định `preserve-vihsd`: bảo toàn ranh giới `vihsd_train`/`vihsd_dev`/`vihsd_test` sau khi cắt sạch mọi `text_hash` giao nhau (ưu tiên `test` → `val` → `train`), đồng thời chia phân tầng nguồn `vikids_curated` theo `(label, primary_slice_tag)` (`60/20/20`, `seed = 42`) bảo đảm phủ đủ cả 8 `slice_tags` trên `val` và `test` phục vụ `P4-05`; hỗ trợ chế độ `--resplit-all` (`80/10/10` hoặc tùy biến).
+    - Tích hợp bước **tự kiểm định hậu xử lý bắt buộc (`verify_no_data_leakage`)** chạy fail-closed (`RuntimeError`) nếu bất kỳ giao tập `text_hash`, `raw_text.strip()`, `sample_id` hoặc `group_id` giữa `(train, val)`, `(train, test)`, `(val, test)` khác `0`, rồi xuất `train.jsonl`, `val.jsonl`, `test.jsonl` & `split_manifest.json` vào `ai-service/data/processed/` (bị `.gitignore` chặn theo `RULE-M04`).
+  - **Thống kê chạy thực tế trên bộ dữ liệu chuẩn hóa `P4-01` (`ai-service/data/processed/split_manifest.json`):**
+    - Đầu vào: **33,598** bản ghi (`30,643` `text_hash` duy nhất, `2,705` nhóm trùng, `1,193` `text_hash` trùng chéo nguồn); gộp **2,691** bản ghi trùng lặp và loại sạch **204** nhóm `text_hash` xung đột nhãn (**468** bản ghi), xử lý **1,091** cụm giao chéo split → đầu ra sạch **30,439** bản ghi duy nhất (`2,691 + 468 + 30,439 = 33,598`).
+    - Phân bố 3 tập (`seed = 42`):
+      - **`train.jsonl`:** **21,352** mẫu (`70.15%`) — `CLEAN`: `17,510` / `TOXIC`: `3,842` (`17.99%`; `OFFENSIVE: 1,436`, `HATE: 2,406`; `vihsd_train: 21,236`, `vikids_curated: 116`).
+      - **`val.jsonl`:** **2,570** mẫu (`8.44%`) — `CLEAN`: `2,095` / `TOXIC`: `475` (`18.48%`; `OFFENSIVE: 206`, `HATE: 269`; `vihsd_dev: 2,528`, `vikids_curated: 42`).
+      - **`test.jsonl`:** **6,517** mẫu (`21.41%`) — `CLEAN`: `5,415` / `TOXIC`: `1,102` (`16.91%`; `OFFENSIVE: 423`, `HATE: 679`; `vihsd_test: 6,475`, `vikids_curated: 42`).
+    - Phủ đầy đủ **8/8 `slice_tags` bắt buộc** trên cả `val` (`benign_lookalike: 6`, `negation: 7`, `no_diacritics: 105`, `obfuscation: 27`, `quote_or_defense: 5`, `sarcasm: 4`, `slang: 9`, `teencode: 466`) và `test` (`benign_lookalike: 6`, `negation: 7`, `no_diacritics: 267`, `obfuscation: 58`, `quote_or_defense: 4`, `sarcasm: 5`, `slang: 12`, `teencode: 1,202`).
+    - **`leakage_audit`:** `train_val_overlap = 0`, `train_test_overlap = 0`, `val_test_overlap = 0`, `raw_text_*_overlap = 0`, `sample_id_overlap = 0`, `group_id_overlap = 0`, `within_split_duplicate_* = 0`, `passed = true`; chạy lặp 2 lần với `seed = 42` khớp **100% SHA-256** cả 3 tệp `train.jsonl` / `val.jsonl` / `test.jsonl`.
+  - **Bản vá sau Code Review độc lập (`P4-02`):**
+    - `ai-service/pyproject.toml`: khôi phục `addopts = ["--basetemp=.pytest_cache/tmp"]` trong `[tool.pytest.ini_options]` để `python -m pytest -v` chạy xanh mặc định trên Windows không lỗi `PermissionError` và không cần cờ `--basetemp` thủ công.
+    - `ai-service/training/preprocess_dataset.py` (`RULE-M01`, `RULE-M02`):
+      - Đổi trích xuất khóa nhóm sang `_extract_explicit_group_ids()` + `_normalize_group_key()` trích xuất **tất cả** trường nhóm khác rỗng (`group_id`, `conversation_id`, `post_id` và `group_ids`) mà không gắn trùng tiền tố hợp lệ (`group_id:`, `conversation_id:`, `post_id:`); đồng bộ 100% giữa `_load_input_records` và `verify_no_data_leakage`; khi xuất JSONL giữ đủ `group_id` (kể cả khi `rep` không có khóa nhóm nhưng bản ghi gộp cùng `text_hash` có) và `group_ids` khi bản ghi thuộc nhiều khóa nhóm.
+      - Siết fail-closed `_resolve_record_label`: kiểm tra tất cả trường nhãn hiện diện (`original_label`, `label`, `label_id`), trả `None` ngay khi có bất kỳ trường nào không map được trong `_LABEL_LOOKUP` hoặc có ≥ 2 trường mâu thuẫn nhãn nhị phân (`CLEAN` vs `TOXIC`).
+      - Chống lệch chuẩn hóa Training–Serving trong `_load_input_records`: luôn chuẩn hóa lại từ `raw_text` qua `normalize_text(raw_text)` và tính `text_hash = compute_normalized_text_hash(norm_res)` (không tin nguyên trạng `normalized_text` cũ trong JSONL đầu vào); fallback `sample_id` bất biến theo thứ tự dòng đầu vào.
+      - Dùng vòng `while sample_id in used_sample_ids:` với hậu tố tăng dần để bảo đảm `sample_id` duy nhất toàn cục.
+  - **Kiểm thử & đồng bộ tài liệu:** Viết & mở rộng `ai-service/tests/test_preprocess_dataset.py` (**10 test suites** offline trên `tmp_path` kiểm chứng 0 data leakage, `verify_no_data_leakage` fail-closed cả `text_hash`/`raw_text`/`sample_id`/`group_id`/`group_ids`/`within_split_duplicate_*`, `overlap_priority`, bảo toàn nhóm `post_id`/`conversation_id`/`group_id` ở cả `preserve-vihsd` lẫn `--resplit-all`, đa khóa nhóm & dedup không rơi `group_id` & tái nạp không double-prefix, tái chuẩn hóa `normalized_text` cũ, fail-closed `_resolve_record_label`, vòng `while` chống trùng `sample_id`, bất biến thứ tự dòng đầu vào, 3 chính sách xung đột nhãn, tính tất định `seed = 42` vs `seed = 99`, phủ 8 slice & CLI); cập nhật `docs/06-project-structure.md` và đánh dấu `[x] P4-02` tại `docs/07-implementation-tasks.md`.
+- **Tệp thay đổi chính:**
+  - `ai-service/training/preprocess_dataset.py`
+  - `ai-service/tests/test_preprocess_dataset.py`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - AI Service (`ai-service/`): `ruff check app tests training run_mtls.py` — **PASS (`0` lỗi)**.
+  - AI Service (`ai-service/`): `python -m pytest -v` (không cần `--basetemp`) — **PASS (`99/99` tests: `12` `test_main.py`, `6` `test_mtls.py`, `64` `test_normalizer_and_lexicon.py`, `7` `test_collect_dataset.py`, `10` `test_preprocess_dataset.py`)**.
+  - Chạy thực tế 2 lần `python training/preprocess_dataset.py` xác nhận `output_files_sha256` khớp 100% (`train`: `e82e6791...`, `val`: `d7b49a44...`, `test`: `c6a2fa29...`) và `leakage_audit.passed = true` (mọi overlap `== 0`, `30,439` bản ghi: `21,352` / `2,570` / `6,517`); `git ls-files ai-service/data ai-service/artifacts` rỗng (`0` file theo `RULE-M04`) và `0` import `training/` trong `ai-service/app/`.
+- **Bước tiếp theo:**
+  - Triển khai **`P4-03` (`[ML]`)** — Huấn luyện & đánh giá Baseline `TF-IDF + Logistic Regression / Linear SVM` (`ai-service/training/train_baseline.py`) chỉ `fit` trên `ai-service/data/processed/train.jsonl` (`RULE-M01`, `RULE-M02`).
+
 ### [2027-01-02 10:25] — `P4-01` (`ML` / `AI`) — Chuẩn hóa văn bản tiếng Việt, từ điển `vi-lexicon-v1` và thu thập/chuẩn hóa tập dữ liệu ViHSD + bộ mẫu edge-case ViKids
 - **Phạm vi / Tầng:** `ML` / `AI` / `DOC`
 - **Đã hoàn thành:**

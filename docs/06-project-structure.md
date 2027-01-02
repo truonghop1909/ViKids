@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1–3 hoàn thành & `P4-00`..`P4-01` — `v0.3.0-phase3` → Chặng 4)
+## 1. Cấu trúc Hiện tại (Chặng 1–3 hoàn thành & `P4-00`..`P4-02` — `v0.3.0-phase3` → Chặng 4)
 
 ```text
 lamDoAnBanMoi/
@@ -348,12 +348,14 @@ lamDoAnBanMoi/
 │   ├── training/                               # Offline ML Data & Training (không import vào app/)
 │   │   ├── __init__.py
 │   │   ├── collect_dataset.py                  # Thu thập ViHSD (online/offline --vihsd-dir) + curated_vi_edge_cases.jsonl -> data/standardized/ (P4-01)
-│   │   └── curated_vi_edge_cases.jsonl         # 200 mẫu edge-case tiếng Việt cân bằng (100 CLEAN / 100 TOXIC, 8 slice_tags — P4-01)
+│   │   ├── curated_vi_edge_cases.jsonl         # 200 mẫu edge-case tiếng Việt cân bằng (100 CLEAN / 100 TOXIC, 8 slice_tags — P4-01)
+│   │   └── preprocess_dataset.py               # Khử trùng text_hash, lọc xung đột nhãn, chia group-aware stratified train/val/test chống data leakage (seed=42, P4-02)
 │   └── tests/
 │       ├── test_collect_dataset.py             # Kiểm thử mapping nhãn RULE-M02, lọc rỗng/NaN, text_hash & xuất dataset_summary.json offline (P4-01)
 │       ├── test_main.py                        # Bộ Pytest nền (/health, X-Request-Id, auth 401, advisory CLEAN/TOXIC)
 │       ├── test_mtls.py                        # Kiểm thử tích hợp Uvicorn mTLS TLS 1.3 thực tế (P4-00)
-│       └── test_normalizer_and_lexicon.py      # Kiểm thử chuẩn hóa tiếng Việt, biên từ Unicode, lách luật & 0 false positive whitelist (P4-01)
+│       ├── test_normalizer_and_lexicon.py      # Kiểm thử chuẩn hóa tiếng Việt, biên từ Unicode, lách luật & 0 false positive whitelist (P4-01)
+│       └── test_preprocess_dataset.py          # Kiểm thử 0 data leakage, group-aware split, xung đột nhãn, tái lập seed=42 & phủ 8 slice_tags (P4-02)
 └── frontend/                                   # Next.js 15 App Router + TypeScript + Tailwind CSS v4 (:3000)
     ├── package.json
     ├── tsconfig.json
@@ -843,7 +845,7 @@ ai-service/
 │   ├── __init__.py
 │   ├── collect_dataset.py                      # (P4-01) Thu thập ViHSD & gộp curated_vi_edge_cases.jsonl -> data/standardized/
 │   ├── curated_vi_edge_cases.jsonl             # (P4-01) 200 mẫu edge-case học sinh Việt Nam (100 CLEAN / 100 TOXIC, 8 slice_tags)
-│   ├── preprocess_dataset.py
+│   ├── preprocess_dataset.py                   # (P4-02) Khử trùng text_hash, chia train/val/test chống data leakage (seed=42) -> data/processed/
 │   ├── train_baseline.py
 │   ├── train_transformer.py
 │   └── tune_threshold.py
@@ -856,6 +858,7 @@ ai-service/
 │   ├── test_main.py                            # Bộ kiểm thử nền (Chặng 2: /health, token 401, advisory CLEAN/TOXIC)
 │   ├── test_mtls.py                            # (P4-00) Kiểm thử tích hợp Uvicorn mTLS (TLS 1.3 + CERT_REQUIRED + Bearer 401)
 │   ├── test_normalizer_and_lexicon.py          # (P4-01) Kiểm thử normalizer.py & lexicon.py (vi-lexicon-v1, whitelist, lách luật)
+│   ├── test_preprocess_dataset.py              # (P4-02) Kiểm thử preprocess_dataset.py (0 leakage, group-aware, conflict policy, seed=42)
 │   ├── test_health_and_auth.py
 │   ├── test_text_moderation.py
 │   ├── test_target_and_harassment.py
