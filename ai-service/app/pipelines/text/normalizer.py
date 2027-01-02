@@ -11,6 +11,9 @@ import hashlib
 import re
 import unicodedata
 
+# Phiên bản bộ chuẩn hóa văn bản tiếng Việt ghi vào metadata model để đồng bộ Training–Serving
+NORMALIZER_VERSION = "vi-normalizer-v1"
+
 # Ký tự vô hình / zero-width thường bị lợi dụng để chia tách từ cấm (lách bộ lọc).
 # Chỉ xóa ZWJ (\u200d) khi kẹp giữa hai chữ/số để bảo toàn emoji (🤷‍♀️, 🙆🏻‍♀️, 👨‍👩‍👧‍👦).
 _ZERO_WIDTH_RE = re.compile(
