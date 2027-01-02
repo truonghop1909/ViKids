@@ -26,6 +26,44 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2027-01-03 00:12] — `P4-03` (`ML` / `DOC`) — Huấn luyện & đối chứng Baseline `TF-IDF + Logistic Regression / Calibrated Linear SVM` (`train_baseline.py`, `RULE-M01`–`RULE-M04`)
+- **Phạm vi / Tầng:** `ML` / `DOC`
+- **Đã hoàn thành:**
+  - **Đồng bộ phiên bản chuẩn hóa & Pipeline huấn luyện Baseline (`ai-service/training/train_baseline.py`, không import `training/` vào `app/`):**
+    - Bổ sung hằng số `NORMALIZER_VERSION = "vi-normalizer-v1"` trong `ai-service/app/pipelines/text/normalizer.py` (thuần stdlib) để gắn vào `metadata.json`, bảo đảm nhất quán 100% Training–Serving cho `baseline_predictor.py` (`P4-06`).
+    - Xây dựng CLI chuẩn trong `ai-service/training/train_baseline.py` (`--data-dir`, `--output-dir`, `--seed=42`, `--models` [`logreg`|`svm`|`both`], `--min-df=2`, `--max-features-word=100000`, `--max-features-char=100000`, `--cv-folds=5`, `--latency-samples=200`, `--threshold-metric` [`macro_f1`|`f1_toxic`]).
+    - Thiết kế **tách rời phụ thuộc CI**: các hàm thuần (`load_processed_split`, `verify_split_anti_leakage`, `compute_confusion_matrix`, `compute_roc_auc`, `compute_pr_auc`, `compute_classification_metrics`, `sweep_optimal_threshold`, `compute_slice_metrics`) chỉ dùng Python stdlib; `scikit-learn`/`joblib` được nạp lười để giữ CI nhẹ (`requirements-dev.txt`) luôn xanh.
+    - **Kiểm tra anti-leakage fail-closed (`RULE-M01`)** trước khi `fit`: đối chiếu giao tập cả `text_hash`, SHA-256 từ `normalized_text` lẫn `raw_text.strip()` giữa `train`/`val`/`test` phải bằng `0`; **CHỈ `fit` `FeatureUnion` (`word_tfidf` 1–2 + `char_wb_tfidf` 3–5, `sublinear_tf=True`) + classifier trên `train.jsonl`**; **CHỈ quét ngưỡng (`0.10..0.90`, bước `0.01`, tối ưu `Macro-F1`, fail-closed nếu `val` đơn lớp) và chọn `best_model` 100% thuần trên `val.jsonl` kèm tie-break tất định** (tuyệt đối không dùng `test.jsonl` hay `p95_ms` từ `test` trong quá trình chọn).
+    - Xử lý đúng chỉ số không xác định trên slice đơn lớp trong `compute_classification_metrics`: khi `toxic_support == 0` trả `None` cho `recall`, `fnr`, `f1_toxic`, `macro_f1` (và `precision = None` nếu `tp + fp == 0`, ngược lại `0.0`); khi `clean_support == 0` trả `None` cho `fpr`, `f1_clean`, `macro_f1` (tránh kéo `macro_f1` về `0.50` trên slice CLEAN dự đoán đúng 100%).
+    - Huấn luyện song song 2 mô hình thuần `scikit-learn` (không lambda custom để `joblib.load()` độc lập ở `P4-06`): `tfidf_logreg` (`LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42)`) và `tfidf_linear_svm` (`CalibratedClassifierCV(LinearSVC(class_weight="balanced", dual="auto", max_iter=2000, random_state=42), cv=StratifiedKFold(5, shuffle=True, random_state=42), method="sigmoid")`).
+    - Xuất đầy đủ artifact vào `ai-service/artifacts/baseline/` (bị `.gitignore` & CI Guardrails chặn theo `RULE-M04`): `<model>/model.joblib`, `metadata.json`, `metrics.json`, `predictions_val.jsonl`, `predictions_test.jsonl`, bảng tổng hợp `baseline_comparison.json` cùng bản sao `best_model.joblib` & `best_metadata.json` cho mô hình thắng.
+  - **Kết quả thực nghiệm thực tế trên `ai-service/data/processed/` (`train = 21,352`, `val = 2,570`, `test = 6,517`, `seed = 42`, `leakage_audit.passed = true`, toàn bộ 9 cặp overlap `== 0`):**
+    | Mô hình (`model_version`) | Tập & Ngưỡng | Precision | Recall | F1-Toxic | Macro-F1 | Accuracy | ROC-AUC | PR-AUC | Confusion Matrix `(TN/FP/FN/TP)` | CPU Latency `p50 / p95` (`predict` / `e2e`) |
+    | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+    | **`tfidf_logreg`** (`baseline-tfidf-logreg-v1`) | `val` (`t=0.61` tối ưu) | 0.7195 | 0.7074 | 0.7134 | 0.8245 | 0.8949 | 0.9278 | 0.7792 | `1964 / 131 / 139 / 336` | — |
+    | **`tfidf_logreg`** | `val` (`t=0.50` mặc định) | 0.6240 | 0.7895 | 0.6970 | 0.8084 | 0.8732 | 0.9278 | 0.7792 | `1869 / 226 / 100 / 375` | — |
+    | **`tfidf_logreg`** | `test` (`t=0.61` tối ưu) | 0.6930 | 0.6679 | 0.6802 | **0.8083** | 0.8938 | 0.9208 | 0.7538 | `5089 / 326 / 366 / 736` | **`1.13 / 1.56 ms`** (`1.26 / 1.91 ms`) |
+    | **`tfidf_logreg`** | `test` (`t=0.50` mặc định) | 0.6053 | 0.7668 | 0.6765 | 0.7999 | 0.8760 | 0.9208 | 0.7538 | `4864 / 551 / 257 / 845` | — |
+    | **`tfidf_linear_svm`** (`baseline-tfidf-linear-svm-v1`) *(Chọn theo `val` Macro-F1)* | `val` (`t=0.37` tối ưu) | 0.7191 | 0.7221 | 0.7206 | **0.8285** | 0.8965 | 0.9297 | 0.7861 | `1961 / 134 / 132 / 343` | — |
+    | **`tfidf_linear_svm`** | `val` (`t=0.50` mặc định) | 0.7889 | 0.6295 | 0.7002 | 0.8203 | 0.9004 | 0.9297 | 0.7861 | `2015 / 80 / 176 / 299` | — |
+    | **`tfidf_linear_svm`** | `test` (`t=0.37` tối ưu) | 0.6802 | 0.6697 | 0.6749 | 0.8047 | 0.8909 | 0.9191 | 0.7525 | `5068 / 347 / 364 / 738` | **`3.39 / 5.51 ms`** (`3.49 / 4.17 ms`) |
+    | **`tfidf_linear_svm`** | `test` (`t=0.50` mặc định) | 0.7553 | 0.5799 | 0.6561 | 0.7978 | 0.8972 | 0.9191 | 0.7525 | `5208 / 207 / 463 / 639` | — |
+  - **Phân tích nhanh 8 nhóm lỗi `slice_tags` trên `test` (`RULE-M03` — tại ngưỡng tối ưu `val`):**
+    - `teencode` (`n=1,202`): Macro-F1 **`0.8089`** (LogReg) / **`0.7996`** (SVM); `no_diacritics` (`n=267`): **`0.7794`** / **`0.7598`**; `obfuscation` (`n=58`): **`0.7842`** / **`0.7931`**; `slang` (`n=12`) & `negation` (`n=7`): **`1.0000`**; `quote_or_defense` (`n=4` CLEAN, đơn lớp → `macro_f1 = null`, `f1_clean = 1.0`): **`0%` FPR** (`100%` Acc); `benign_lookalike` (`n=6` CLEAN, đơn lớp → `macro_f1 = null`, `f1_clean = 0.9091`): **`16.7%` FPR** (`1/6` FP, `83.3%` Acc); **`sarcasm` (`n=5`: `1 CLEAN / 4 TOXIC`)**: cả 2 baseline đều bỏ sót `4/4` mẫu mỉa mai (`FNR = 1.00`, `Acc = 20%`), củng cố rõ nhu cầu nâng cấp lên Transformer (`ViSoBERT` / `PhoBERT`, `P4-04`) và tuyến Kiểm duyệt viên 24/7.
+  - **Kiểm thử & đồng bộ tài liệu:** Viết & mở rộng `ai-service/tests/test_train_baseline.py` (**11 test cases** trên `tmp_path`: 5 test thuần stdlib luôn chạy trên CI nhẹ kiểm chứng slice đơn lớp trả `None`, fail-closed `val` đơn lớp, anti-leakage `text_hash`/`normalized_text`/`raw_text.strip()` + 6 test end-to-end `scikit-learn` dùng `pytest.importorskip("sklearn")` kiểm chứng khớp AUC với sklearn, cả `word_tfidf` & `char_tfidf` chỉ `fit` trên `train` không chứa token `val`/`test`, tính tái lập 100% với `seed=42`, nhánh `--models logreg`, fail-closed `cv_folds`, reload `model.joblib` khớp 100% và fail-closed khi có data leakage); cập nhật `docs/06-project-structure.md` và đánh dấu `[x] P4-03` tại `docs/07-implementation-tasks.md`.
+- **Tệp thay đổi chính:**
+  - `.gitignore`, `ai-service/pyproject.toml`
+  - `ai-service/app/pipelines/text/normalizer.py`
+  - `ai-service/training/train_baseline.py`
+  - `ai-service/tests/test_train_baseline.py`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - AI Service (`ai-service/`): `ruff check app tests training run_mtls.py` — **PASS (`0` lỗi)**.
+  - AI Service (`ai-service/`): `python -m pytest -v` — **PASS (`110/110` tests: `12` `test_main.py`, `6` `test_mtls.py`, `64` `test_normalizer_and_lexicon.py`, `7` `test_collect_dataset.py`, `10` `test_preprocess_dataset.py`, `11` `test_train_baseline.py`)**; mô phỏng CI nhẹ không có `sklearn`/`joblib` chạy `tests/test_train_baseline.py` — **PASS (`5 passed, 6 skipped`, exit `0`)**.
+  - Chạy thực tế `python training/train_baseline.py` thành công (`fit` LogReg `2.18s`, SVM `4.16s`), xuất đầy đủ artifact vào `ai-service/artifacts/baseline/`; xác minh `git ls-files ai-service/data ai-service/artifacts` rỗng (`0` file bị track theo `RULE-M04`), `0` import `training/` trong `ai-service/app/`, và `requirements.txt`/`requirements-dev.txt` không chứa `scikit-learn`/`joblib`.
+- **Bước tiếp theo:**
+  - Triển khai **`P4-04` (`[ML]`)** — Fine-tune mô hình chính **`ViSoBERT` (`uitnlp/visobert`)** và mô hình đối chứng **`PhoBERT` (`vinai/phobert-base-v2`)** (`ai-service/training/train_transformer.py`) trên cùng tập `ai-service/data/processed/`.
+
 ### [2027-01-02 11:30] — `P4-02` (`ML` / `DOC`) — Viết `preprocess_dataset.py` khử trùng & chia tập `train / val / test` chống Data Leakage (`seed = 42`, `RULE-M01`, `RULE-M02`)
 - **Phạm vi / Tầng:** `ML` / `DOC`
 - **Đã hoàn thành:**
