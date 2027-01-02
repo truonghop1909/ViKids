@@ -143,7 +143,7 @@ Tài liệu này chia lộ trình xây dựng **ViKids** — **mạng xã hội 
 
 ### 4.1. Chuẩn bị Dữ liệu & Huấn luyện Mô hình Văn bản
 - [x] `P4-01` `[ML]` **(P0)** Thu thập và chuẩn hóa tập dữ liệu văn bản độc hại mạng xã hội tiếng Việt (ViHSD + mẫu bổ sung tiếng lóng/teencode/mỉa mai); xây dựng `normalizer.py` và từ điển `lexicons/vi_toxic_lexicon_v1.json` (từ cấm, chửi thề, biến thể lách luật).
-- [ ] `P4-02` `[ML]` **(P0)** Viết `preprocess_dataset.py` chia `train / val / test` chống data leakage (seed `42`, ghi rõ mapping nhãn `CLEAN` / `TOXIC`).
+- [x] `P4-02` `[ML]` **(P0)** Viết `preprocess_dataset.py` chia `train / val / test` chống data leakage (seed `42`, ghi rõ mapping nhãn `CLEAN` / `TOXIC`).
 - [ ] `P4-03` `[ML]` **(P0)** Huấn luyện & đánh giá **Baseline** `TF-IDF + Logistic Regression / Linear SVM` (`train_baseline.py`).
 - [ ] `P4-04` `[ML]` **(P0)** Fine-tune **Mô hình chính `ViSoBERT` (`uitnlp/visobert`)** và **Mô hình đối chứng `PhoBERT` (`vinai/phobert-base-v2`)** (`train_transformer.py`).
 - [ ] `P4-05` `[ML]` **(P0)** Chạy `tune_threshold.py`, `evaluate_models.py`, `benchmark_latency.py` và `error_analysis.py` (phân tích nhóm lỗi teencode, mỉa mai, trích dẫn, phủ định); xuất báo cáo vào `docs/09-ml-evaluation-report.md`.
