@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi.testclient import TestClient
 
 from app.config import settings
@@ -11,12 +13,41 @@ def _auth_headers(token: str | None = None) -> dict[str, str]:
 
 
 def test_health_returns_ready() -> None:
-    response = client.get("/health")
+    response = client.get("/health", headers={"X-Request-Id": "req-health-echo-1"})
     assert response.status_code == 200
+    assert response.headers.get("X-Request-Id") == "req-health-echo-1"
     body = response.json()
     assert body["status"] == "ready"
     assert body["service"] == "vikids-ai-service"
     assert body["model_version"] == settings.ai_model_name
+
+    auto_resp = client.get("/health")
+    assert auto_resp.status_code == 200
+    assert auto_resp.headers.get("X-Request-Id")
+
+
+def test_request_id_sanitizes_invalid_values() -> None:
+    valid_max_len = "req_1.2-ABC" + ("a" * 53)
+    assert len(valid_max_len) == 64
+    valid_resp = client.get("/health", headers={"X-Request-Id": valid_max_len})
+    assert valid_resp.status_code == 200
+    assert valid_resp.headers.get("X-Request-Id") == valid_max_len
+
+    invalid_values = [
+        "a" * 65,
+        "req bad space",
+        "req;injected=1",
+        "req/path/../escape",
+        "req<script>",
+    ]
+    for invalid in invalid_values:
+        resp = client.get("/health", headers={"X-Request-Id": invalid})
+        assert resp.status_code == 200
+        returned = resp.headers.get("X-Request-Id")
+        assert returned is not None
+        assert returned != invalid
+        parsed = uuid.UUID(returned)
+        assert parsed.version == 4
 
 
 def test_moderate_requires_valid_internal_token() -> None:

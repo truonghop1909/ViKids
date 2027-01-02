@@ -1,9 +1,20 @@
 import hmac
-from fastapi import Depends, FastAPI, HTTPException
+import logging
+import re
+import time
+import uuid
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
 from .config import settings
 from .schemas import HealthResponse, ModerationRequest, ModerationResponse
 from .service import evaluate_content
+
+logger = logging.getLogger("vikids.ai")
+
+REQUEST_ID_HEADER = "X-Request-Id"
+SAFE_REQUEST_ID = re.compile(r"^[a-zA-Z0-9._-]{1,64}$")
 
 app = FastAPI(
     title="ViKids Moderation AI Service",
@@ -14,6 +25,30 @@ app = FastAPI(
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+# Tiếp nhận & phản hồi X-Request-Id để truy vết đồng bộ 3 tầng (RULE-S03, RULE-P01)
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next) -> Response:
+    incoming = (request.headers.get(REQUEST_ID_HEADER) or "").strip()
+    request_id = incoming if SAFE_REQUEST_ID.fullmatch(incoming) else str(uuid.uuid4())
+    request.state.request_id = request_id
+
+    started_at = time.perf_counter()
+    response = await call_next(request)
+    duration_ms = (time.perf_counter() - started_at) * 1000.0
+
+    response.headers[REQUEST_ID_HEADER] = request_id
+    logger.info(
+        "request_id=%s method=%s path=%s status=%d duration_ms=%.1f",
+        request_id,
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+    )
+    return response
+
+
+# Xác thực tầng ứng dụng song song mTLS (so sánh constant-time tránh timing attack — RULE-S03)
 def verify_internal_token(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> None:
