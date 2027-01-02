@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1, Chặng 2 & Chặng 3 hoàn thành — `v0.3.0-phase3`)
+## 1. Cấu trúc Hiện tại (Chặng 1–3 hoàn thành & `P4-00` mTLS — `v0.3.0-phase3` → Chặng 4)
 
 ```text
 lamDoAnBanMoi/
@@ -30,6 +30,9 @@ lamDoAnBanMoi/
 ├── README.md                                   # Tổng quan dự án & hướng dẫn chạy nhanh
 ├── .editorconfig                               # Chuẩn format tự động (indent, UTF-8, LF/CRLF) cho Java, TS, Python, SQL & Markdown
 ├── .gitignore
+├── scripts/                                    # Script tiện ích vận hành (P4-00)
+│   ├── generate-mtls-certs.ps1                 # Sinh Internal CA & bộ chứng chỉ mTLS cục bộ (Windows PowerShell 5.1; lưu vào certs/ bị gitignore)
+│   └── generate-mtls-certs.sh                  # Sinh Internal CA & bộ chứng chỉ mTLS cục bộ (Linux/macOS/CI; lưu vào certs/ bị gitignore)
 ├── docs/                                       # Bộ tài liệu thiết kế & nhật ký tiến độ
 │   ├── architecture.md                         # Kiến trúc 3 tầng, AI Text / Image (OCR & Visual Safety) / Context & Mod 24/7
 │   ├── 01-srs-and-use-cases.md                 # SRS, Use Cases (Social + AI + Mod 24/7) & RBAC
@@ -156,7 +159,8 @@ lamDoAnBanMoi/
 │       │   │   │   ├── PageResponse.java
 │       │   │   │   ├── ProfanityMasker.java
 │       │   │   │   └── ProfilePresets.java
-│       │   │   ├── config/                     # Security, Caffeine Cache, OpenAPI (local/dev), Async/Scheduling, DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
+│       │   │   ├── config/                     # Security, mTLS AI Client, Caffeine Cache, OpenAPI (local/dev), Async/Scheduling, DevDataSeeder, CORS, Correlation ID & Rate Limit Lớp 1–3
+│       │   │   │   ├── AiClientConfig.java     # Dựng RestClient + JDK 21 HttpClient bật mTLS (TLS 1.3, PKCS12 keystore/truststore, fail-closed — P4-00)
 │       │   │   │   ├── AsyncSchedulingConfig.java  # Bật @EnableAsync ("chatEventExecutor", "moderationEventExecutor", "moderationWorkerExecutor") & @EnableScheduling ("taskScheduler") tách riêng khỏi @SpringBootApplication (P2-07 / P2-10 / P3-03 / P3-05)
 │       │   │   │   ├── CacheConfig.java
 │       │   │   │   ├── DevDataSeeder.java      # Seed idempotent 5 tài khoản mẫu (admin, mod1, mod2, user1, user2) ở profile local/dev (P2-05)
@@ -279,7 +283,7 @@ lamDoAnBanMoi/
 │       │           └── V3__social_interactions_and_chat.sql
 │       └── test/
 │           ├── java/com/vikids/social/
-│           │   ├── TestWorkerDefaultsEnvironmentPostProcessor.java # Tắt mặc định vikids.worker.polling-enabled, vikids.policy.priority-refresh-enabled & vikids.sse.heartbeat-enabled trong test classpath (P3-03 / P3-05 / P3-06)
+│           │   ├── TestWorkerDefaultsEnvironmentPostProcessor.java # Tắt mặc định polling, priority-refresh, heartbeat & vikids.ai.mtls.enabled trong test classpath (P3-03 / P3-05 / P3-06 / P4-00)
 │           │   ├── ViKidsApplicationTests.java
 │           │   ├── auth/
 │           │   │   ├── AuthIntegrationTest.java
@@ -303,6 +307,7 @@ lamDoAnBanMoi/
 │           │   │   ├── MediaServiceTest.java
 │           │   │   └── OrphanMediaCleanupJobTest.java
 │           │   ├── moderation/
+│           │   │   ├── AiClientMtlsIntegrationTest.java    # Kiểm thử tích hợp mTLS TLS 1.3 (5 kịch bản: 200, thiếu cert, CA lạ, 401, fail-closed — P4-00)
 │           │   │   ├── AiModerationClientTest.java
 │           │   │   ├── ContextBuilderServiceIntegrationTest.java
 │           │   │   ├── ModerationWorkerIntegrationTest.java
@@ -324,6 +329,7 @@ lamDoAnBanMoi/
 │   ├── requirements.txt
 │   ├── requirements-dev.txt                    # Công cụ dev/CI (pytest, httpx, ruff)
 │   ├── .env.example
+│   ├── run_mtls.py                             # Entrypoint Uvicorn mTLS bắt buộc ssl.CERT_REQUIRED & TLS 1.3 (P4-00)
 │   ├── app/
 │   │   ├── __init__.py
 │   │   ├── config.py
@@ -331,7 +337,8 @@ lamDoAnBanMoi/
 │   │   ├── schemas.py
 │   │   └── service.py
 │   └── tests/
-│       └── test_main.py                        # Bộ Pytest nền (/health, auth 401, advisory CLEAN/TOXIC)
+│       ├── test_main.py                        # Bộ Pytest nền (/health, X-Request-Id, auth 401, advisory CLEAN/TOXIC)
+│       └── test_mtls.py                        # Kiểm thử tích hợp Uvicorn mTLS TLS 1.3 thực tế (P4-00)
 └── frontend/                                   # Next.js 15 App Router + TypeScript + Tailwind CSS v4 (:3000)
     ├── package.json
     ├── tsconfig.json
@@ -784,6 +791,7 @@ ai-service/
 ├── requirements-train.txt                      # Training & Evaluation (PyTorch, Transformers, scikit-learn)
 ├── requirements-multimodal.txt                 # (Chặng 6) OCR tiếng Việt (PaddleOCR/VietOCR) & Visual Safety pretrained (CLIP/SigLIP/ViT NSFW)
 ├── .env.example
+├── run_mtls.py                                 # (P4-00) Entrypoint khởi chạy Uvicorn bật mTLS (ssl.CERT_REQUIRED + TLS 1.3)
 ├── app/                                        # Runtime API (CHỈ phục vụ suy luận)
 │   ├── __init__.py
 │   ├── main.py                                 # FastAPI app + lifespan load model
@@ -827,6 +835,7 @@ ai-service/
 │   └── error_analysis.py
 ├── tests/
 │   ├── test_main.py                            # Bộ kiểm thử nền (Chặng 2: /health, token 401, advisory CLEAN/TOXIC)
+│   ├── test_mtls.py                            # (P4-00) Kiểm thử tích hợp Uvicorn mTLS (TLS 1.3 + CERT_REQUIRED + Bearer 401)
 │   ├── test_health_and_auth.py
 │   ├── test_text_moderation.py
 │   ├── test_target_and_harassment.py

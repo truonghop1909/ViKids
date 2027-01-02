@@ -26,6 +26,45 @@ Tài liệu sống (living log) ghi nhận toàn bộ kết quả đã thực hi
 
 ## Lịch sử Cập nhật
 
+### [2027-01-01 12:10] — `P4-00` (`BE` / `AI` / `OPS`) — Thiết lập mTLS (TLS 1.3 — Internal CA) cho kênh nội bộ Spring Boot ↔ FastAPI song song Bearer Token & `X-Request-Id`
+- **Phạm vi / Tầng:** `BE` / `AI` / `OPS` / `DOC`
+- **Đã hoàn thành:**
+  - **Hạ tầng chứng chỉ nội bộ & Guardrails (`OPS`):**
+    - Tạo `scripts/generate-mtls-certs.ps1` (Windows PowerShell 5.1, tự dò `openssl` từ `PATH` / Git for Windows và `keytool`) và `scripts/generate-mtls-certs.sh` (`set -euo pipefail`, Linux/macOS/CI): sinh đủ Internal CA (`ca.key`, `ca.crt`), Server cert `ai-service.crt`/`ai-service.key` (EKU `serverAuth`, SAN `DNS:ai-service,DNS:localhost,IP:127.0.0.1`), Client cert `backend.crt`/`backend.key` (EKU `clientAuth`, CN `vikids-backend`) và đóng gói PKCS12 (`backend-keystore.p12`, `truststore.p12` tương thích JDK 21 `TrustManagerFactory`).
+    - Cập nhật `.gitignore` chặn tuyệt đối `certs/`, `*.key`, `*.pem`, `*.crt`, `*.p12`, `*.jks`, `*.srl` và mở rộng regex Guardrails trong `.github/workflows/ci.yml` (`^certs/`, `\.crt$`, `\.srl$`) khớp 100% `.gitignore`.
+  - **AI Service (`ai-service/`):**
+    - Cập nhật `ai-service/app/config.py` và `ai-service/.env.example` thêm biến cấu hình SSL mTLS (`SSL_CERTFILE`, `SSL_KEYFILE`, `SSL_CA_CERTS`, `SSL_CERT_REQS=2`, `AI_SERVICE_HOST`, `AI_SERVICE_PORT`).
+    - Bổ sung `ai-service/run_mtls.py` (`create_mtls_server`, `MtlsUvicornServer`) ép `ssl.CERT_REQUIRED` (`2`), khóa `minimum_version = TLSv1.3` (chặn TLS cũ `< 1.2`) và fail-closed khi thiếu tệp cert/key/CA.
+    - Cập nhật `ai-service/app/main.py` giữ nguyên `verify_internal_token` (`hmac.compare_digest`) và thêm middleware tiếp nhận/log/phản hồi header `X-Request-Id`.
+    - Viết `ai-service/tests/test_mtls.py` kiểm chứng thực tế Uvicorn mTLS TLS 1.3 trên cổng tạm (cert hợp lệ + token → `200`, thiếu cert / cert CA lạ → lỗi tầng TLS, cert hợp lệ + sai token → `401`, cấu hình thiếu/yếu → fail-closed).
+  - **Core Backend (`backend/`):**
+    - Mở rộng `ViKidsProperties.Ai` thêm record `Mtls` (`enabled`, `keyStore`, `keyStorePassword`, `trustStore`, `trustStorePassword`) kèm constructor 4 tham số tương thích ngược.
+    - Tạo `config/AiClientConfig.java` (chuyển bean `aiRestClient` từ `WebConfig.java` sang): khi `vikids.ai.mtls.enabled=true` áp dụng **fail-closed** (`baseUrl` bắt buộc `https://`, kiểm tra tồn tại & mật khẩu PKCS12, nạp `KeyManagerFactory` + `TrustManagerFactory`, dựng `SSLContext` ưu tiên cứng `TLSv1.3` + `HTTPS` endpoint identification) gắn vào JDK 21 `HttpClient` HTTP/1.1 Keep-Alive Pool; cập nhật `AiModerationClient.checkHealth()` truyền `X-Request-Id` từ MDC.
+    - Cập nhật `application.yml`, `application-local.yml` (mặc định `AI_MTLS_ENABLED=true`, `https://127.0.0.1:8000`), `backend/.env.example`, và đặt mặc định `vikids.ai.mtls.enabled=false` trong `TestWorkerDefaultsEnvironmentPostProcessor` cho các test không chuyên biệt mTLS.
+    - Viết `backend/src/test/java/com/vikids/social/moderation/AiClientMtlsIntegrationTest.java` tự sinh PKCS12 tạm bằng JDK 21 `keytool` trong `@TempDir` phủ đủ 5 kịch bản (mTLS + token đúng → `200`, thiếu client cert → lỗi TLS + `handler == 0`, cert CA lạ → lỗi TLS + `handler == 0`, cert đúng + sai token → `401`, fail-closed khi `http://`/thiếu file/sai mật khẩu).
+  - **Bản vá sau review độc lập (`P4-00`):**
+    - `ai-service/run_mtls.py`: chuyển kiểm tra fallback cấu hình sang tường minh `is None` cho `ssl_certfile`, `ssl_keyfile`, `ssl_ca_certs`, `host` (tránh nuốt chuỗi rỗng `""` khi có `.env`) và ép fail-closed `RuntimeError` tại `MtlsUvicornServer.startup(...)` nếu `self.config.ssl is None`.
+    - `.github/workflows/ci.yml`: nâng regex Guardrails sang `grep -iE ... (^|/)certs/` khớp 100% `.gitignore` ở mọi cấp thư mục và mở rộng bước Ruff thành `ruff check app tests run_mtls.py`.
+    - `ai-service/app/main.py` & `tests/test_main.py`: bổ sung `SAFE_REQUEST_ID = re.compile(r"^[a-zA-Z0-9._-]{1,64}$")` đồng bộ `RequestIdFilter.java` để sanitize `X-Request-Id` tránh log injection/header không hợp lệ.
+    - `AiClientMtlsIntegrationTest.java` & `ai-service/tests/test_mtls.py`: bổ sung 2 test case tiêu cực chiều Client thẩm định Server (Server cert ký bởi `rogueCaKeystore` và Server cert đúng CA nhưng sai SAN `DNS:wrong-host` → từ chối ở tầng TLS, `handler == 0`), gắn ASGI counter trong `test_mtls.py` xác minh `http_hits == 0` khi thiếu client cert / client cert CA lạ, và test fail-closed với biến môi trường `SSL_*` giả lập + `startup()` thiếu `SSLContext`.
+    - `scripts/generate-mtls-certs.ps1`: chuyển toàn bộ tệp trung gian `$serverCsr`, `$clientCsr`, `$caSrl` vào `$tempDir` (tự dọn trong `finally`) và dùng tệp `-config` thay cho `-subj "/C=VN/..."` tránh rủi ro path conversion của MSYS2.
+  - **Đồng bộ tài liệu:** Cập nhật `docs/06-project-structure.md`, đánh dấu `[x] P4-00` & chuyển Chặng 4 sang `🚧 Đang thực hiện` tại `docs/07-implementation-tasks.md`.
+- **Tệp thay đổi chính:**
+  - `scripts/generate-mtls-certs.ps1`, `scripts/generate-mtls-certs.sh`
+  - `.gitignore`, `.github/workflows/ci.yml`
+  - `ai-service/app/config.py`, `ai-service/app/main.py`, `ai-service/run_mtls.py`, `ai-service/.env.example`, `ai-service/tests/test_main.py`, `ai-service/tests/test_mtls.py`
+  - `backend/src/main/java/com/vikids/social/config/ViKidsProperties.java`, `backend/src/main/java/com/vikids/social/config/AiClientConfig.java`, `backend/src/main/java/com/vikids/social/config/WebConfig.java`, `backend/src/main/java/com/vikids/social/moderation/worker/AiModerationClient.java`
+  - `backend/src/main/resources/application.yml`, `backend/src/main/resources/application-local.yml`, `backend/.env.example`
+  - `backend/src/test/java/com/vikids/social/TestWorkerDefaultsEnvironmentPostProcessor.java`, `backend/src/test/java/com/vikids/social/moderation/AiClientMtlsIntegrationTest.java`
+  - `docs/06-project-structure.md`, `docs/07-implementation-tasks.md`, `docs/08-progress-log.md`
+- **Kết quả kiểm thử / xác minh:**
+  - Backend (`backend/`): `.\mvnw.cmd -B test` trên PostgreSQL 16 Docker — **PASS (`262/262` tests, gồm `7/7` `AiClientMtlsIntegrationTest`, 0 failures, 0 errors, 0 skipped)**.
+  - AI Service (`ai-service/`): `ruff check app tests run_mtls.py` (`0` lỗi) & `python -m pytest -v` — **PASS (`18/18` tests, gồm `12/12` `test_main.py` & `6/6` `test_mtls.py`; chạy lại `tests/test_mtls.py` với `SSL_*` env giả lập: `6/6` PASS)**.
+  - Kiểm chứng `scripts/generate-mtls-certs.ps1` vào thư mục tạm ngoài repo (`0` tệp `.csr`/`.srl` sót lại) và kiểm chứng end-to-end Java `AiClientConfig` ↔ Uvicorn mTLS (`run_mtls.py`): `/health` + `/api/v1/moderate/text` → `200 OK`, sai token → `401`, thiếu client cert → bị từ chối ở tầng TLS; xác minh `certs/` bị `.gitignore` chặn hoàn toàn.
+  - Guardrails CI regex mới (`grep -iE ... (^|/)certs/`) trên `git ls-files`: **PASS (`0` file chứng chỉ/khóa bí mật bị track)**; đã tách sang nhánh `feat/p4-00-mtls-backend-ai`.
+- **Bước tiếp theo:**
+  - Triển khai **`P4-01` (`[ML]`)** — Thu thập và chuẩn hóa tập dữ liệu văn bản độc hại mạng xã hội tiếng Việt (ViHSD + mẫu bổ sung tiếng lóng/teencode/mỉa mai), xây dựng `normalizer.py` và từ điển `lexicons/vi_toxic_lexicon_v1.json`.
+
 ### [2026-12-31 16:56] — `DOCS-AUDIT-FIX` (`DOC`) — Rà soát & đồng bộ toàn diện 5 phiên cho bộ tài liệu, ERD, DBML và 11 sơ đồ PlantUML
 - **Phạm vi / Tầng:** `DOC`
 - **Đã hoàn thành:**
