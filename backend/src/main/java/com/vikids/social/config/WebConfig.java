@@ -2,15 +2,11 @@ package com.vikids.social.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.List;
 
 @Configuration
@@ -41,22 +37,5 @@ public class WebConfig implements WebMvcConfigurer {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);
         return source;
-    }
-
-    @Bean
-    public RestClient aiRestClient(RestClient.Builder builder) {
-        // Dùng JDK 21 HttpClient (HTTP/1.1 Keep-Alive Pool) để tái sử dụng kết nối sang FastAPI và tránh Overhead h2c (RULE-P01)
-        HttpClient httpClient = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofMillis(properties.ai().connectTimeoutMs()))
-                .build();
-
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(Duration.ofMillis(properties.ai().readTimeoutMs()));
-
-        return builder
-                .baseUrl(properties.ai().baseUrl())
-                .requestFactory(factory)
-                .build();
     }
 }

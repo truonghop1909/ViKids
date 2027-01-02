@@ -20,3 +20,11 @@ springdoc:
     persist-authorization: true
     tags-sorter: alpha
     operations-sorter: method
+
+# Kênh nội bộ Backend <-> AI Service mặc định bật mTLS (RULE-S03).
+# Khi dev nhanh không cần chứng chỉ, có thể ghi đè qua env: AI_MTLS_ENABLED=false và AI_SERVICE_BASE_URL=http://127.0.0.1:8000
+vikids:
+  ai:
+    base-url: ${AI_SERVICE_BASE_URL:https://127.0.0.1:8000}
+    mtls:
+      enabled: ${AI_MTLS_ENABLED:true}

@@ -42,6 +42,7 @@ public class AiModerationClient {
         try {
             Map<String, Object> response = aiRestClient.get()
                     .uri("/health")
+                    .header(RequestIdFilter.HEADER_REQUEST_ID, resolveRequestId(null))
                     .retrieve()
                     .body(new ParameterizedTypeReference<>() {});
             return response != null ? response : Map.of("status", "unknown");

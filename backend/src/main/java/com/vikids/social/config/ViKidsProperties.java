@@ -78,8 +78,36 @@ public record ViKidsProperties(
             String baseUrl,
             String token,
             int connectTimeoutMs,
-            int readTimeoutMs
-    ) {}
+            int readTimeoutMs,
+            Mtls mtls
+    ) {
+        @ConstructorBinding
+        public Ai {
+            mtls = mtls != null ? mtls : Mtls.disabled();
+        }
+
+        // Constructor 4 tham số tương thích ngược cho các unit test cũ không bật mTLS
+        public Ai(
+                String baseUrl,
+                String token,
+                int connectTimeoutMs,
+                int readTimeoutMs
+        ) {
+            this(baseUrl, token, connectTimeoutMs, readTimeoutMs, Mtls.disabled());
+        }
+
+        public record Mtls(
+                boolean enabled,
+                String keyStore,
+                String keyStorePassword,
+                String trustStore,
+                String trustStorePassword
+        ) {
+            public static Mtls disabled() {
+                return new Mtls(false, "", "", "", "");
+            }
+        }
+    }
 
     public record Worker(
             boolean pollingEnabled,

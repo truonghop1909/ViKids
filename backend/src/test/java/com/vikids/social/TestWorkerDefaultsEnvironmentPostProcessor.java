@@ -10,9 +10,10 @@ import org.springframework.core.env.StandardEnvironment;
 
 import java.util.Map;
 
-// Tắt mặc định vikids.worker.polling-enabled trong toàn bộ test classpath (cả profile local lẫn prod-verify)
+// Tắt mặc định vikids.worker.polling-enabled, priority-refresh, heartbeat và vikids.ai.mtls.enabled trong test classpath
+// (cả profile local lẫn prod-verify) để các test tích hợp hiện có chạy xanh khi chưa sinh thư mục certs/
 // mà không tạo src/test/resources/application-local.yml làm shadow cấu hình springdoc/datasource của main.
-// Các bài test cần bật polling có thể ghi đè trực tiếp qua @SpringBootTest(properties = "vikids.worker.polling-enabled=true").
+// Các bài test cần bật polling hoặc mTLS có thể ghi đè trực tiếp qua @SpringBootTest(properties = ...).
 public class TestWorkerDefaultsEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
     private static final String PROPERTY_SOURCE_NAME = "vikidsTestWorkerDefaults";
@@ -28,7 +29,9 @@ public class TestWorkerDefaultsEnvironmentPostProcessor implements EnvironmentPo
                 Map.of(
                         "vikids.worker.polling-enabled", false,
                         "vikids.policy.priority-refresh-enabled", false,
-                        "vikids.sse.heartbeat-enabled", false
+                        "vikids.sse.heartbeat-enabled", false,
+                        "vikids.ai.mtls.enabled", false,
+                        "vikids.ai.base-url", "http://127.0.0.1:8000"
                 )
         );
         if (propertySources.contains(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME)) {
