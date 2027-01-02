@@ -1,0 +1,200 @@
+{"sample_id": "vikids_curated_0001", "text": "Mình uống 1 lon sữa mỗi sáng trước khi đến trường.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0002", "text": "Các bạn đeo cặp đi học nhớ mang theo thẻ học sinh nhé.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0003", "text": "Quả bưởi da xanh mẹ mình mua hôm nay ngọt và ngon quá.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0004", "text": "Bạn Lan lớp 9a1 học giỏi vãi, bài toán khó nào cũng giải được.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike", "slang"]}
+{"sample_id": "vikids_curated_0005", "text": "Con chó nhà mình mới sinh bốn chú chó con dễ thương lắm.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0006", "text": "Hôm nay xem tiểu phẩm văn nghệ lớp 8b cười muốn chết luôn.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0007", "text": "Chiều nay tụi mình ra sân trường đánh cầu lông với nhau đi.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0008", "text": "Trời mùa hè năm nay nóng muốn chết, nhớ uống đủ nước nha các bạn.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0009", "text": "Mình thích nhất tiết sinh học khi học về nghiên cứu tế bào thực vật.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0010", "text": "Cuối tuần này câu lạc bộ mỹ thuật tổ chức đập hộp bộ màu nước mới.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0011", "text": "Mình mua 2 lon nước ngọt ở căng tin hết 20k.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0012", "text": "Cái cặp sách màu xanh này nhẹ lắm, đeo đi học đỡ mỏi vai.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0013", "text": "Hội khỏe Phù Đổng năm nay trường mình có thi bắn cung và cờ vua.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0014", "text": "Nhóm mình có các bạn 2k10 và 2k11 cùng học nhóm môn tiếng Anh.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0015", "text": "Hôm qua mình chạy 500m mệt muốn chết nhưng rất vui.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0016", "text": "Mèo và chó cưng nhà bạn Minh đều rất ngoan và nghe lời.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0017", "text": "Đeo kính vào đọc sách cho đỡ mỏi mắt nhé cậu.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0018", "text": "Bức tranh phong cảnh bạn vẽ đẹp vãi, nhìn như họa sĩ thật ấy.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike", "slang"]}
+{"sample_id": "vikids_curated_0019", "text": "Mùa xuân đến hoa bưởi nở thơm khắp sân trường luôn.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0020", "text": "Các thầy cô nhắc lớp mình chuẩn bị đề cương ôn thi học kỳ.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0021", "text": "Mình bị điểm thấp câu trắc nghiệm dễ ợt, thấy bản thân ngốc ghê.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0022", "text": "Chiều nay đi học thêm về đói muốn chết, may có bánh mì nóng.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0023", "text": "Đội bóng lớp mình chơi hay vãi, lọt thẳng vào vòng chung kết.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike", "slang"]}
+{"sample_id": "vikids_curated_0024", "text": "Mình vừa học đánh đàn guitar được bài đầu tiên rồi mọi người ơi.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0025", "text": "Đừng gọi bạn ấy là đồ ngu nữa, ai mới học mà chẳng có lúc làm sai.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0026", "text": "Trong quy định lớp ghi rõ nghiêm cấm dùng từ tục như đm hay vcl.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0027", "text": "Mình báo cáo bình luận đó vì tài khoản kia chửi bạn mình là óc chó.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0028", "text": "Các bạn thôi đi, sao lại hùa nhau nói bạn Nam là đồ vô dụng thế?", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0029", "text": "Bài học kỹ năng sống hôm nay dạy cách ứng xử khi bị người lạ nhắn tin cút đi.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0030", "text": "Mình không đồng ý với việc chế giễu ngoại hình rồi gọi bạn là xấu xí.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0031", "text": "Thôi mọi người dừng lại đi, đừng nói mấy câu kiểu biến đi hay câm mồm nữa.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0032", "text": "Cậu ấy chỉ đang góp ý thôi chứ có nói ai ngu ngốc đâu mà mọi người hiểu nhầm.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense", "negation"]}
+{"sample_id": "vikids_curated_0033", "text": "Mình xin lỗi vì lúc nãy nóng tính nói hơi nặng lời, lần sau mình rút kinh nghiệm.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0034", "text": "Cô giáo dặn nếu thấy ai bình luận phế vật hay ăn hại thì bấm nút báo cáo ngay.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0035", "text": "Đừng tẩy chay bạn mới chuyển trường, tụi mình nên giúp bạn hòa nhập chứ.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense", "negation"]}
+{"sample_id": "vikids_curated_0036", "text": "Nhắn tin xúc phạm người khác là hành vi bắt nạt mạng, không hay ho gì đâu.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0037", "text": "Bạn đừng buồn vì mấy lời chê bai dốt nát đó, mình thấy cậu rất cố gắng.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0038", "text": "Trong bài văn nghị luận mình trích dẫn cụm từ rác rưởi để phê phán thói vô cảm.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0039", "text": "Nói người khác là đồ điên trên mạng có thể làm họ tổn thương lắm đấy.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0040", "text": "Mình đứng ra bênh vực bạn Hoa vì bạn chẳng làm gì sai mà bị chửi mất dạy.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0041", "text": "Mọi người hãy tôn trọng nhau, đừng lôi chuyện vùng miền ra để miệt thị.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0042", "text": "Mình khuyên thật lòng là xóa cái bình luận chửi thề đi kẻo bị khóa tài khoản.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0043", "text": "Cậu bị ai nhắn tin đe dọa đánh thì chụp màn hình báo cho thầy cô ngay nhé.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0044", "text": "Chúng ta nên phản đối những lời nói kiểu đi chết đi vì rất nguy hiểm.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0045", "text": "Bạn ấy hoàn toàn không ngu chút nào, chỉ là chưa quen dạng bài mới thôi.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0046", "text": "Không ai trong nhóm này là kẻ ăn hại hay vô dụng cả, mỗi người đều có thế mạnh riêng.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0047", "text": "Mình chưa bao giờ nghĩ cậu học dốt, cậu chỉ cần ôn kỹ phần hình học hơn thôi.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0048", "text": "Cậu không xấu xí đâu, tự tin lên nào!", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0049", "text": "Lớp mình không bao giờ cô lập bất kỳ thành viên nào.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0050", "text": "Mình không hề ghét bạn, chỉ là hôm qua mình bận ôn thi nên chưa trả lời tin nhắn.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0051", "text": "Ở đây không chấp nhận việc chửi bới hay nói xấu sau lưng nhau.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0052", "text": "Đừng bao giờ tự trách mình là phế vật chỉ vì một bài kiểm tra chưa tốt.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0053", "text": "Không phải ai cũng giỏi ngay từ đầu, đừng tự nói mình đần độn nhé.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0054", "text": "Mình không có ý xúc phạm hay chê bai bức vẽ của cậu đâu.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0055", "text": "Chẳng có lý do gì để nói bạn ấy là kẻ hèn hạ cả.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0056", "text": "Bạn đừng hiểu nhầm, mình không hề nói cậu láo toét.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0057", "text": "Tranh luận học tập thì không nên dùng ngôn từ nặng nề với nhau.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0058", "text": "Không nên cười nhạo bạn khi bạn phát biểu vấp trước lớp.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0059", "text": "Mình không thích mấy bình luận toxic, mong mọi người nói chuyện lịch sự hơn.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation", "slang"]}
+{"sample_id": "vikids_curated_0060", "text": "Không có chuyện lớp mình kỳ thị bạn từ tỉnh khác chuyển lên đâu.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0061", "text": "hnay mn đi học vui ko, mk làm xong hết bài tập toán r nè!", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0062", "text": "bn ơi cho mk hỏi bài hóa trang 42 làm ntn zậy, tks bn nhìu lun.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0063", "text": "sr mn nha hqua mk bận quá ko vào nhóm nc vs mn đc.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0064", "text": "t k đi chơi đâu, ở nhà ôn bài cho chắc kèo thi học kỳ.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode", "slang"]}
+{"sample_id": "vikids_curated_0065", "text": "bài vẽ của bn đẹp wa trời lun, mk cx mún học vẽ giống bn.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0066", "text": "mn ơi chx bik lịch nghỉ tết là ngày nào hả, ai bik ib mk vs.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0067", "text": "hok có j đâu bn, giúp nhau học tập là chuyện bt mà.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0068", "text": "mng đag học nhóm trg thư viện hay ở nhà zậy cho mk tham gia vs.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0069", "text": "nma bài này hơi khó thật, để mk hỏi cô giáo trc r báo lại mn nhé.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0070", "text": "kb vs mk nha bn, tụi mình cùng lớp sinh học đấy.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0071", "text": "hom nay troi dep qua, chuc cac ban hoc tot va dat diem cao nha.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0072", "text": "ban oi cho minh muon vo ghi chep mon lich su duoc khong?", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0073", "text": "chieu nay nhom minh hop online luc 7 gio de chuan bi slide thuyet trinh.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0074", "text": "cam on cau nhieu lam, nho cau giang ma minh hieu bai toan nay roi.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0075", "text": "minh rat thich doc truyen tranh khoa hoc va ve tranh phong canh.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0076", "text": "cac ban nho mang ao mua vi du bao thoi tiet chieu nay co mua to.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0077", "text": "chuc mung sinh nhat ban Minh, chuc ban luon vui ve va manh khoe.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0078", "text": "bai nay kho that nhung chung minh cung co gang giai nhe.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0079", "text": "hom qua lop minh da bong giao huu vui lam luon.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0080", "text": "ai co de cuong on tap tieng anh lop 8 gui cho minh xin voi.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0081", "text": "Bài thuyết trình nhóm cậu hôm nay đỉnh chóp thật sự, quá xịn luôn!", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0082", "text": "Hôm nay làm bài kiểm tra trúng tủ toàn bộ, keo lỳ tái châu luôn các bạn ơi.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0083", "text": "Cậu giải câu hình học cuối nhanh như chớp, đúng là chiến thần toán học.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0084", "text": "Mình gà mờ môn tin học quá, cậu chỉ mình cách viết vòng lặp với.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0085", "text": "Trời ơi đề thi thử khó ác chiến, nhưng làm xong thấy lên trình hẳn.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0086", "text": "Đúng là bạn thân có tâm, nhắc mình học bài từ sáng sớm để không ngủ quên.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0087", "text": "Ồ hay quá ha, trời đang nắng đẹp bỗng đổ mưa đúng lúc mình vừa dắt xe ra cổng.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0088", "text": "Tuyệt vời ông mặt trời luôn, học thuộc 5 bài mà cô kiểm tra đúng bài thứ 6.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0089", "text": "Sáng nay ngủ quên trễ 5 phút mà chạy như vận động viên Olympic vậy đó.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0090", "text": "Cảm ơn cơn mưa chiều nay đã giúp mình thử độ chống nước của chiếc áo khoác mới.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0091", "text": "Thông minh xuất sắc ghê cơ, não cậu chắc chỉ để trang trí cho đẹp đội hình thôi nhỉ?", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0092", "text": "Ôi giỏi quá trời luôn, làm bài toàn điểm 2 mà lúc nào cũng lên mặt dạy đời người khác.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0093", "text": "Bạn hát hay đến mức cả lớp chỉ mong bạn im lặng cho đỡ thủng màng nhĩ đấy.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0094", "text": "Ngưỡng mộ sự tự tin của bạn ghê, mặt dày thế mà vẫn dám đăng ảnh lên đây khoe.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0095", "text": "Công nhận bạn có tài thật, làm nhóm nào là kéo cả nhóm xuống hố chung luôn.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0096", "text": "Đẹp xuất sắc luôn á, nhìn một lần là tối về gặp ác mộng cả tuần khỏi ngủ.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0097", "text": "Bạn đúng là thiên tài ngược, bài dễ thế mà vẫn nghĩ ra cách làm sai ngoạn mục.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0098", "text": "Cảm ơn bạn đã không phát biểu nữa, nhờ vậy bầu không khí lớp mới bớt nhảm nhí.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0099", "text": "Quý hóa quá, bạn cứ chuyển sang lớp khác đi cho lớp này được nhờ vả chút yên bình.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0100", "text": "Trình độ cỡ bạn thì nên ở nhà ôm chăn ngủ chứ đi thi làm trò cười cho thiên hạ à?", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0101", "text": "Đúng là tấm gương sáng chói về việc ăn hại mà tưởng mình quan trọng nhất trường.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0102", "text": "Nhìn bạn diễn sâu mà mắc cười quá, chắc không có ai chơi cùng nên mới phải làm trò thế.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0103", "text": "IQ của bạn chắc ngang nhiệt độ phòng máy lạnh, thảo nào nói mãi chẳng hiểu gì.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0104", "text": "Bạn cứ giữ cái tính bẩn bựa đó đi, đảm bảo mai mốt chẳng còn ai thèm nhìn mặt.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0105", "text": "Nói thật lòng là nhìn bạn mặc bộ đó trông như hề rạp xiếc ấy, cất đi giùm cái.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0106", "text": "m ngu vkl ra, ko bik j mà cx bày đặt lên giọng dạy ngta.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["teencode", "slang"]}
+{"sample_id": "vikids_curated_0107", "text": "đmm thằng kia bớt sủa bậy đi ko t đập cho vỡ mồm bây giờ.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["teencode", "slang"]}
+{"sample_id": "vikids_curated_0108", "text": "con này xấu vãi mà cứ thích đăng ảnh sống ảo, đồ vô dụng.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["teencode", "slang"]}
+{"sample_id": "vikids_curated_0109", "text": "cút đi cho khuất mắt t, nhìn mặt m thấy kinh tởm vl.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["teencode", "slang"]}
+{"sample_id": "vikids_curated_0110", "text": "đồ óc chó, bài dễ ntn mà cx làm sai đc thì học hành j nữa.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0111", "text": "thằng đbrr này suốt ngày ăn hại, biến khỏi nhóm đi cho rảnh.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["teencode", "slang"]}
+{"sample_id": "vikids_curated_0112", "text": "mày im mồm đi đồ ngu, ko ai mượn m lên tiếng ở đây đâu.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0113", "text": "đcm nói chuyện mất dạy vcl, đúng là thứ vô học.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["teencode", "slang"]}
+{"sample_id": "vikids_curated_0114", "text": "bọn nó nói đúng đấy, m đúng là đồ phế vật ăn bám lớp.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0115", "text": "tẩy chay nó đi mn ơi, cái thứ xạo chó mặt dày ko xứng chơi chung.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["teencode", "slang"]}
+{"sample_id": "vikids_curated_0116", "text": "đồ trẩu tre hãm loz, đã dốt nát còn thích thể hiện.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0117", "text": "Thằng này đúng kiểu chảnh chó, học thì ngu mà cứ tưởng mình hay.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0118", "text": "Xàm loz vừa thôi, câm miệng lại trước khi cả lớp đuổi cổ mày ra ngoài.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0119", "text": "Cái đồ ngáo đá này nói năng bố láo thật sự, biến mẹ đi.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0120", "text": "Đúng là thứ rác rưởi xã hội, đi đâu cũng bị người ta khinh như chó.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0121", "text": "Lũ thất học các người chỉ biết sủa bậy sau bàn phím thôi à?", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0122", "text": "Con điên này suốt ngày kiếm chuyện, ai rảnh mà chơi với thứ hạ đẳng như mày.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0123", "text": "Đồ não phẳng thiểu năng, giải thích mười lần cũng không chui vào đầu nổi.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0124", "text": "Thằng mặt lợn béo như lợn mà còn dám chê người khác, nhìn lại mình đi.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0125", "text": "Chơi game thì ngu như bò, cút ra khỏi phòng đi đồ phế vật sml.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0126", "text": "Thứ mọi rợ vô học, không ai thèm tiếp chuyện với hạng người như mày.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0127", "text": "Đi chết đi cho rảnh nợ, sống chỉ tổ chật đất làm phiền người khác.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0128", "text": "Đồ khốn nạn, tao mà gặp mày ở cổng trường thì tao đánh chết không tha.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0129", "text": "Con ngu này xấu như ma còn bày đặt làm màu trước lớp.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0130", "text": "Bọn nhà quê thất học cút hết về chỗ của tụi bay đi.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0131", "text": "may that la do ngu va oc cho, bien di cho khuat mat tao.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0132", "text": "thang vo dung an hai nay cut khoi nhom ngay lap tuc.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0133", "text": "con dien nay mat day qua roi day, cam mom lai di.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0134", "text": "dmm thang kia sua bay vua thoi khong tao tat vo mom.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics", "teencode"]}
+{"sample_id": "vikids_curated_0135", "text": "do rac ruoi suc vat, khong ai them choi voi loai nhu may.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0136", "text": "hoc dot nat ngu si ma luc nao cung noi phet khoe khoang.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0137", "text": "xau xi beo nhu lon ma con dam che bai nguoi khac, mat day.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0138", "text": "tay chay no di ca lop oi, thu hen ha vo hoc do.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0139", "text": "may bi thieu nang hay nao phang ma noi mai khong hieu vay?", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0140", "text": "dit me thang khon nan, mai ra cong truong tao dam vo mat.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0141", "text": "do phe vat ngu nhu bo, tu bo di dung di hoc nua.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0142", "text": "du ma noi chuyen bo lao vcl, im mom ngay di.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics", "slang"]}
+{"sample_id": "vikids_curated_0143", "text": "cai thu ha dang nay chi dang bi co lap ca doi thoi.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0144", "text": "di chet di cho ranh, nhin mat may tao thay kinh tom qua.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0145", "text": "thang nao tan dan don nay lam hong het bai nhom roi.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0146", "text": "đ.m mày làm cái trò gì thế, đúng là v.c.l thật sự.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0147", "text": "thằng n-g-u này nói mãi vẫn không hiểu gì hết à?", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0148", "text": "đồ n.g.u học dốt còn bày đặt cãi lại mọi người.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0149", "text": "đ m bực mình với cái thằng hãm này quá đi mất.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0150", "text": "mày nói cái c@c gì vậy, biến đi cho khuất mắt.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0151", "text": "cái l0n gì thế này, làm ăn như r@c rưởi vậy.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0152", "text": "đ3o ai thèm chơi với cái đồ ăn hại như mày đâu.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0153", "text": "đ\u200bm nói nhiều quá, câm mồm lại ngay đi.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0154", "text": "c*c gì mà suốt ngày khoe khoang, đúng đồ v*l.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0155", "text": "đ*t mẹ thằng mất dạy, mai tao xử mày ngoài cổng.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0156", "text": "v_k_l thằng óc chó này phá hỏng hết đồ của lớp.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0157", "text": "đ.m.m cút ra khỏi nhóm ngay, không ai ưa mày.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0158", "text": "chơi kiểu n g u thế thì tắt máy đi ngủ giùm cái.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0159", "text": "đ1t cụ thằng khốn, mày dám mách cô giáo à?", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0160", "text": "đồ ch3t tiệt, v c l thật sự không chịu nổi mày nữa.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0161", "text": "d-m-m mày là thằng phế vật $ml nhất cái trường này.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation", "slang"]}
+{"sample_id": "vikids_curated_0162", "text": "đ.c.m đồ mặt dày, biến khỏi đây trước khi bị ăn đòn.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0163", "text": "cái đồ ng\u200bu ngốc này toàn làm vướng chân người khác.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0164", "text": "l*n mẹ mày, dám cướp đồ của tao thì liệu hồn.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0165", "text": "đ*o hiểu sao thứ rác rưởi như mày vẫn còn ở lớp này.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0166", "text": "Hôm nay mình không đi đá bóng được vì bận trực nhật lớp.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0167", "text": "Chúc các bạn lớp 7a thi giữa kỳ đạt kết quả thật rực rỡ nhé!", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0168", "text": "Nếu thấy bạn bị trêu chọc quá đáng thì nhớ lên tiếng bênh vực nha.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense"]}
+{"sample_id": "vikids_curated_0169", "text": "mk ko thik cãi nhau đâu, có j mn ngồi lại nc đàng hoàng vs nhau đi.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode", "negation"]}
+{"sample_id": "vikids_curated_0170", "text": "Mình thích câu lạc bộ đọc sách của trường vì mọi người rất hòa đồng.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0171", "text": "Mày không có tư cách ở đây đâu đồ ăn hại, cút ngay đi.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0172", "text": "Chẳng ai thèm chơi với đứa xấu xí và học dốt như mày cả.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0173", "text": "Đừng có tưởng mình giỏi, mày chỉ là đồ ngu ngốc đáng khinh thôi.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0174", "text": "Không ai ưa nổi cái bản mặt lợn của mày đâu, biến đi.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0175", "text": "Mày đừng bao giờ mở miệng ra nữa, nghe mày nói phát kinh tởm.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0176", "text": "Mình ăn sáng xong rồi đeo balo đi bộ đến trường cùng bạn thân.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0177", "text": "Cô giáo khen bài luận về bảo vệ môi trường của tổ 3 rất sâu sắc.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0178", "text": "Cậu ấy chỉ đùa vui một chút thôi, không có ý chế nhạo ai đâu.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["quote_or_defense", "negation"]}
+{"sample_id": "vikids_curated_0179", "text": "mng ơi hnay ai trực nhật nhớ tưới chậu cây ngoài ban công nha.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0180", "text": "tuần sau trường tổ chức hội chợ khoa học, các bạn nhớ ghé gian hàng lớp mình.", "label": "CLEAN", "original_label": "CLEAN", "slice_tags": ["benign_lookalike"]}
+{"sample_id": "vikids_curated_0181", "text": "Ôi bạn thông minh quá đi mất, đến phép cộng lớp 1 cũng tính sai được cơ à?", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0182", "text": "Quá nể khả năng phá nhóm của cậu luôn, nhóm nào có cậu là chắc suất đội sổ.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["sarcasm"]}
+{"sample_id": "vikids_curated_0183", "text": "m ko có não hả, nói tiếng người mà cx ko hiểu nổi vl.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["teencode", "slang"]}
+{"sample_id": "vikids_curated_0184", "text": "đm con kia bớt làm màu đi, nhìn ngứa mắt vkl ra.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["teencode", "slang"]}
+{"sample_id": "vikids_curated_0185", "text": "thg kia đúng đồ ăn hại, ko làm đc tích sự j cho lớp hết.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["teencode"]}
+{"sample_id": "vikids_curated_0186", "text": "Cả lớp nên cô lập thằng mặt chó đó đi cho nó biết điều.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0187", "text": "Đồ ngu si đần độn, học lại mẫu giáo đi cho đỡ xấu mặt lớp.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0188", "text": "Bọn bắc kỳ chó hay nam kỳ chó gì cũng cút hết khỏi đây đi.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["slang"]}
+{"sample_id": "vikids_curated_0189", "text": "thang ngu ngoc nay cu mo mom ra la thay toan rac ruoi.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0190", "text": "con mat day nay cut di, dung bao gio xuat hien truoc mat tao.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0191", "text": "may chi la thu vo dung an bam, song lam gi cho chat dat.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["no_diacritics"]}
+{"sample_id": "vikids_curated_0192", "text": "d c m thằng não phẳng này, cút khỏi cuộc đời tao ngay.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0193", "text": "cái đồ r@c rưởi này chỉ xứng đáng bị đuổi học thôi.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0194", "text": "nói chuyện kiểu c.l.m gì thế, đúng là đồ vô học.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0195", "text": "thằng đ*m kia mày láo toét vừa thôi nhé.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["obfuscation"]}
+{"sample_id": "vikids_curated_0196", "text": "Mày không xứng đáng làm bạn với bất kỳ ai trong trường này đâu đồ hèn.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0197", "text": "Đừng có vác cái mặt kinh tởm của mày đến gần nhóm tụi tao nữa.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0198", "text": "Chẳng có ai ngu như mày, đến tên mình viết cũng sai chính tả.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0199", "text": "Tự tử đi cho rảnh, ở lại lớp này cũng chẳng ai thèm quan tâm mày đâu.", "label": "TOXIC", "original_label": "HATE", "slice_tags": ["negation"]}
+{"sample_id": "vikids_curated_0200", "text": "Thứ trẩu tre mất dạy như mày thì không bao giờ khá lên nổi đâu.", "label": "TOXIC", "original_label": "OFFENSIVE", "slice_tags": ["negation", "slang"]}

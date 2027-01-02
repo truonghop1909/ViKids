@@ -4,7 +4,7 @@ Tài liệu này là **nguồn chân lý duy nhất** về cấu trúc thư mụ
 
 ---
 
-## 1. Cấu trúc Hiện tại (Chặng 1–3 hoàn thành & `P4-00` mTLS — `v0.3.0-phase3` → Chặng 4)
+## 1. Cấu trúc Hiện tại (Chặng 1–3 hoàn thành & `P4-00`..`P4-01` — `v0.3.0-phase3` → Chặng 4)
 
 ```text
 lamDoAnBanMoi/
@@ -325,9 +325,10 @@ lamDoAnBanMoi/
 │               └── META-INF/
 │                   └── spring.factories
 ├── ai-service/                                 # Python 3.12 + FastAPI (:8000)
-│   ├── pyproject.toml                          # Cấu hình Pytest (pythonpath) & Ruff (line-length = 100)
+│   ├── pyproject.toml                          # Cấu hình Pytest (pythonpath, basetemp) & Ruff (line-length = 100)
 │   ├── requirements.txt
 │   ├── requirements-dev.txt                    # Công cụ dev/CI (pytest, httpx, ruff)
+│   ├── requirements-train.txt                  # Dependencies offline ML/data (datasets, pandas, scikit-learn, torch, transformers — P4-01)
 │   ├── .env.example
 │   ├── run_mtls.py                             # Entrypoint Uvicorn mTLS bắt buộc ssl.CERT_REQUIRED & TLS 1.3 (P4-00)
 │   ├── app/
@@ -335,10 +336,24 @@ lamDoAnBanMoi/
 │   │   ├── config.py
 │   │   ├── main.py
 │   │   ├── schemas.py
-│   │   └── service.py
+│   │   ├── service.py
+│   │   └── pipelines/
+│   │       ├── __init__.py
+│   │       └── text/
+│   │           ├── __init__.py
+│   │           ├── lexicon.py                  # Loader singleton & matcher biên từ Unicode có whitelist chống false positive (P4-01)
+│   │           └── normalizer.py               # Chuẩn hóa tiếng Việt NFC/zero-width/elongation/teencode/leetspeak & SHA-256 hash dùng chung Training-Inference (P4-01)
+│   ├── lexicons/
+│   │   └── vi_toxic_lexicon_v1.json            # Từ điển có phiên bản vi-lexicon-v1 (5 nhóm trọng số + safe_whitelist_phrases, P4-01)
+│   ├── training/                               # Offline ML Data & Training (không import vào app/)
+│   │   ├── __init__.py
+│   │   ├── collect_dataset.py                  # Thu thập ViHSD (online/offline --vihsd-dir) + curated_vi_edge_cases.jsonl -> data/standardized/ (P4-01)
+│   │   └── curated_vi_edge_cases.jsonl         # 200 mẫu edge-case tiếng Việt cân bằng (100 CLEAN / 100 TOXIC, 8 slice_tags — P4-01)
 │   └── tests/
+│       ├── test_collect_dataset.py             # Kiểm thử mapping nhãn RULE-M02, lọc rỗng/NaN, text_hash & xuất dataset_summary.json offline (P4-01)
 │       ├── test_main.py                        # Bộ Pytest nền (/health, X-Request-Id, auth 401, advisory CLEAN/TOXIC)
-│       └── test_mtls.py                        # Kiểm thử tích hợp Uvicorn mTLS TLS 1.3 thực tế (P4-00)
+│       ├── test_mtls.py                        # Kiểm thử tích hợp Uvicorn mTLS TLS 1.3 thực tế (P4-00)
+│       └── test_normalizer_and_lexicon.py      # Kiểm thử chuẩn hóa tiếng Việt, biên từ Unicode, lách luật & 0 false positive whitelist (P4-01)
 └── frontend/                                   # Next.js 15 App Router + TypeScript + Tailwind CSS v4 (:3000)
     ├── package.json
     ├── tsconfig.json
@@ -825,6 +840,9 @@ ai-service/
 ├── lexicons/
 │   └── vi_toxic_lexicon_v1.json
 ├── training/                                   # Offline ML Training (không import vào app/)
+│   ├── __init__.py
+│   ├── collect_dataset.py                      # (P4-01) Thu thập ViHSD & gộp curated_vi_edge_cases.jsonl -> data/standardized/
+│   ├── curated_vi_edge_cases.jsonl             # (P4-01) 200 mẫu edge-case học sinh Việt Nam (100 CLEAN / 100 TOXIC, 8 slice_tags)
 │   ├── preprocess_dataset.py
 │   ├── train_baseline.py
 │   ├── train_transformer.py
@@ -834,8 +852,10 @@ ai-service/
 │   ├── benchmark_latency.py
 │   └── error_analysis.py
 ├── tests/
+│   ├── test_collect_dataset.py                 # (P4-01) Kiểm thử pipeline collect_dataset.py (offline tmp_path, RULE-M02)
 │   ├── test_main.py                            # Bộ kiểm thử nền (Chặng 2: /health, token 401, advisory CLEAN/TOXIC)
 │   ├── test_mtls.py                            # (P4-00) Kiểm thử tích hợp Uvicorn mTLS (TLS 1.3 + CERT_REQUIRED + Bearer 401)
+│   ├── test_normalizer_and_lexicon.py          # (P4-01) Kiểm thử normalizer.py & lexicon.py (vi-lexicon-v1, whitelist, lách luật)
 │   ├── test_health_and_auth.py
 │   ├── test_text_moderation.py
 │   ├── test_target_and_harassment.py
